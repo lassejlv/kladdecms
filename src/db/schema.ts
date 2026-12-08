@@ -62,6 +62,7 @@ export const user = sqliteTable("user", {
   emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
   image: text("image"),
   isInstanceAdmin: integer("is_instance_admin", { mode: "boolean" }).notNull().default(false),
+  language: text("language"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

@@ -1,5 +1,6 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n/context";
 import { cn } from "../../lib/cn";
 import { XIcon } from "../icons";
 import { Button, buttonClass } from "./button";
@@ -25,6 +26,7 @@ export function Dialog({
   readonly children?: ReactNode;
   readonly footer: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <Base.Root open={open} onOpenChange={onOpenChange}>
       <Base.Portal>
@@ -36,7 +38,7 @@ export function Dialog({
           )}
         >
           <Base.Close
-            aria-label="Close"
+            aria-label={t("common.close")}
             className={buttonClass(
               { variant: "ghost", size: "sm", icon: true },
               "absolute top-4 right-4 text-fg-muted",
@@ -76,6 +78,7 @@ export function ConfirmDialog({
   readonly onConfirm: () => void;
   readonly pending?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog
       open={open}
@@ -85,7 +88,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost-muted" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="danger" loading={pending} onClick={onConfirm}>
             {confirmLabel}

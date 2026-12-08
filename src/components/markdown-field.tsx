@@ -1,4 +1,6 @@
 import { type ComponentType, type SVGProps, useMemo, useRef, useState } from "react";
+import { useI18n } from "../i18n/context";
+import type { MessageKey } from "../i18n/translate";
 import { cn } from "../lib/cn";
 import { renderMarkdown } from "../lib/markdown";
 import {
@@ -14,28 +16,40 @@ import {
 import { fieldSurface } from "./ui/field";
 
 type Format =
-  | { readonly kind: "wrap"; readonly before: string; readonly after: string; readonly placeholder: string }
+  | { readonly kind: "wrap"; readonly before: string; readonly after: string; readonly placeholder: MessageKey }
   | { readonly kind: "line"; readonly prefix: string };
 
-const tools: ReadonlyArray<{ label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; format: Format }> = [
-  { label: "Heading", icon: HeadingIcon, format: { kind: "line", prefix: "## " } },
-  { label: "Bold", icon: BoldIcon, format: { kind: "wrap", before: "**", after: "**", placeholder: "bold text" } },
-  { label: "Italic", icon: ItalicIcon, format: { kind: "wrap", before: "*", after: "*", placeholder: "italic text" } },
-  { label: "Bulleted list", icon: ListIcon, format: { kind: "line", prefix: "- " } },
-  { label: "Numbered list", icon: ListOrderedIcon, format: { kind: "line", prefix: "1. " } },
-  { label: "Quote", icon: QuoteIcon, format: { kind: "line", prefix: "> " } },
+const tools: ReadonlyArray<{ label: MessageKey; icon: ComponentType<SVGProps<SVGSVGElement>>; format: Format }> = [
+  { label: "markdown.heading", icon: HeadingIcon, format: { kind: "line", prefix: "## " } },
   {
-    label: "Link",
-    icon: LinkIcon,
-    format: { kind: "wrap", before: "[", after: "](https://)", placeholder: "link text" },
+    label: "markdown.bold",
+    icon: BoldIcon,
+    format: { kind: "wrap", before: "**", after: "**", placeholder: "markdown.boldText" },
   },
-  { label: "Code", icon: CodeBracesIcon, format: { kind: "wrap", before: "`", after: "`", placeholder: "code" } },
+  {
+    label: "markdown.italic",
+    icon: ItalicIcon,
+    format: { kind: "wrap", before: "*", after: "*", placeholder: "markdown.italicText" },
+  },
+  { label: "markdown.bulletedList", icon: ListIcon, format: { kind: "line", prefix: "- " } },
+  { label: "markdown.numberedList", icon: ListOrderedIcon, format: { kind: "line", prefix: "1. " } },
+  { label: "markdown.quote", icon: QuoteIcon, format: { kind: "line", prefix: "> " } },
+  {
+    label: "markdown.link",
+    icon: LinkIcon,
+    format: { kind: "wrap", before: "[", after: "](https://)", placeholder: "markdown.linkText" },
+  },
+  {
+    label: "markdown.code",
+    icon: CodeBracesIcon,
+    format: { kind: "wrap", before: "`", after: "`", placeholder: "markdown.codeText" },
+  },
 ];
 
 /** Applies a Markdown format to the selection and returns the new value and selection. */
-const apply = (value: string, start: number, end: number, format: Format) => {
+const apply = (value: string, start: number, end: number, format: Format, placeholder: string) => {
   if (format.kind === "wrap") {
-    const selected = value.slice(start, end) || format.placeholder;
+    const selected = value.slice(start, end) || placeholder;
     const next = value.slice(0, start) + format.before + selected + format.after + value.slice(end);
     const from = start + format.before.length;
     return { next, from, to: from + selected.length };
@@ -64,6 +78,7 @@ export function MarkdownField({
   readonly error: string | undefined;
   readonly onChange: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const [preview, setPreview] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const html = useMemo(() => (preview ? renderMarkdown(value) : ""), [preview, value]);
@@ -71,7 +86,8 @@ export function MarkdownField({
   const format = (spec: Format) => {
     const textarea = editor.current;
     if (!textarea) return;
-    const { next, from, to } = apply(value, textarea.selectionStart, textarea.selectionEnd, spec);
+    const placeholder = spec.kind === "wrap" ? t(spec.placeholder) : "";
+    const { next, from, to } = apply(value, textarea.selectionStart, textarea.selectionEnd, spec, placeholder);
     onChange(next);
     requestAnimationFrame(() => {
       textarea.focus();
@@ -85,7 +101,7 @@ export function MarkdownField({
         <label htmlFor={id} className="font-medium text-sm leading-[18px]">
           {label}
         </label>
-        <span className="text-fg-subtle text-xs">Markdown</span>
+        <span className="text-fg-subtle text-xs">{t("markdown.name")}</span>
       </div>
       <div
         className={cn(
@@ -95,12 +111,12 @@ export function MarkdownField({
         )}
       >
         <div className="flex h-10 items-center gap-0.5 border-line border-b px-1.5">
-          {tools.map(({ label: name, icon: Icon, format: spec }) => (
+          {tools.map(({ label: key, icon: Icon, format: spec }) => (
             <button
-              key={name}
+              key={key}
               type="button"
-              aria-label={name}
-              title={name}
+              aria-label={t(key)}
+              title={t(key)}
               disabled={preview}
               onClick={() => format(spec)}
               className="grid size-7 cursor-pointer place-items-center rounded-item border-0 bg-transparent text-fg-muted hover:bg-fill hover:text-fg disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4"
@@ -111,17 +127,17 @@ export function MarkdownField({
           <div
             className="ml-auto flex h-7 gap-0.5 rounded-[10px] bg-fill p-0.5"
             role="tablist"
-            aria-label={`${label} view`}
+            aria-label={t("markdown.view", { field: label })}
           >
-            {(["Write", "Preview"] as const).map((tab) => {
-              const active = (tab === "Preview") === preview;
+            {(["write", "preview"] as const).map((tab) => {
+              const active = (tab === "preview") === preview;
               return (
                 <button
                   key={tab}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setPreview(tab === "Preview")}
+                  onClick={() => setPreview(tab === "preview")}
                   className={cn(
                     "cursor-pointer rounded-[8px] border-0 bg-transparent px-2 font-medium text-xs",
                     active
@@ -129,7 +145,7 @@ export function MarkdownField({
                       : "text-fg-muted hover:text-fg",
                   )}
                 >
-                  {tab}
+                  {t(tab === "write" ? "markdown.write" : "markdown.preview")}
                 </button>
               );
             })}
@@ -140,14 +156,14 @@ export function MarkdownField({
             // biome-ignore lint/security/noDangerouslySetInnerHtml: renderMarkdown escapes all input before adding markup
             <div className="prose min-h-48 px-3.5 py-3" dangerouslySetInnerHTML={{ __html: html }} />
           ) : (
-            <p className="m-0 min-h-48 px-3.5 py-3 text-fg-subtle">Nothing to preview yet.</p>
+            <p className="m-0 min-h-48 px-3.5 py-3 text-fg-subtle">{t("markdown.nothingToPreview")}</p>
           )
         ) : (
           <textarea
             ref={editor}
             id={id}
             value={value}
-            placeholder="Write in Markdown"
+            placeholder={t("markdown.placeholder")}
             aria-invalid={error ? true : undefined}
             onChange={(event) => onChange(event.target.value)}
             className="block min-h-48 w-full resize-y border-0 bg-transparent px-3.5 py-3 text-[15px] text-fg leading-6 outline-none [field-sizing:content] placeholder:text-fg-subtle"

@@ -1,4 +1,5 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
+import { useI18n } from "../i18n/context";
 import { api, type Collection, type Session, type Workspace } from "../lib/api";
 import { cn } from "../lib/cn";
 import { firstName } from "../lib/text";
@@ -23,6 +24,7 @@ const logoClass = "grid size-7 shrink-0 place-items-center rounded-control bg-fg
 
 function WorkspaceSwitcher({ session }: { readonly session: Session }) {
   const router = useRouter();
+  const { t } = useI18n();
   const active =
     session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId) ?? session.workspaces[0];
 
@@ -60,7 +62,7 @@ function WorkspaceSwitcher({ session }: { readonly session: Session }) {
         </button>
       }
     >
-      <MenuLabel>Workspaces</MenuLabel>
+      <MenuLabel>{t("nav.workspaces")}</MenuLabel>
       {session.workspaces.map((workspace) => (
         <MenuItem key={workspace.id} onClick={() => switchTo(workspace)}>
           <span className="flex min-w-0 flex-1 flex-col">
@@ -86,6 +88,7 @@ export function Sidebar({
   const params = useParams({ strict: false }) as { collection?: string };
   const { user } = session;
   const router = useRouter();
+  const { t } = useI18n();
 
   const signOut = async () => {
     await api.signOut().catch(() => undefined);
@@ -93,7 +96,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="flex w-sidebar shrink-0 flex-col gap-1 p-2" aria-label="Sidebar">
+    <aside className="flex w-sidebar shrink-0 flex-col gap-1 p-2" aria-label={t("nav.sidebar")}>
       <WorkspaceSwitcher session={session} />
       <button
         type="button"
@@ -101,21 +104,21 @@ export function Sidebar({
         className="mt-1.5 mb-2 flex h-8 cursor-pointer items-center gap-2 rounded-control bg-transparent pr-1.5 pl-2.5 text-fg-subtle shadow-[inset_0_0_0_1px_var(--line)] hover:text-fg-muted hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4"
       >
         <SearchIcon />
-        <span>Search…</span>
+        <span>{t("nav.search")}</span>
         <Kbd className="ml-auto">⌘K</Kbd>
       </button>
       <div className="flex items-center justify-between pt-2 pr-1 pb-1 pl-2">
-        <span className="font-medium text-fg-subtle text-xs">Collections</span>
+        <span className="font-medium text-fg-subtle text-xs">{t("nav.collections")}</span>
         <Link
           to="/collections/new"
-          aria-label="New collection"
-          title="New collection"
+          aria-label={t("nav.newCollection")}
+          title={t("nav.newCollection")}
           className={buttonClass({ variant: "ghost-muted", size: "xs", icon: true })}
         >
           <PlusIcon />
         </Link>
       </div>
-      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Collections">
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label={t("nav.collections")}>
         {collections.map((collection) => {
           const active = params.collection === collection.slug;
           return (
@@ -143,7 +146,7 @@ export function Sidebar({
         activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
       >
         <GlobeIcon />
-        Public API
+        {t("nav.publicApi")}
       </Link>
       <Link
         to="/settings"
@@ -153,7 +156,7 @@ export function Sidebar({
         activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
       >
         <SettingsIcon />
-        Settings
+        {t("nav.settings")}
       </Link>
       <Menu
         side="top"
@@ -174,7 +177,7 @@ export function Sidebar({
         <MenuSeparator />
         <MenuItem onClick={signOut}>
           <LogOutIcon />
-          Sign out
+          {t("auth.signOut")}
         </MenuItem>
       </Menu>
     </aside>

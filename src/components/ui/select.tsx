@@ -1,4 +1,5 @@
 import { Select as Base } from "@base-ui/react/select";
+import { useI18n } from "../../i18n/context";
 import { cn } from "../../lib/cn";
 import { CheckIcon, ChevronUpDownIcon } from "../icons";
 import { buttonClass } from "./button";
@@ -15,7 +16,7 @@ export function Select<T extends string>({
   value,
   onChange,
   options,
-  placeholder = "Select…",
+  placeholder,
   id,
   className,
   invalid,
@@ -32,6 +33,7 @@ export function Select<T extends string>({
   readonly size?: "sm" | "md";
   readonly "aria-label"?: string;
 }) {
+  const { t } = useI18n();
   return (
     <Base.Root
       items={options.map((option) => ({ value: option.value, label: option.label }))}
@@ -54,7 +56,10 @@ export function Select<T extends string>({
           ),
         )}
       >
-        <Base.Value className="min-w-0 truncate data-[placeholder]:text-fg-subtle" placeholder={placeholder} />
+        <Base.Value
+          className="min-w-0 truncate data-[placeholder]:text-fg-subtle"
+          placeholder={placeholder ?? t("common.select")}
+        />
         <Base.Icon className="flex text-fg-icon">
           <ChevronUpDownIcon />
         </Base.Icon>

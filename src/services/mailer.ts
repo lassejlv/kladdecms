@@ -1,4 +1,5 @@
 import { Context, Effect, Layer, Schema } from "effect";
+import type { Translate } from "../i18n/translate";
 
 export interface Mail {
   readonly to: string;
@@ -69,27 +70,26 @@ const message = (
   subject: string,
   lines: ReadonlyArray<string>,
   action: { label: string; url: string },
+  ignore: string,
 ) => ({
   to,
   subject,
-  text: [...lines, "", `${action.label}: ${action.url}`, "", "If you did not ask for this, ignore this email."].join(
-    "\n",
-  ),
+  text: [...lines, "", `${action.label}: ${action.url}`, "", ignore].join("\n"),
   html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:14px;line-height:20px;color:#191919">${lines
     .map((line) => `<p>${escapeHtml(line)}</p>`)
     .join(
       "",
-    )}<p><a href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a></p><p style="color:#6b6b6b">If you did not ask for this, ignore this email.</p></body></html>`,
+    )}<p><a href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a></p><p style="color:#6b6b6b">${escapeHtml(ignore)}</p></body></html>`,
 });
 
-export const verifyEmailMail = (to: string, url: string): Mail =>
-  message(to, "Verify your email for kladde", ["Confirm this address to start using your kladde workspace."], {
-    label: "Verify email",
-    url,
-  });
+export const verifyEmailMail = (to: string, url: string, t: Translate): Mail =>
+  message(
+    to,
+    t("mail.verifySubject"),
+    [t("mail.verifyBody")],
+    { label: t("mail.verifyAction"), url },
+    t("mail.ignore"),
+  );
 
-export const resetPasswordMail = (to: string, url: string): Mail =>
-  message(to, "Reset your kladde password", ["Someone asked to reset the password for this address."], {
-    label: "Choose a new password",
-    url,
-  });
+export const resetPasswordMail = (to: string, url: string, t: Translate): Mail =>
+  message(to, t("mail.resetSubject"), [t("mail.resetBody")], { label: t("mail.resetAction"), url }, t("mail.ignore"));

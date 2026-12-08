@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import { LanguagePicker } from "./language-picker";
 
-/** The centred column every signed-out screen uses: mark, title, one line, then a card. */
+/** The centred column every signed-out screen uses: mark, title, one line, a card, then the language. */
 export function AuthShell({
   title,
   lede,
@@ -26,6 +27,7 @@ export function AuthShell({
         </div>
         <div className="flex flex-col gap-4 rounded-shell bg-panel p-6 shadow-panel">{children}</div>
         {footer ? <p className="m-0 text-center text-fg-muted">{footer}</p> : null}
+        <LanguagePicker size="sm" className="self-center text-fg-muted" />
       </div>
     </main>
   );

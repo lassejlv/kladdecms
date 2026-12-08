@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AuthShell, authLink } from "../components/auth-shell";
 import { buttonClass } from "../components/ui/button";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
 
 export const Route = createFileRoute("/verified")({
-  head: () => ({ meta: [{ title: "Email verified · kladdecms" }] }),
+  head: pageTitle("auth.verifiedTitle"),
   validateSearch: (search: Record<string, unknown>): { error?: string } =>
     typeof search.error === "string" ? { error: search.error } : {},
   component: Verified,
@@ -11,30 +13,28 @@ export const Route = createFileRoute("/verified")({
 
 function Verified() {
   const { error } = Route.useSearch();
+  const { t } = useI18n();
   if (error) {
     return (
-      <AuthShell
-        title="This link has expired"
-        lede="Verification links work once. Sign in and we'll offer to send a new one."
-      >
+      <AuthShell title={t("auth.linkExpired")} lede={t("auth.verifyLinkExpired")}>
         <Link to="/sign-in" className={buttonClass({ variant: "primary" }, "w-full")}>
-          Back to sign in
+          {t("auth.backToSignIn")}
         </Link>
       </AuthShell>
     );
   }
   return (
     <AuthShell
-      title="Email verified"
-      lede="Your account is ready."
+      title={t("auth.verifiedTitle")}
+      lede={t("auth.verifiedLede")}
       footer={
         <Link to="/sign-in" className={authLink}>
-          Sign in with another account
+          {t("auth.otherAccount")}
         </Link>
       }
     >
       <Link to="/" className={buttonClass({ variant: "primary" }, "w-full")}>
-        Continue to kladdecms
+        {t("auth.continue")}
       </Link>
     </AuthShell>
   );

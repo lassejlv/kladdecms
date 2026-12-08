@@ -13,10 +13,11 @@ import { StatusBadge } from "../components/ui/badge";
 import { Button, buttonClass } from "../components/ui/button";
 import { Menu, MenuItem } from "../components/ui/menu";
 import { Select } from "../components/ui/select";
+import { useI18n } from "../i18n/context";
 import { api, type EntryStatus, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle } from "../lib/entry";
-import { timeAgo } from "../lib/text";
+import { formatDateTime, timeAgo } from "../lib/text";
 import { useCollection } from "./_app";
 
 const pageSize = 25;
@@ -65,7 +66,8 @@ function CollectionPage() {
   const page = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  if (!collection) return <Empty>This collection doesn't exist.</Empty>;
+  const { t, locale } = useI18n();
+  if (!collection) return <Empty>{t("collection.missing")}</Empty>;
 
   const back = search.back ?? [];
   const first = back.length * pageSize + 1;
@@ -98,7 +100,7 @@ function CollectionPage() {
           <>
             <Menu
               trigger={
-                <Button icon aria-label="Collection actions">
+                <Button icon aria-label={t("collection.actions")}>
                   <MoreHorizontalIcon />
                 </Button>
               }
@@ -109,7 +111,7 @@ function CollectionPage() {
                 }
               >
                 <LayersIcon />
-                Edit schema
+                {t("collection.editSchema")}
               </MenuItem>
             </Menu>
             {emptyCollection ? null : (
@@ -119,7 +121,7 @@ function CollectionPage() {
                 className={buttonClass({ variant: "primary" })}
               >
                 <PlusIcon />
-                New entry
+                {t("collection.newEntry")}
               </Link>
             )}
           </>
@@ -130,13 +132,13 @@ function CollectionPage() {
       </PageBar>
       <div className="flex items-center gap-2 px-4 pt-4 pb-3">
         <Select
-          aria-label="Filter by status"
+          aria-label={t("list.filterByStatus")}
           className="w-40"
           value={status ?? "all"}
           options={[
-            { value: "all", label: "Status: All" },
-            { value: "draft", label: "Status: Draft" },
-            { value: "published", label: "Status: Published" },
+            { value: "all", label: t("list.statusAll") },
+            { value: "draft", label: t("list.statusDraft") },
+            { value: "published", label: t("list.statusPublished") },
           ]}
           onChange={setStatus}
         />
@@ -147,10 +149,10 @@ function CollectionPage() {
             <table className={cn("w-full table-fixed border-separate border-spacing-0 tabular-nums", cardCells)}>
               <thead>
                 <tr className="text-left text-fg-muted">
-                  <th className="h-10 px-4 font-normal">Title</th>
-                  <th className="h-10 w-32 px-4 font-normal">Status</th>
-                  <th className="h-10 w-[28%] px-4 font-normal">Slug</th>
-                  <th className="h-10 w-32 px-4 text-right font-normal">Updated</th>
+                  <th className="h-10 px-4 font-normal">{t("list.title")}</th>
+                  <th className="h-10 w-32 px-4 font-normal">{t("list.status")}</th>
+                  <th className="h-10 w-[28%] px-4 font-normal">{t("list.slug")}</th>
+                  <th className="h-10 w-32 px-4 text-right font-normal">{t("list.updated")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -158,11 +160,11 @@ function CollectionPage() {
                   <tr>
                     <td colSpan={4}>
                       {status ? (
-                        <Empty>{status === "draft" ? "No drafts." : "Nothing is published yet."}</Empty>
+                        <Empty>{status === "draft" ? t("list.noDrafts") : t("list.noPublished")}</Empty>
                       ) : (
                         <EmptyState
                           icon={FilePlusIcon}
-                          title="No entries yet"
+                          title={t("list.emptyTitle")}
                           action={
                             <Link
                               to="/collections/$collection/entries/new"
@@ -170,11 +172,11 @@ function CollectionPage() {
                               className={buttonClass({ variant: "primary" })}
                             >
                               <PlusIcon />
-                              New entry
+                              {t("collection.newEntry")}
                             </Link>
                           }
                         >
-                          Entries in {collection.name} show up here, newest first.
+                          {t("list.emptyBody", { collection: collection.name })}
                         </EmptyState>
                       )}
                     </td>
@@ -208,8 +210,8 @@ function CollectionPage() {
                         {entry.slug}
                       </td>
                       <td className={cn("h-12 truncate px-4 text-right text-fg-muted", rowHover)}>
-                        <time dateTime={entry.updatedAt} title={new Date(entry.updatedAt).toLocaleString("en")}>
-                          {timeAgo(entry.updatedAt)}
+                        <time dateTime={entry.updatedAt} title={formatDateTime(entry.updatedAt, locale)}>
+                          {timeAgo(entry.updatedAt, locale)}
                         </time>
                       </td>
                     </tr>
@@ -221,23 +223,21 @@ function CollectionPage() {
           {page.data.length > 0 ? (
             <div className="flex min-h-11 items-center justify-between gap-3 py-1.5 pr-2 pl-3.5">
               <span className="text-fg-muted text-xs">
-                {total === undefined ? null : `${total} ${total === 1 ? "entry" : "entries"}`}
+                {total === undefined ? null : t("list.entryCount", { count: total })}
               </span>
               <span className="flex items-center gap-1">
-                <span className="mr-1.5 text-fg-muted text-xs tabular-nums">
-                  {first}–{last}
-                </span>
+                <span className="mr-1.5 text-fg-muted text-xs tabular-nums">{t("list.range", { first, last })}</span>
                 <Button
                   size="sm"
                   icon
                   variant="ghost-muted"
-                  aria-label="Previous page"
+                  aria-label={t("list.previousPage")}
                   disabled={back.length === 0}
                   onClick={previous}
                 >
                   <ChevronLeftIcon />
                 </Button>
-                <Button size="sm" icon aria-label="Next page" disabled={!page.nextCursor} onClick={next}>
+                <Button size="sm" icon aria-label={t("list.nextPage")} disabled={!page.nextCursor} onClick={next}>
                   <ChevronRightIcon />
                 </Button>
               </span>

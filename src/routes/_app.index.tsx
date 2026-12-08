@@ -3,6 +3,7 @@ import { EmptyState } from "../components/empty";
 import { FolderPlusIcon, PlusIcon } from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { buttonClass } from "../components/ui/button";
+import { useI18n } from "../i18n/context";
 
 export const Route = createFileRoute("/_app/")({
   loader: async ({ parentMatchPromise }) => {
@@ -13,23 +14,24 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function NoCollections() {
+  const { t } = useI18n();
   return (
     <>
       <PageBar>
-        <BarTitle>Collections</BarTitle>
+        <BarTitle>{t("nav.collections")}</BarTitle>
       </PageBar>
       <EmptyState
         page
         icon={FolderPlusIcon}
-        title="No collections yet"
+        title={t("collections.emptyTitle")}
         action={
           <Link to="/collections/new" className={buttonClass({ variant: "primary" })}>
             <PlusIcon />
-            New collection
+            {t("nav.newCollection")}
           </Link>
         }
       >
-        A collection is a type of content, like articles or authors. Create one to start adding entries.
+        {t("collections.emptyBody")}
       </EmptyState>
     </>
   );

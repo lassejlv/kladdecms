@@ -1,9 +1,11 @@
 import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, type Collection, type Entry, type FieldDefinition, issuesByPath } from "../lib/api";
+import { useI18n } from "../i18n/context";
+import { ApiError, api, type Collection, type Entry, type FieldDefinition } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
-import { slugify, timeAgo } from "../lib/text";
+import { errorText, translatedIssues } from "../lib/errors";
+import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
 import { ChevronRightIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
 import { BarTitle, PageBar } from "./page-bar";
@@ -25,7 +27,6 @@ interface Snapshot {
 
 const same = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
 const autosaveDelay = 1200;
-const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * Create or edit an entry. Drafts autosave and Publish is the primary action. A published entry
@@ -44,6 +45,7 @@ export function EntryEditor({
 }) {
   const router = useRouter();
   const navigate = useNavigate();
+  const { t, locale } = useI18n();
   const fields = collection.fields;
   const title = titleField(fields);
   const [current, setCurrent] = useState<Entry | undefined>(entry);
@@ -82,16 +84,12 @@ export function EntryEditor({
     }));
 
   const fail = (error: unknown) => {
-    const byPath = issuesByPath(error);
-    if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = error.message;
+    const byPath = translatedIssues(error, t);
+    if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = t("validation.slugTaken");
     setIssues(byPath);
     const fieldIssue = Object.keys(byPath).some((path) => /^(body\.)?data\.|^body\.slug$/.test(path));
     setFormError(
-      fieldIssue
-        ? "Fix the highlighted fields to save."
-        : error instanceof ApiError
-          ? error.message
-          : "Couldn't save. Check your connection and try again.",
+      fieldIssue ? t("editor.fixFields") : error instanceof ApiError ? errorText(error, t) : t("editor.saveOffline"),
     );
     setFailed(true);
   };
@@ -224,21 +222,25 @@ export function EntryEditor({
 
   const heading = current
     ? entryTitle({ slug: form.slug, data: toEntryData(fields, form.values) }, collection)
-    : "New entry";
+    : t("editor.newEntry");
 
   const line: StatusLine | null = saving
-    ? { text: "Saving…", shimmer: true }
+    ? { text: t("save.saving"), shimmer: true }
     : failed
-      ? { text: "Not saved", tone: "danger" }
+      ? { text: t("save.failed"), tone: "danger" }
       : !current
         ? null
         : published
           ? dirty
-            ? { text: "Unsaved changes", tone: "warning" }
-            : { text: `Published ${current.publishedAt ? timeAgo(current.publishedAt) : ""} · no changes` }
+            ? { text: t("save.unsaved"), tone: "warning" }
+            : {
+                text: t("save.publishedAgo", {
+                  time: relativeTime(current.publishedAt ?? current.updatedAt, locale),
+                }),
+              }
           : dirty
-            ? { text: "Unsaved changes" }
-            : { text: `Saved · ${timeAgo(current.updatedAt).toLowerCase()}` };
+            ? { text: t("save.unsaved") }
+            : { text: t("save.savedAgo", { time: relativeTime(current.updatedAt, locale) }) };
 
   const endpoint = `${apiBase}/collections/${collection.slug}/entries/${form.slug || saved.slug}`;
 
@@ -250,31 +252,31 @@ export function EntryEditor({
             <>
               {dirty ? (
                 <Button variant="ghost-muted" onClick={discard} disabled={Boolean(pending)}>
-                  Discard
+                  {t("editor.discard")}
                 </Button>
               ) : null}
               <Menu
                 trigger={
-                  <Button icon aria-label="More actions">
+                  <Button icon aria-label={t("editor.moreActions")}>
                     <MoreHorizontalIcon />
                   </Button>
                 }
               >
-                <MenuItem onClick={unpublish}>Unpublish</MenuItem>
+                <MenuItem onClick={unpublish}>{t("editor.unpublish")}</MenuItem>
               </Menu>
               <Button variant="primary" onClick={update} loading={pending === "update"} disabled={!dirty}>
-                Update
+                {t("editor.update")}
               </Button>
             </>
           ) : (
             <>
               {current ? null : (
                 <Button onClick={saveDraft} loading={pending === "save"}>
-                  Save draft
+                  {t("editor.saveDraft")}
                 </Button>
               )}
               <Button variant="primary" onClick={publish} loading={pending === "publish"}>
-                Publish
+                {t("editor.publish")}
               </Button>
             </>
           )
@@ -305,13 +307,13 @@ export function EntryEditor({
             ) : null}
             {fields.length === 0 ? (
               <p className="m-0 text-fg-muted">
-                This collection has no fields yet.{" "}
+                {t("editor.noFields")}{" "}
                 <Link
                   to="/collections/$collection/schema"
                   params={{ collection: collection.slug }}
                   className="text-link"
                 >
-                  Add fields to the schema
+                  {t("editor.addFields")}
                 </Link>
               </p>
             ) : null}
@@ -332,13 +334,17 @@ export function EntryEditor({
 
         <aside
           className="flex w-inspector shrink-0 flex-col gap-0.5 overflow-y-auto border-line border-l p-4"
-          aria-label="Entry properties"
+          aria-label={t("editor.properties")}
         >
-          <h2 className="m-0 mb-2 font-medium text-sm">Entry</h2>
-          <Property label="Status">
-            {current ? <StatusBadge status={current.status} /> : <span className="text-fg-subtle">Not saved yet</span>}
+          <h2 className="m-0 mb-2 font-medium text-sm">{t("editor.entry")}</h2>
+          <Property label={t("list.status")}>
+            {current ? (
+              <StatusBadge status={current.status} />
+            ) : (
+              <span className="text-fg-subtle">{t("editor.notSavedYet")}</span>
+            )}
           </Property>
-          <Property label="Slug" htmlFor="entry-slug">
+          <Property label={t("list.slug")} htmlFor="entry-slug">
             <input
               id="entry-slug"
               value={form.slug}
@@ -360,30 +366,30 @@ export function EntryEditor({
               {issues["body.slug"]}
             </p>
           ) : null}
-          <Property label="Collection">
+          <Property label={t("editor.collection")}>
             <span className="truncate">{collection.name}</span>
           </Property>
           {current ? (
             <>
-              <Property label="Created">
-                <time dateTime={current.createdAt}>{dateTime.format(new Date(current.createdAt))}</time>
+              <Property label={t("editor.created")}>
+                <time dateTime={current.createdAt}>{formatDateTime(current.createdAt, locale)}</time>
               </Property>
-              <Property label="Updated">
-                <time dateTime={current.updatedAt}>{timeAgo(current.updatedAt)}</time>
+              <Property label={t("list.updated")}>
+                <time dateTime={current.updatedAt}>{timeAgo(current.updatedAt, locale)}</time>
               </Property>
-              <Property label="Published">
+              <Property label={t("editor.published")}>
                 {current.publishedAt ? (
-                  <time dateTime={current.publishedAt}>{dateTime.format(new Date(current.publishedAt))}</time>
+                  <time dateTime={current.publishedAt}>{formatDateTime(current.publishedAt, locale)}</time>
                 ) : (
-                  <span className="text-fg-subtle">Never</span>
+                  <span className="text-fg-subtle">{t("editor.never")}</span>
                 )}
               </Property>
               <div className="my-3 h-px bg-line" />
               <h2 className="m-0 mb-2 font-medium text-sm">API</h2>
-              <Property label="ID">
+              <Property label={t("editor.id")}>
                 <span className="min-w-0 truncate font-mono text-xs">{current.id}</span>
               </Property>
-              <Property label="Endpoint">
+              <Property label={t("editor.endpoint")}>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs" title={endpoint}>
                   {endpoint}
                 </span>
@@ -392,7 +398,7 @@ export function EntryEditor({
               <div className="mt-auto -ml-2.5 pt-4">
                 <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
                   <TrashIcon />
-                  Delete entry
+                  {t("editor.delete")}
                 </Button>
               </div>
             </>
@@ -403,9 +409,9 @@ export function EntryEditor({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete this entry?"
-        description={`"${heading}" is removed for good.${published ? " Its published API response stops resolving." : ""}`}
-        confirmLabel="Delete entry"
+        title={t("editor.deleteTitle")}
+        description={t(published ? "editor.deletePublishedBody" : "editor.deleteBody", { title: heading })}
+        confirmLabel={t("editor.delete")}
         pending={pending === "delete"}
         onConfirm={remove}
       />
@@ -414,15 +420,15 @@ export function EntryEditor({
         onOpenChange={(open) => {
           if (!open) blocker.reset?.();
         }}
-        title="Discard unsaved changes?"
-        description="Your edits to this entry haven't been saved."
+        title={t("editor.leaveTitle")}
+        description={t("editor.leaveBody")}
         footer={
           <>
             <Button variant="ghost-muted" onClick={() => blocker.reset?.()}>
-              Keep editing
+              {t("editor.keepEditing")}
             </Button>
             <Button variant="danger" onClick={() => blocker.proceed?.()}>
-              Discard changes
+              {t("editor.discardChanges")}
             </Button>
           </>
         }
@@ -432,6 +438,7 @@ export function EntryEditor({
 }
 
 function CopyText({ value }: { readonly value: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -444,7 +451,7 @@ function CopyText({ value }: { readonly value: string }) {
       onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
       className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? t("editor.copied") : t("editor.copy")}
     </button>
   );
 }
@@ -485,11 +492,12 @@ function FieldControl({
   readonly referenceName: string | undefined;
   readonly onChange: (value: string | boolean) => void;
 }) {
+  const { t } = useI18n();
   const id = `field-${field.name}`;
   const label = field.label || field.name;
   const text = typeof value === "string" ? value : "";
   const invalid = error ? true : undefined;
-  const optional = field.required ? undefined : "Optional";
+  const optional = field.required ? undefined : t("field.optional");
 
   if (isTitle) {
     return (
@@ -540,7 +548,7 @@ function FieldControl({
           label={label}
           htmlFor={id}
           error={error}
-          help={[optional, referenceName ? `References an entry in ${referenceName}` : undefined]
+          help={[optional, referenceName ? t("field.referencesIn", { collection: referenceName }) : undefined]
             .filter(Boolean)
             .join(" · ")}
         >
@@ -549,8 +557,8 @@ function FieldControl({
             className="w-full"
             value={text || null}
             invalid={Boolean(error)}
-            placeholder={options.length ? "Choose an entry…" : "No entries to choose from"}
-            options={field.required ? options : [{ value: "", label: "None" }, ...options]}
+            placeholder={options.length ? t("field.chooseEntry") : t("field.noEntries")}
+            options={field.required ? options : [{ value: "", label: t("field.none") }, ...options]}
             onChange={onChange}
           />
         </Field>
@@ -564,9 +572,9 @@ function FieldControl({
           help={
             [
               optional,
-              field.integer ? "Whole number" : undefined,
-              field.min !== undefined ? `Min ${field.min}` : undefined,
-              field.max !== undefined ? `Max ${field.max}` : undefined,
+              field.integer ? t("field.wholeNumber") : undefined,
+              field.min !== undefined ? t("field.min", { min: field.min }) : undefined,
+              field.max !== undefined ? t("field.max", { max: field.max }) : undefined,
             ]
               .filter(Boolean)
               .join(" · ") || undefined
@@ -603,7 +611,7 @@ function FieldControl({
           htmlFor={id}
           error={error}
           counter={field.type === "text" && field.maxLength ? `${text.length} / ${field.maxLength}` : undefined}
-          help={field.type === "slug" ? "Lowercase letters, numbers and dashes" : optional}
+          help={field.type === "slug" ? t("field.slugHelp") : optional}
         >
           <Input
             id={id}

@@ -1,10 +1,11 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { EntryEditor } from "../components/entry-editor";
+import { pageTitle } from "../i18n/head";
 import { loadReferences } from "../lib/references";
 import { useCollection, usePublicApiBase } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/$collection/entries/new")({
-  head: () => ({ meta: [{ title: "New entry · kladdecms" }] }),
+  head: pageTitle("editor.newEntry"),
   loader: async ({ params, parentMatchPromise }) => {
     const collections = (await parentMatchPromise).loaderData?.collections ?? [];
     return {

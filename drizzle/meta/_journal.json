@@ -22,6 +22,13 @@
       "when": 1796740648467,
       "tag": "0002_verify-pre-cloud-users",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796742519845,
+      "tag": "0003_user-language",
+      "breakpoints": true
     }
   ]
 }
