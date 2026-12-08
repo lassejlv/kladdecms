@@ -152,6 +152,8 @@ Inter Variable first, then the system stack (Notra's components render in the sy
 | Meta, help, badges (sm), kbd                        | 12 / 16                        | 400 (badges, kbd 500) |                                    |
 | Mono                                                | 12 / 16 or 12.5 / 20 in blocks | 400                   |                                    |
 
+**Floor (Lasse, 2026-12-08: "alt ser så zoomed ud"):** body, nav, table and form text is at least 14px and never 12–13px as the default; sidebar rows and controls are 32–36px; the bar title is at least 14px weight 500. Only meta text (counts, timestamps, hints, badges, kbd) may be 12–13px. Keep the root font-size at the browser's 16px and put the 14px UI size on `body` (`--text-ui`): Tailwind's spacing and control heights are in rem, so a 14px root shrinks every row and button by 12.5% and the whole app reads as zoomed out.
+
 Never weight 600/700, never `uppercase`, letter-spacing 0 below 18px. The Notra kit itself uses 600 for headings; we override to 500.
 
 ## Spacing and sizing
@@ -246,7 +248,7 @@ Base: inline-flex, centre, gap 6px, height 32, padding 0 10px, `rounded-control`
 | danger-ghost | `text-danger`                             | `bg-danger/12`         | Per-row and icon deletes, Revoke                     |
 | link         | `text-link`, no padding                   | underline, offset 3px  | Inline in help and empty states                      |
 
-Sizes: xs 24 (px 8, 12/16, icon 14, gap 4), sm 28 (px 10, 12.8/19.2), default 32, lg 36 (px 12), icon = square of the height. Focus-visible: `ring-3 ring-ring` (3px ink 20%). Disabled: opacity 50%, no pointer events. Loading: label swaps to three 4px dots (motion table), width held; `aria-busy`. Progress (uploads): fill from the left, then fade (Notra `progress` prop).
+Sizes: xs 24 (px 8, 12/16, icon 14, gap 4), sm 28 (px 10, 13/20), default 32, lg 36 (px 12), icon = square of the height. Focus-visible: `ring-3 ring-ring` (3px ink 20%). Disabled: opacity 50%, no pointer events. Loading: label swaps to three 4px dots (motion table), width held; `aria-busy`. Progress (uploads): fill from the left, then fade (Notra `progress` prop).
 
 Rules: a delete/remove/revoke trigger is always red, on the page and in its dialog. Buttons in one row share one size. One primary per bar.
 
@@ -330,7 +332,7 @@ Underline (gap, not in kit): 20px gap, labels 14/20 weight 500 `text-fg-muted`, 
 
 Shell `bg-ground rounded-shell` with inset 1px `line`, padding 2. Header row sits on the shell: 40px, 14/20 weight 400 `text-fg-muted`, sort chevrons `text-fg-icon`. Body is one raised card (`bg-raised shadow-card`, radius shell − 3 = 13, inset 1px `line`): rows 48px, cells padding 0 16px, row dividers 1px `line`, hover `bg-fill`, selected `bg-fill-selected`. Title column weight 500 and truncates; numbers and dates right-aligned, tabular, `text-fg-muted`. First column 44px for the checkbox. Footer (pager) on the shell: padding 8px 10px 6px 14px, "n selected · total" 12px muted left, "Page x of y" + ghost/neutral icon-sm chevrons right. Bulk actions replace the footer text when rows are selected.
 
-Empty: one muted line centred in a 120px row, with an inline link action ("No posts yet. Create the first one"). Loading: 6 skeleton rows of `bg-fill` bars, no spinner.
+Empty: the empty-state block (see Empty states) inside the shell; a filtered table that comes back empty is one muted line. Loading: 6 skeleton rows of `bg-fill` bars, no spinner.
 
 ### Card (dualtone instrument)
 
@@ -354,9 +356,13 @@ Inset variant: the sidebar sits on `--ground` with no border; width 256, padding
 
 320px, `border-l border-line` inside the panel, padding 16. Section title 14/20 weight 500, then property rows: 32px min, grid `96px minmax(0,1fr)`, gap 8, key `text-fg-muted`, value `text-fg` truncating with ellipsis on one shared value column. Editing happens in place on click (compact selects, inline inputs); no pencil icons. Sections divided by a 1px `line` with 12px margins. Delete entry sits at the bottom as danger-ghost, aligned to the text edge.
 
+### Empty states
+
+A page or a whole list that has nothing yet gets a centred block: a 44px icon tile (`rounded-card`, `bg-fill-selected`, inset 1px `line`, 20px Lunicons icon in `text-fg-muted`), a 16/24 weight 500 title, one 14px muted line (max 360px) and at most one primary action 20px below. On a page it sits in the upper third (`padding-top: min(18vh, 160px)`), never alone in the middle of the panel; a page whose empty state carries the primary action drops it from the bar, so there is still one primary. A filtered list that comes back empty ("No drafts.") stays one muted line.
+
 ### Loading and empty states
 
-Busy controls use their own loading state; lists use skeletons (`bg-fill`, `rounded-item`); text in progress uses the shimmer. Spinners only inside toasts and icon tiles. Empty states are one muted line, centred in their row, with at most one inline action.
+Busy controls use their own loading state; lists use skeletons (`bg-fill`, `rounded-item`); text in progress uses the shimmer. Spinners only inside toasts and icon tiles. Empty states follow the Empty states section: a centred block for an empty page or list, one muted line for an empty filter.
 
 ### Code block
 
@@ -381,7 +387,7 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 1. Bar: collection name (weight 500) + entry count (subtle); right: "…" (collection settings, export, delete collection) and primary "New <singular>".
 2. Tools row, padding 16px 16px 12px, gap 8: filter input 260px with search icon, status select (neutral, "Status All"), spacer, segmented All / Mine. All 32px.
 3. Dualtone table, 16px side padding: checkbox, Title, Status badge, Author, Updated (relative, right). Click a row → editor; ⌘-click → new tab. Pager in the shell footer, 25 rows per page, or infinite scroll.
-4. Empty collection: the table shell with one muted line and an inline "Create the first one".
+4. Empty collection: the table shell holds the empty-state block (icon, "No entries yet", one line, primary "New entry").
 
 ### Entry editor (/collections/:id/:entryId)
 

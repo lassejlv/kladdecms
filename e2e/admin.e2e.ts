@@ -30,7 +30,7 @@ test("signed-out visitors are sent to sign-in, and only the admin email can crea
 
   await page.getByLabel("Email").fill(adminEmail);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("No collections yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No collections yet" })).toBeVisible();
 
   await page.getByRole("button", { name: "L Lasse", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -66,7 +66,7 @@ test("create a collection, create an entry, see validation inline, then publish"
   await page.getByRole("button", { name: "Create collection" }).click();
 
   await expect(page).toHaveURL(/\/collections\/blog-posts$/);
-  await expect(page.getByText("No entries yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No entries yet" })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Collections" }).getByRole("link", { name: /Blog posts/ }),
   ).toBeVisible();
