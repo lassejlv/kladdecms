@@ -14,6 +14,7 @@ const byCode: Record<string, MessageKey> = {
   unsupported_type: "errors.unsupportedType",
   validation_failed: "errors.validation",
   email_not_verified: "errors.emailNotVerified",
+  version_control_disabled: "errors.versionControlDisabled",
   INVALID_EMAIL_OR_PASSWORD: "errors.invalidCredentials",
   INVALID_EMAIL: "errors.invalidEmail",
   INVALID_PASSWORD: "errors.invalidCredentials",

@@ -50,7 +50,9 @@ describe("cloud mode", () => {
     alice.setCookie(sessionCookie(verified));
     const me = await json(await alice.request("/api/v1/me"));
     expect(me.user).toMatchObject({ email: "alice@example.com", isInstanceAdmin: false });
-    expect(me.workspaces).toEqual([{ id: me.activeWorkspaceId, name: "Alice Ærø", slug: "alice-aero", role: "owner" }]);
+    expect(me.workspaces).toEqual([
+      { id: me.activeWorkspaceId, name: "Alice Ærø", slug: "alice-aero", role: "owner", versionControl: false },
+    ]);
   });
 
   it("marks ADMIN_EMAIL as the instance admin with its own workspace", async () => {

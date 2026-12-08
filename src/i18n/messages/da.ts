@@ -628,4 +628,15 @@ export const da: Dictionary = {
   "request.event.merge": "flettede",
   "request.event.close": "lukkede forslaget",
   "request.event.reopen": "genåbnede forslaget",
+  "workspace.tab": "Arbejdsområde",
+  "workspace.title": "Arbejdsområde",
+  "workspace.versionControl": "Versionsstyring: commits, historik, branches og ændringsforslag",
+  "workspace.versionControlHelp":
+    "Tilføjer historikpanelet, branches, ændringsforslag og forhåndsvisning af branches. Hver gemning registreres som et commit, også mens det er slået fra, så du får den rigtige historik, når du slår det til.",
+  "workspace.ownersOnly": "Kun ejere af arbejdsområdet kan ændre dette.",
+  "workspace.openWork": "Flet, luk eller slet disse, før du slår versionsstyring fra:",
+  "workspace.switchToBranch": "Skift til den",
+  "workspace.loadFailed": "Indstillingerne for arbejdsområdet kunne ikke indlæses.",
+  "workspace.saveFailed": "Kunne ikke gemme. Prøv igen.",
+  "errors.versionControlDisabled": "Versionsstyring er slået fra i dette arbejdsområde.",
 };

@@ -631,4 +631,15 @@ export const nb: Dictionary = {
   "request.event.merge": "flettet",
   "request.event.close": "lukket forslaget",
   "request.event.reopen": "åpnet forslaget igjen",
+  "workspace.tab": "Arbeidsområde",
+  "workspace.title": "Arbeidsområde",
+  "workspace.versionControl": "Versjonskontroll: commits, historikk, brancher og endringsforslag",
+  "workspace.versionControlHelp":
+    "Legger til historikkpanelet, brancher, endringsforslag og forhåndsvisning av brancher. Hver lagring registreres som en commit også mens det er slått av, så du får den ekte historikken når du slår det på.",
+  "workspace.ownersOnly": "Bare eiere av arbeidsområdet kan endre dette.",
+  "workspace.openWork": "Flett, lukk eller slett disse før du slår av versjonskontroll:",
+  "workspace.switchToBranch": "Bytt til den",
+  "workspace.loadFailed": "Kunne ikke laste inn innstillingene for arbeidsområdet.",
+  "workspace.saveFailed": "Kunne ikke lagre. Prøv igjen.",
+  "errors.versionControlDisabled": "Versjonskontroll er slått av for dette arbeidsområdet.",
 };

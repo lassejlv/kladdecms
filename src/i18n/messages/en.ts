@@ -621,4 +621,15 @@ export const en = {
   "request.event.merge": "merged",
   "request.event.close": "closed this",
   "request.event.reopen": "reopened this",
+  "workspace.tab": "Workspace",
+  "workspace.title": "Workspace",
+  "workspace.versionControl": "Version control: commits, history, branches and change requests",
+  "workspace.versionControlHelp":
+    "Adds the History panel, branches, change requests and branch previews. Every save is recorded as a commit even while this is off, so turning it on later gives you the real history.",
+  "workspace.ownersOnly": "Only workspace owners can change this.",
+  "workspace.openWork": "Merge, close or delete these before turning version control off:",
+  "workspace.switchToBranch": "Switch to it",
+  "workspace.loadFailed": "Couldn't load the workspace settings.",
+  "workspace.saveFailed": "Couldn't save. Try again.",
+  "errors.versionControlDisabled": "Version control is turned off for this workspace.",
 } as const;

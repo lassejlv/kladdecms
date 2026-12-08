@@ -157,9 +157,12 @@ const summary = (draft: Draft, collections: ReadonlyArray<Collection>, t: Transl
 export function SchemaEditor({
   collection,
   collections,
+  history = false,
 }: {
   readonly collection?: Collection;
   readonly collections: ReadonlyArray<Collection>;
+  /** Show the History button (version control is on). */
+  readonly history?: boolean;
 }) {
   const router = useRouter();
   const navigate = useNavigate();
@@ -275,7 +278,7 @@ export function SchemaEditor({
                 {t("editor.discard")}
               </Button>
             ) : null}
-            {collection ? (
+            {collection && history ? (
               <Link
                 to="/collections/$collection/schema/history"
                 params={{ collection: collection.slug }}

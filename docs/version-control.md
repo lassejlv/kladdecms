@@ -2,6 +2,10 @@
 
 Git-style history, branches and change requests for entries and collection schemas. Media is not versioned: files stay shared across branches, and a branch that references a file sees the same bytes as main.
 
+## On or off per workspace
+
+Version control is a workspace setting (`organization.version_control`), **off by default**. Commits are written either way, so turning it on later shows the real history. While it is off, the admin hides history, branches, change requests and preview tokens; the API answers `404 version_control_disabled` on their endpoints and on any `?ref=` other than main, and ignores a branch cookie; MCP doesn't list `list_branches`, `create_branch` or `open_change_request` and refuses `ref`. Only owners switch it (Settings → Workspace), and turning it off is refused while a branch or change request is open. Migration 0010 turned it on for workspaces that already had branches, open change requests or preview tokens. The check is one primary-key read, made only on version control routes, on `?ref=`, or when a branch cookie is present, so main reads don't pay for it.
+
 ## Data model
 
 Three new tables and no change to the existing ones. `entries` and `collections` stay exactly what they are today: the materialised state of **main**, so the public API, the admin list and every existing index keep working untouched.

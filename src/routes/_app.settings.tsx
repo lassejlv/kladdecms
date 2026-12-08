@@ -8,14 +8,15 @@ import { BarTitle, PageBar } from "../components/page-bar";
 import { PreviewTokens } from "../components/preview-tokens";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
+import { WorkspaceSettings } from "../components/workspace-settings";
 import { useI18n } from "../i18n/context";
 import { pageTitle } from "../i18n/head";
 import { api, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { Route as AppRoute, usePublicApi } from "./_app";
+import { Route as AppRoute, usePublicApi, useVersionControl } from "./_app";
 
-type Tab = "account" | "api" | "mcp" | "domain";
+type Tab = "account" | "workspace" | "api" | "mcp" | "domain";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
@@ -28,7 +29,10 @@ const currentOrigin = createIsomorphicFn()
 export const Route = createFileRoute("/_app/settings")({
   head: pageTitle("nav.settings"),
   validateSearch: (search: Record<string, unknown>): Search => ({
-    tab: search.tab === "api" || search.tab === "mcp" || search.tab === "domain" ? search.tab : "account",
+    tab:
+      search.tab === "workspace" || search.tab === "api" || search.tab === "mcp" || search.tab === "domain"
+        ? search.tab
+        : "account",
     ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
@@ -50,6 +54,7 @@ function Settings() {
   const tab = requested === "domain" && !cloud ? "account" : requested;
   const tabs: ReadonlyArray<readonly [Tab, string]> = [
     ["account", t("settings.account")],
+    ["workspace", t("workspace.tab")],
     ["api", t("nav.publicApi")],
     ["mcp", t("mcp.tab")],
     ...(cloud ? ([["domain", t("domain.tab")]] as const) : []),
@@ -86,6 +91,8 @@ function Settings() {
             <Assistants />
           ) : tab === "domain" ? (
             <CustomDomainSettings />
+          ) : tab === "workspace" ? (
+            <WorkspaceSettings />
           ) : (
             <Account />
           )}
@@ -230,6 +237,7 @@ function Account() {
 }
 
 function PublicApi() {
+  const versionControl = useVersionControl();
   const { collections } = AppRoute.useLoaderData();
   const { origin } = Route.useLoaderData();
   const { t } = useI18n();
@@ -298,9 +306,11 @@ function PublicApi() {
           )}
         </pre>
       </Section>
-      <Section title={t("preview.title")} description={t("preview.description")}>
-        <PreviewTokens base={base} copyLine={(value) => <CodeLine value={value} />} />
-      </Section>
+      {versionControl ? (
+        <Section title={t("preview.title")} description={t("preview.description")}>
+          <PreviewTokens base={base} copyLine={(value) => <CodeLine value={value} />} />
+        </Section>
+      ) : null}
     </>
   );
 }

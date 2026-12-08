@@ -418,6 +418,10 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 3. Detail: bar "Change requests › #3", right: "…" (Close request), neutral Approve, primary Merge (disabled until every conflict is settled; it confirms with the number of documents and that the public API serves them at once). Content column: title 18/28, status line, description, a warning line while conflicts remain, one card per document (dualtone shell: name, collection, Added/Changed/Deleted/Conflict badge; inner card with the History diff of main → merged result), then the conversation and a comment box. Inspector (320, stacks under the content below `lg`): branch, author, opened, approvals.
 4. Conflicts: a `bg-warning/8` block per field with two choice cards, "Keep main's version" and "Use the branch's version" (each previews its value; selected = `bg-fill-selected` with an ink ring and a check), plus "Write a different value", which swaps in a textarea. A delete-versus-change conflict is the same two choices for the whole document.
 
+### Settings → Workspace
+
+A "Workspace" tab after Account. One `bg-ground rounded-card` box with an inset 1px `line`, padding 16: the setting's name (weight 500) and a muted help line on the left, the neutral switch on the right. Non-owners see the switch disabled and a 12px subtle "Only workspace owners can change this." While open work blocks turning it off, a divided list under it: a warning line, then each open change request as a link and each branch without one with a "Switch to it" link.
+
 ### Settings pages (Schema, API keys, Webhooks, Members)
 
 Same shell. Bar title 14/20 weight 500. Content in the 672px column with 20/28 weight 500 section titles and dualtone cards for lists (API keys, webhooks, fields). Revoke and delete per row are danger-ghost; "Delete collection" at the end of the schema page is solid danger.

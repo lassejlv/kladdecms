@@ -30,6 +30,7 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const { session, collections, branches, requests } = Route.useLoaderData();
+  const versionControl = useVersionControl();
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
   const location = useRouterState({ select: (state) => state.location.href });
@@ -58,6 +59,7 @@ function AppLayout() {
           collections={collections}
           branches={branches}
           openRequests={requests.length}
+          versionControl={versionControl}
           onSearch={() => {
             setNav(false);
             setPalette(true);
@@ -72,6 +74,7 @@ function AppLayout() {
           collections={collections}
           branches={branches}
           openRequests={requests.length}
+          versionControl={versionControl}
           onSearch={() => setPalette(true)}
           className="max-md:hidden"
         />
@@ -100,6 +103,12 @@ function AppLayout() {
 export const usePublicApi = (origin?: string) => {
   const { session, customDomains } = Route.useLoaderData();
   return publicApi(session, customDomains, origin);
+};
+
+/** Whether the active workspace has version control (history, branches, change requests) turned on. */
+export const useVersionControl = () => {
+  const { session } = Route.useLoaderData();
+  return session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.versionControl === true;
 };
 
 export const useCollection = (slug: string) => {

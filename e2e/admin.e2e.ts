@@ -143,6 +143,20 @@ test("the command palette jumps to an entry", async ({ page }) => {
   await expect(page.getByLabel("Title")).toHaveValue("Blåbærgrød på Færøerne");
 });
 
+test("version control starts off and an owner turns it on in Settings → Workspace", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("button", { name: "Switch branch" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Change requests/ })).toHaveCount(0);
+  await page.goto("/settings?tab=workspace");
+  await page.waitForLoadState("networkidle");
+  const toggle = page.getByRole("switch", { name: /Version control/ });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(page.getByRole("button", { name: "Switch branch" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Change requests/ })).toBeVisible();
+});
+
 test("history lists each version, diffs it and restores an earlier one", async ({ page }) => {
   await signIn(page);
   await page
@@ -260,6 +274,28 @@ test("a change request merges a branch, with a conflict on main resolved field b
   expect(published.data.body).toBe("Settled body");
   await page.getByRole("button", { name: "Delete branch" }).click();
   await expect(page.getByRole("button", { name: "Delete branch" })).toHaveCount(0);
+});
+
+test("turning version control off hides the branch switcher, change requests and history", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings?tab=workspace");
+  await page.waitForLoadState("networkidle");
+  const toggle = page.getByRole("switch", { name: /Version control/ });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Switch branch" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Change requests/ })).toHaveCount(0);
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("link", { name: /Blog posts/ })
+    .click();
+  await page
+    .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
+    .first()
+    .click();
+  await expect(page.getByLabel("Rating")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View all history" })).toHaveCount(0);
 });
 
 test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {

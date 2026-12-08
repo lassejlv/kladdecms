@@ -48,6 +48,7 @@ export function EntryEditor({
   references,
   media = {},
   apiBase,
+  history = false,
 }: {
   readonly collection: Collection;
   readonly entry?: Entry;
@@ -55,6 +56,8 @@ export function EntryEditor({
   /** The files this entry's media fields point at, by id. */
   readonly media?: Readonly<Record<string, MediaItem>>;
   readonly apiBase: string;
+  /** Show the inspector's History section (version control is on). */
+  readonly history?: boolean;
 }) {
   const router = useRouter();
   const navigate = useNavigate();
@@ -414,7 +417,7 @@ export function EntryEditor({
                   <span className="text-fg-subtle">{t("editor.never")}</span>
                 )}
               </Property>
-              <RecentHistory entry={current} collection={collection} />
+              {history ? <RecentHistory entry={current} collection={collection} /> : null}
               <div className="my-3 h-px bg-line" />
               <h2 className="m-0 mb-2 font-medium text-sm">API</h2>
               <Property label={t("editor.id")}>
