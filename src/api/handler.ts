@@ -5,6 +5,7 @@ import { getCookie } from "hono/cookie";
 import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Branches, findBranch } from "../services/branches";
+import { ChangeRequests } from "../services/change-requests";
 import { Collections } from "../services/collections";
 import { ConnectedApps } from "../services/connected-apps";
 import { CustomDomains } from "../services/custom-domains";
@@ -37,7 +38,18 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | History | Branches | PreviewTokens | Media | ConnectedApps | CustomDomains | Auth | Storage
+  ?
+      | Collections
+      | Entries
+      | History
+      | Branches
+      | PreviewTokens
+      | ChangeRequests
+      | Media
+      | ConnectedApps
+      | CustomDomains
+      | Auth
+      | Storage
   : Auth | Storage;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
@@ -46,7 +58,7 @@ const requestLayer = (env: Env, headers: Headers) =>
 
 /** Content services bound to one workspace and branch, acting as `workspace.userId` when someone is signed in. */
 export const contentLayer = (workspace: Workspace["Service"]) =>
-  Layer.mergeAll(Entries.layer, ConnectedApps.layer, Branches.layer, PreviewTokens.layer).pipe(
+  Layer.mergeAll(Entries.layer, ConnectedApps.layer, Branches.layer, PreviewTokens.layer, ChangeRequests.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provideMerge(History.layer),
     Layer.provide(Layer.succeed(Workspace, workspace)),

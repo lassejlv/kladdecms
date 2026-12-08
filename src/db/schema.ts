@@ -136,6 +136,53 @@ export const branchDocs = sqliteTable(
   ],
 );
 
+/** A proposal to merge a branch into main: per-entry diffs, comments, approvals and the merge. */
+export const changeRequests = sqliteTable(
+  "change_requests",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** Per-workspace number, shown as #3. */
+    number: integer("number").notNull(),
+    branchId: text("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    /** Kept so a merged request still names its branch after the branch is deleted. */
+    branchName: text("branch_name").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    status: text("status", { enum: ["open", "merged", "closed"] })
+      .notNull()
+      .default("open"),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    mergedAt: integer("merged_at", { mode: "timestamp_ms" }),
+    mergedBy: text("merged_by").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("change_requests_organization_number_idx").on(t.organizationId, t.number),
+    index("change_requests_organization_status_idx").on(t.organizationId, t.status, t.updatedAt),
+    index("change_requests_branch_idx").on(t.branchId),
+  ],
+);
+
+/** A change request's timeline: comments, approvals, merge, close and reopen. */
+export const changeRequestEvents = sqliteTable(
+  "change_request_events",
+  {
+    id: text("id").primaryKey(),
+    changeRequestId: text("change_request_id")
+      .notNull()
+      .references(() => changeRequests.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    kind: text("kind", { enum: ["comment", "approve", "merge", "close", "reopen"] }).notNull(),
+    body: text("body").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("change_request_events_request_created_idx").on(t.changeRequestId, t.createdAt)],
+);
+
 /** Bearer tokens that let a frontend read a branch through the public API (`?ref=`). Stored hashed. */
 export const previewTokens = sqliteTable(
   "preview_tokens",

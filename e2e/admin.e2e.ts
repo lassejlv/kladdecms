@@ -206,6 +206,62 @@ test("a branch keeps its edits away from main until it is deleted", async ({ pag
   await expect(page.getByLabel("Rating")).toHaveValue("4");
 });
 
+test("a change request merges a branch, with a conflict on main resolved field by field", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Switch branch" }).click();
+  await page.getByRole("menuitem", { name: "New branch…" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("autumn");
+  await page.getByRole("dialog").getByRole("button", { name: "Create branch" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "You're on autumn." })).toBeVisible();
+
+  await page
+    .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
+    .first()
+    .click();
+  await page.getByRole("textbox", { name: "Body" }).fill("Autumn body");
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Open change request" }).click();
+  await page.getByRole("dialog").getByLabel("Title", { exact: true }).fill("Autumn menu");
+  await page.getByRole("dialog").getByRole("button", { name: "Open change request" }).click();
+  await expect(page).toHaveURL(/\/change-requests\/1$/);
+  await expect(page.getByRole("heading", { name: "Autumn menu" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Switch to main" }).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("link", { name: /Blog posts/ })
+    .click();
+  await page
+    .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
+    .first()
+    .click();
+  await page.getByRole("textbox", { name: "Body" }).fill("Main body");
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
+
+  await page.getByRole("link", { name: /Change requests/ }).click();
+  await page.getByRole("link", { name: /Autumn menu/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "1 conflict to resolve" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Merge", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Write a different value" }).click();
+  await page.getByLabel("New value for Body").fill("Settled body");
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Merge", exact: true }).click();
+  await expect(page.getByText("Merged", { exact: true }).first()).toBeVisible();
+
+  const me = await (await page.request.get("/api/v1/me")).json();
+  const published = await (
+    await page.request.get(
+      `/api/v1/w/${me.workspaces[0].slug}/collections/blog-posts/entries/blaabaergroed-paa-faeroeerne`,
+    )
+  ).json();
+  expect(published.data.body).toBe("Settled body");
+  await page.getByRole("button", { name: "Delete branch" }).click();
+  await expect(page.getByRole("button", { name: "Delete branch" })).toHaveCount(0);
+});
+
 test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {
   const target = "customers.kladdecms.com";
   type Domain = { id: string; hostname: string; status: string; [key: string]: unknown };

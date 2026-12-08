@@ -14,14 +14,21 @@ export const Route = createFileRoute("/_app")({
         api.collections(),
         api.customDomains().catch(() => []),
         api.branches().catch(() => ({ data: [], current: null })),
-      ]).then(([session, collections, customDomains, branches]) => ({ session, collections, customDomains, branches })),
+        api.changeRequests("open").catch(() => []),
+      ]).then(([session, collections, customDomains, branches, requests]) => ({
+        session,
+        collections,
+        customDomains,
+        branches,
+        requests,
+      })),
     ),
   staleTime: 30_000,
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { session, collections, branches } = Route.useLoaderData();
+  const { session, collections, branches, requests } = Route.useLoaderData();
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
@@ -37,9 +44,20 @@ function AppLayout() {
 
   return (
     <div className="flex h-dvh min-h-0 bg-ground">
-      <Sidebar session={session} collections={collections} branches={branches} onSearch={() => setPalette(true)} />
+      <Sidebar
+        session={session}
+        collections={collections}
+        branches={branches}
+        openRequests={requests.length}
+        onSearch={() => setPalette(true)}
+      />
       <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel">
-        {branches.current ? <BranchBanner branch={branches.current} /> : null}
+        {branches.current ? (
+          <BranchBanner
+            branch={branches.current}
+            request={requests.find((request) => request.branch === branches.current?.name)?.number}
+          />
+        ) : null}
         <Fragment key={branches.current?.id ?? "main"}>
           <Outlet />
         </Fragment>
