@@ -49,9 +49,11 @@ it("backfills a personal workspace for existing users and moves their content in
   expect(await db.prepare("select active_organization_id from session where id = 's1'").first()).toEqual({
     active_organization_id: "ws_u1",
   });
-  expect((await db.prepare("select id, is_instance_admin from user order by id").all()).results).toEqual([
-    { id: "u1", is_instance_admin: 1 },
-    { id: "u2", is_instance_admin: 0 },
+  expect(
+    (await db.prepare("select id, is_instance_admin, email_verified from user order by id").all()).results,
+  ).toEqual([
+    { id: "u1", is_instance_admin: 1, email_verified: 1 },
+    { id: "u2", is_instance_admin: 0, email_verified: 1 },
   ]);
 
   const entriesSql = await db.prepare("select sql from sqlite_master where type = 'table' and name = 'entries'").first<{
