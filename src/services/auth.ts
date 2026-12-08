@@ -7,7 +7,7 @@ import { betterAuth } from "better-auth/minimal";
 import { jwt, organization } from "better-auth/plugins";
 import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Forbidden, Unauthorized } from "../api/errors";
+import { EmailNotVerified, Forbidden, Unauthorized } from "../api/errors";
 import * as schema from "../db/schema";
 import { createDb, Db } from "./db";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
@@ -203,10 +203,10 @@ export class Auth extends Context.Service<
   {
     /** Whether this is a cloud instance and whether sign-up is open right now. */
     readonly instance: Effect.Effect<{ readonly cloud: boolean; readonly signupOpen: boolean }>;
-    /** The signed-in user, or Unauthorized. In cloud mode an unverified email is Forbidden. */
-    readonly requireUser: Effect.Effect<SessionUser, Unauthorized | Forbidden>;
+    /** The signed-in user, or Unauthorized. In cloud mode an unverified email is EmailNotVerified. */
+    readonly requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified>;
     /** The signed-in user and the workspace they act in, checked against their memberships. */
-    readonly requireMember: Effect.Effect<Membership, Unauthorized | Forbidden>;
+    readonly requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden>;
     /** Workspaces the user belongs to, oldest first. */
     readonly workspaces: (userId: string) => Effect.Effect<ReadonlyArray<WorkspaceSummary>>;
   }
@@ -220,12 +220,12 @@ export class Auth extends Context.Service<
 
         const workspaces = (userId: string) => db.run((d) => listWorkspaces(d, userId)).pipe(Effect.orDie);
 
-        const requireUser: Effect.Effect<SessionUser, Unauthorized | Forbidden> = yield* Effect.cached(
+        const requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified> = yield* Effect.cached(
           Effect.gen(function* () {
             const session = yield* Effect.promise(() => createAuth(env).api.getSession({ headers }));
             if (!session) return yield* new Unauthorized({ message: "Sign in to use the admin API" });
             if (cloud && !session.user.emailVerified) {
-              return yield* new Forbidden({ message: "Verify your email address first" });
+              return yield* new EmailNotVerified({ message: "Verify your email address first" });
             }
             return {
               id: session.user.id,
@@ -237,16 +237,18 @@ export class Auth extends Context.Service<
           }),
         );
 
-        const requireMember: Effect.Effect<Membership, Unauthorized | Forbidden> = Effect.gen(function* () {
-          const user = yield* requireUser;
-          const active = user.activeWorkspaceId;
-          if (active && (yield* db.run((d) => isMember(d, user.id, active)).pipe(Effect.orDie))) {
-            return { user, workspaceId: active };
-          }
-          const [first] = yield* workspaces(user.id);
-          if (!first) return yield* new Forbidden({ message: "You do not belong to a workspace" });
-          return { user, workspaceId: first.id };
-        });
+        const requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden> = Effect.gen(
+          function* () {
+            const user = yield* requireUser;
+            const active = user.activeWorkspaceId;
+            if (active && (yield* db.run((d) => isMember(d, user.id, active)).pipe(Effect.orDie))) {
+              return { user, workspaceId: active };
+            }
+            const [first] = yield* workspaces(user.id);
+            if (!first) return yield* new Forbidden({ message: "You do not belong to a workspace" });
+            return { user, workspaceId: first.id };
+          },
+        );
 
         const instance = cloud
           ? Effect.succeed({ cloud: true, signupOpen: true })
