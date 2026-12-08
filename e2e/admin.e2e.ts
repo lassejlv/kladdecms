@@ -472,6 +472,8 @@ test("switching to Danish sticks across reloads and sign-in, and beats the signe
   await expect(page.getByRole("tab", { name: "Konto" }).or(page.getByRole("link", { name: "Konto" }))).toBeVisible();
 
   await page.context().clearCookies();
+  // Its own client address, so this sign-in has its own slot under Better Auth's 5-a-minute limit.
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": "203.0.113.42" });
   await page.goto("/sign-in");
   await page.waitForLoadState("networkidle");
   await expect(page.getByRole("heading", { name: "Sign in to kladdecms" })).toBeVisible();
