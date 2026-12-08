@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { AuthShell, authLink, FormError } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api } from "../lib/api";
+import { ApiError, api, isUnverified } from "../lib/api";
 import { useHydrated } from "../lib/use-hydrated";
 import { getSignInState } from "../server/session";
 
@@ -35,8 +35,7 @@ function SignIn() {
   const router = useRouter();
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<{ message: string; unverified?: string } | null>(null);
-  const [checkEmail, setCheckEmail] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const signingUp = mode === "sign-up";
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -50,8 +49,7 @@ function SignIn() {
       if (signingUp) {
         const result = await api.signUp(String(form.get("name") ?? "").trim(), email, password);
         if (!result?.token) {
-          setCheckEmail(email);
-          setPending(false);
+          await router.navigate({ to: "/verify-email", search: { email } });
           return;
         }
       } else {
@@ -59,21 +57,14 @@ function SignIn() {
       }
       await router.navigate({ to: "/" });
     } catch (cause) {
-      const unverified = cause instanceof ApiError && cause.code === "EMAIL_NOT_VERIFIED" ? email : undefined;
-      setError({
-        message:
-          unverified !== undefined
-            ? "Verify your email before you sign in."
-            : cause instanceof ApiError
-              ? cause.message
-              : "Couldn't reach the server. Try again.",
-        ...(unverified !== undefined ? { unverified } : {}),
-      });
+      if (isUnverified(cause)) {
+        await router.navigate({ to: "/verify-email", search: { email } });
+        return;
+      }
+      setError(cause instanceof ApiError ? cause.message : "Couldn't reach the server. Try again.");
       setPending(false);
     }
   };
-
-  if (checkEmail) return <CheckEmail email={checkEmail} />;
 
   const title = signingUp ? (firstAdmin ? "Create the admin account" : "Create your account") : "Sign in to kladdecms";
   const lede = signingUp
@@ -130,66 +121,11 @@ function SignIn() {
             Forgot password?
           </Link>
         )}
-        {error ? (
-          <FormError>
-            {error.message}
-            {error.unverified ? <ResendLink email={error.unverified} /> : null}
-          </FormError>
-        ) : null}
+        {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" className="mt-1 w-full" loading={pending} disabled={!hydrated}>
           {signingUp ? "Create account" : "Sign in"}
         </Button>
       </form>
-    </AuthShell>
-  );
-}
-
-function ResendLink({ email }: { readonly email: string }) {
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
-  const resend = async () => {
-    setState("sending");
-    try {
-      await api.sendVerificationEmail(email, "/verified");
-      setState("sent");
-    } catch {
-      setState("failed");
-    }
-  };
-  if (state === "sent") return <span className="text-fg-muted"> We sent a new link.</span>;
-  return (
-    <>
-      {" "}
-      <button
-        type="button"
-        onClick={resend}
-        disabled={state === "sending"}
-        className="cursor-pointer border-0 bg-transparent p-0 font-medium text-link text-xs hover:underline"
-      >
-        {state === "failed" ? "Try sending again" : "Resend the link"}
-      </button>
-    </>
-  );
-}
-
-function CheckEmail({ email }: { readonly email: string }) {
-  return (
-    <AuthShell
-      title="Check your email"
-      lede={
-        <>
-          We sent a link to <span className="text-fg">{email}</span>. Open it to verify your email and start.
-        </>
-      }
-      footer={
-        <Link to="/sign-in" className={authLink}>
-          Back to sign in
-        </Link>
-      }
-    >
-      <p className="m-0 text-fg-muted">
-        Nothing arrived after a minute? Check spam, then
-        <ResendLink email={email} />
-      </p>
     </AuthShell>
   );
 }

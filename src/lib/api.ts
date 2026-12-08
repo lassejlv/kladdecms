@@ -180,6 +180,8 @@ export const api = {
       method: "POST",
       body: { name, email, password, callbackURL },
     }),
+  authSession: () =>
+    request<{ user: { email: string; emailVerified?: boolean } } | null>("/api/auth/get-session").catch(() => null),
   signOut: () => request<unknown>("/api/auth/sign-out", { method: "POST", body: {} }),
   updateUser: (input: { readonly name: string }) =>
     request<unknown>("/api/auth/update-user", { method: "POST", body: input }),
@@ -199,12 +201,22 @@ export const issuesByPath = (error: unknown): Record<string, string> => {
   return Object.fromEntries(error.issues.map((issue) => [issue.path, issue.message]));
 };
 
+/**
+ * The account exists but its email isn't verified yet: Better Auth's sign-in says EMAIL_NOT_VERIFIED,
+ * the admin API answers 403 "Verify your email address first".
+ */
+export const isUnverified = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code.toUpperCase() === "EMAIL_NOT_VERIFIED" ||
+    (error.status === 403 && /verify your email/i.test(error.message)));
+
 /** Awaits a loader request and sends a signed-out visitor to the sign-in page. */
 export async function signedIn<T>(promise: Promise<T>): Promise<T> {
   try {
     return await promise;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) throw redirect({ to: "/sign-in" });
+    if (isUnverified(error)) throw redirect({ to: "/verify-email" });
     throw error;
   }
 }

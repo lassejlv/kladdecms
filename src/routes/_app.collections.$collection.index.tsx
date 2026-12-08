@@ -1,6 +1,13 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { Empty, inlineLink } from "../components/empty";
-import { ChevronLeftIcon, ChevronRightIcon, LayersIcon, MoreHorizontalIcon, PlusIcon } from "../components/icons";
+import { Empty, EmptyState } from "../components/empty";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  FilePlusIcon,
+  LayersIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+} from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { StatusBadge } from "../components/ui/badge";
 import { Button, buttonClass } from "../components/ui/button";
@@ -65,6 +72,7 @@ function CollectionPage() {
   const last = first + page.data.length - 1;
   const total = page.total ?? collection.entryCount;
   const status = search.status;
+  const emptyCollection = !status && back.length === 0 && page.data.length === 0;
 
   const setStatus = (next: "all" | EntryStatus) => navigate({ search: next === "all" ? {} : { status: next } });
   const next = () =>
@@ -104,14 +112,16 @@ function CollectionPage() {
                 Edit schema
               </MenuItem>
             </Menu>
-            <Link
-              to="/collections/$collection/entries/new"
-              params={{ collection: collection.slug }}
-              className={buttonClass({ variant: "primary" })}
-            >
-              <PlusIcon />
-              New entry
-            </Link>
+            {emptyCollection ? null : (
+              <Link
+                to="/collections/$collection/entries/new"
+                params={{ collection: collection.slug }}
+                className={buttonClass({ variant: "primary" })}
+              >
+                <PlusIcon />
+                New entry
+              </Link>
+            )}
           </>
         }
       >
@@ -147,24 +157,26 @@ function CollectionPage() {
                 {page.data.length === 0 ? (
                   <tr>
                     <td colSpan={4}>
-                      <Empty>
-                        {status === "draft" ? (
-                          "No drafts."
-                        ) : status === "published" ? (
-                          "Nothing is published yet."
-                        ) : (
-                          <>
-                            No entries yet.{" "}
+                      {status ? (
+                        <Empty>{status === "draft" ? "No drafts." : "Nothing is published yet."}</Empty>
+                      ) : (
+                        <EmptyState
+                          icon={FilePlusIcon}
+                          title="No entries yet"
+                          action={
                             <Link
                               to="/collections/$collection/entries/new"
                               params={{ collection: collection.slug }}
-                              className={inlineLink}
+                              className={buttonClass({ variant: "primary" })}
                             >
-                              Create the first one
+                              <PlusIcon />
+                              New entry
                             </Link>
-                          </>
-                        )}
-                      </Empty>
+                          }
+                        >
+                          Entries in {collection.name} show up here, newest first.
+                        </EmptyState>
+                      )}
                     </td>
                   </tr>
                 ) : (

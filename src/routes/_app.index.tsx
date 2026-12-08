@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { Empty, inlineLink } from "../components/empty";
-import { PlusIcon } from "../components/icons";
+import { EmptyState } from "../components/empty";
+import { FolderPlusIcon, PlusIcon } from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { buttonClass } from "../components/ui/button";
 
@@ -15,24 +15,22 @@ export const Route = createFileRoute("/_app/")({
 function NoCollections() {
   return (
     <>
-      <PageBar
-        actions={
+      <PageBar>
+        <BarTitle>Collections</BarTitle>
+      </PageBar>
+      <EmptyState
+        page
+        icon={FolderPlusIcon}
+        title="No collections yet"
+        action={
           <Link to="/collections/new" className={buttonClass({ variant: "primary" })}>
             <PlusIcon />
             New collection
           </Link>
         }
       >
-        <BarTitle>Collections</BarTitle>
-      </PageBar>
-      <div className="grid flex-1 place-items-center">
-        <Empty>
-          No collections yet.{" "}
-          <Link to="/collections/new" className={inlineLink}>
-            Create the first one
-          </Link>
-        </Empty>
-      </div>
+        A collection is a type of content, like articles or authors. Create one to start adding entries.
+      </EmptyState>
     </>
   );
 }
