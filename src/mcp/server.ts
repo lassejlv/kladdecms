@@ -54,14 +54,16 @@ const CollectionSlug = Slug.annotate({ description: "Collection slug" });
  * The tools, thin over the workspace-scoped Collections and Entries services: every call runs in the
  * workspace the access token was issued for.
  */
-const buildServer = (env: Env, workspaceId: string) => {
+const buildServer = (env: Env, workspaceId: string, userId: string) => {
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
   const run = <A>(program: Effect.Effect<A, ApiError, Collections | Entries>): Promise<CallToolResult> =>
     program.pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
       Effect.provide(
-        contentLayer(workspaceId).pipe(Layer.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env)))),
+        contentLayer({ id: workspaceId, userId }).pipe(
+          Layer.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env))),
+        ),
       ),
       Effect.runPromise,
     );
@@ -263,7 +265,7 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
         resource: new URL(resource),
         extra: { userId, workspaceId },
       };
-      return createMcpHandler(() => buildServer(env, workspaceId)).fetch(req, { authInfo });
+      return createMcpHandler(() => buildServer(env, workspaceId, userId)).fetch(req, { authInfo });
     },
     { resource, challengeScopes: [McpScope.read, McpScope.write] },
   )(request);

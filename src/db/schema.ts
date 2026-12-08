@@ -55,6 +55,42 @@ export const entries = sqliteTable(
   ],
 );
 
+/** What a commit snapshots: an entry or a collection's schema. */
+export type CommitKind = "entry" | "collection";
+export type CommitOp = "create" | "update" | "publish" | "unpublish" | "delete" | "restore" | "merge";
+
+/**
+ * Immutable history: one row per saved version of one document (an entry or a collection), holding
+ * a full snapshot of it. `entries` and `collections` stay the materialised current state, so reads
+ * never touch this table. `branch_id` null is main.
+ */
+export const commits = sqliteTable(
+  "commits",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    branchId: text("branch_id"),
+    kind: text("kind", { enum: ["entry", "collection"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    collectionId: text("collection_id"),
+    parentId: text("parent_id"),
+    /** The other commit this one came from: the version a restore copied, or the branch head a merge took. */
+    sourceId: text("source_id"),
+    op: text("op", { enum: ["create", "update", "publish", "unpublish", "delete", "restore", "merge"] }).notNull(),
+    message: text("message"),
+    fields: text("fields", { mode: "json" }).notNull().$type<ReadonlyArray<string>>(),
+    snapshot: text("snapshot", { mode: "json" }).notNull().$type<Record<string, unknown>>(),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    /** A sealed commit is never amended by a later autosave. */
+    sealed: integer("sealed", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("commits_target_branch_created_idx").on(t.targetId, t.branchId, t.createdAt)],
+);
+
 export const media = sqliteTable(
   "media",
   {

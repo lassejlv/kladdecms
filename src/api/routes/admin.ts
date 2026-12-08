@@ -6,6 +6,7 @@ import { Auth } from "../../services/auth";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
 import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
+import { History } from "../../services/history";
 import { Media, UpdateMedia } from "../../services/media";
 import { type AppEnv, handler } from "../handler";
 import { PageQuery } from "./query";
@@ -14,6 +15,8 @@ const CollectionParams = Schema.Struct({ collection: Slug });
 const EntryParams = Schema.Struct({ id: Schema.String });
 const EntryListQuery = Schema.Struct({ ...PageQuery.fields, status: Schema.optionalKey(Status) });
 const MediaParams = Schema.Struct({ id: Schema.String });
+const CommitParams = Schema.Struct({ id: Schema.String });
+const Restore = Schema.Struct({ commit: Schema.String });
 const MediaListQuery = Schema.Struct({
   ...PageQuery.fields,
   q: Schema.optionalKey(Schema.String),
@@ -53,6 +56,23 @@ export const admin = new Hono<AppEnv>()
     ),
   )
   .get(
+    "/collections/:collection/commits",
+    handler({ params: CollectionParams, query: PageQuery }, ({ params, query }) =>
+      Effect.gen(function* () {
+        const collection = yield* Collections.use((collections) => collections.get(params.collection));
+        return yield* History.use((history) =>
+          history.list("collection", collection.id, { limit: query.limit ?? 20, cursor: query.cursor }),
+        );
+      }),
+    ),
+  )
+  .post(
+    "/collections/:collection/restore",
+    handler({ params: CollectionParams, body: Restore }, ({ params, body }) =>
+      Collections.use((collections) => collections.restore(params.collection, body.commit)),
+    ),
+  )
+  .get(
     "/collections/:collection/entries",
     handler({ params: CollectionParams, query: EntryListQuery }, ({ params, query }) =>
       Entries.use((entries) =>
@@ -79,6 +99,27 @@ export const admin = new Hono<AppEnv>()
   .delete(
     "/entries/:id",
     handler({ params: EntryParams }, ({ params }) => Entries.use((entries) => entries.remove(params.id))),
+  )
+  .get(
+    "/entries/:id/commits",
+    handler({ params: EntryParams, query: PageQuery }, ({ params, query }) =>
+      Effect.gen(function* () {
+        const entry = yield* Entries.use((entries) => entries.get(params.id));
+        return yield* History.use((history) =>
+          history.list("entry", entry.id, { limit: query.limit ?? 20, cursor: query.cursor }),
+        );
+      }),
+    ),
+  )
+  .post(
+    "/entries/:id/restore",
+    handler({ params: EntryParams, body: Restore }, ({ params, body }) =>
+      Entries.use((entries) => entries.restore(params.id, body.commit)),
+    ),
+  )
+  .get(
+    "/commits/:id",
+    handler({ params: CommitParams }, ({ params }) => History.use((history) => history.get(params.id))),
   )
   .post(
     "/entries/:id/publish",
