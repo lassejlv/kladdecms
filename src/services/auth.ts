@@ -1,17 +1,40 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
+import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
+import { jwt } from "better-auth/plugins";
 import { count } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Unauthorized } from "../api/errors";
 import * as schema from "../db/schema";
 import { createDb } from "./db";
 
+/** OAuth scopes the MCP server understands. Write implies read. */
+export const McpScope = { read: "content:read", write: "content:write" } as const;
+
+/** The MCP endpoint's resource identifier (RFC 8707 / RFC 9728): the URL MCP clients connect to. */
+export const mcpResource = (env: Env) => new URL("/mcp", env.BETTER_AUTH_URL).href;
+
+const isIpLiteral = (hostname: string) => /^\[.*\]$/.test(hostname) || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+
 /**
- * Better Auth for admin users (email + password). Sign-up only accepts ADMIN_EMAIL and only
- * until the first user exists; that user is the admin. Further admins need an invite flow (not built yet).
+ * Transport for Client ID Metadata Documents. Workers fetch() leaves from Cloudflare's edge, which
+ * resolves DNS itself and cannot reach private or special-use networks, so the SSRF guarantees the
+ * CIMD plugin asks for hold at the runtime boundary. Here we only add what the edge does not:
+ * HTTPS only, no IP-literal hosts, and no redirects.
  */
-export const createAuth = (env: Env) => {
+const fetchClientMetadataResource: ClientMetadataResourceFetch = (input, init) => {
+  const request = new Request(input, init);
+  const { protocol, hostname } = new URL(request.url);
+  if (protocol !== "https:" || isIpLiteral(hostname)) {
+    throw new Error("Client metadata must be served over HTTPS from a host name");
+  }
+  return fetch(request, { redirect: "manual" });
+};
+
+const build = (env: Env) => {
   const db = createDb(env.DB);
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
@@ -19,6 +42,7 @@ export const createAuth = (env: Env) => {
     basePath: "/api/auth",
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     emailAndPassword: { enabled: true },
+    disabledPaths: ["/token"],
     databaseHooks: {
       user: {
         create: {
@@ -34,7 +58,40 @@ export const createAuth = (env: Env) => {
         },
       },
     },
+    plugins: [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource: mcpResource(env),
+        loginPage: "/oauth/sign-in",
+        consentPage: "/oauth/consent",
+        scopes: ["offline_access", McpScope.read, McpScope.write],
+        accessTokenExpiresIn: 600,
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        clientRegistrationDefaultScopes: ["offline_access", McpScope.read, McpScope.write],
+      }),
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    ],
   });
+};
+
+export type AuthInstance = ReturnType<typeof build>;
+
+const instances = new WeakMap<Env, AuthInstance>();
+
+/**
+ * Better Auth for the admin user (email + password) and the OAuth 2.1 authorization server for MCP
+ * clients. Sign-up only accepts ADMIN_EMAIL and only until the first user exists; that user is the
+ * admin. One instance per isolate and env, so the provider's startup work runs once.
+ */
+export const createAuth = (env: Env): AuthInstance => {
+  let auth = instances.get(env);
+  if (!auth) {
+    auth = build(env);
+    instances.set(env, auth);
+  }
+  return auth;
 };
 
 export interface AdminUser {
