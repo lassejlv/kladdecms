@@ -571,6 +571,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Open navigation" }).click();
     const drawer = page.getByRole("dialog", { name: "Sidebar" });
     await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
     const box = await drawer.boundingBox();
     if (!box) throw new Error("drawer has no box");
     await page.mouse.move(box.x + box.width - 24, box.y + box.height / 2);
@@ -590,6 +591,7 @@ test.describe("on a phone", () => {
     await page.getByLabel("Rating").fill("2");
     await page.getByRole("button", { name: "Publish" }).click();
     await expect(page).toHaveURL(/\/entries\/(?!new)[^/]+$/);
+    await expect(page.locator("[data-entry]")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("Published");
 
     await page.getByLabel("Rating").fill("3");
