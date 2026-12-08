@@ -19,6 +19,9 @@ const base = {
 
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
+export const MediaKind = Schema.Literals(["image", "video", "audio", "document"]);
+export type MediaKind = typeof MediaKind.Type;
+
 export const FieldDefinition = Schema.Union([
   Schema.Struct({ type: Schema.Literal("text"), ...base, maxLength: Schema.optionalKey(PositiveInt) }),
   Schema.Struct({ type: Schema.Literal("markdown"), ...base }),
@@ -33,8 +36,9 @@ export const FieldDefinition = Schema.Union([
   Schema.Struct({ type: Schema.Literal("date"), ...base }),
   Schema.Struct({ type: Schema.Literal("reference"), ...base, collection: Slug }),
   Schema.Struct({ type: Schema.Literal("slug"), ...base }),
+  Schema.Struct({ type: Schema.Literal("media"), ...base, accept: Schema.optionalKey(MediaKind) }),
 ]).annotate({
-  expected: "a field with type text, markdown, number, boolean, date, reference or slug",
+  expected: "a field with type text, markdown, number, boolean, date, reference, slug or media",
 });
 export type FieldDefinition = typeof FieldDefinition.Type;
 
@@ -78,6 +82,7 @@ const valueSchema = (field: FieldDefinition): Schema.Codec<unknown> => {
     case "date":
       return IsoDate;
     case "reference":
+    case "media":
       return Schema.NonEmptyString;
     case "slug":
       return Slug;
@@ -111,5 +116,14 @@ export const referencesIn = (fields: ReadonlyArray<FieldDefinition>, data: Recor
     const value = data[field.name];
     return field.type === "reference" && typeof value === "string"
       ? [{ field: field.name, collection: field.collection, id: value }]
+      : [];
+  });
+
+/** The media field values in validated entry data. */
+export const mediaIn = (fields: ReadonlyArray<FieldDefinition>, data: Record<string, unknown>) =>
+  fields.flatMap((field) => {
+    const value = data[field.name];
+    return field.type === "media" && typeof value === "string"
+      ? [{ field: field.name, accept: field.accept, id: value }]
       : [];
   });

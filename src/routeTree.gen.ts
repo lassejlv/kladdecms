@@ -16,6 +16,7 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as VerifiedRouteImport } from './routes/verified'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppMediaRouteImport } from './routes/_app.media'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppCollectionsNewRouteImport } from './routes/_app.collections.new'
 import { Route as AppCollectionsCollectionIndexRouteImport } from './routes/_app.collections.$collection.index'
@@ -55,6 +56,11 @@ const VerifyEmailRoute = VerifyEmailRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMediaRoute = AppMediaRouteImport.update({
+  id: '/media',
+  path: '/media',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/verified': typeof VerifiedRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
   '/collections/new': typeof AppCollectionsNewRoute
   '/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/verified': typeof VerifiedRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
   '/collections/new': typeof AppCollectionsNewRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/verified': typeof VerifiedRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/_app/media': typeof AppMediaRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/collections/new': typeof AppCollectionsNewRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/verified'
     | '/verify-email'
+    | '/media'
     | '/settings'
     | '/collections/new'
     | '/collections/$collection/schema'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/verified'
     | '/verify-email'
+    | '/media'
     | '/settings'
     | '/'
     | '/collections/new'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/verified'
     | '/verify-email'
+    | '/_app/media'
     | '/_app/settings'
     | '/_app/'
     | '/_app/collections/new'
@@ -242,6 +254,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/media': {
+      id: '/_app/media'
+      path: '/media'
+      fullPath: '/media'
+      preLoaderRoute: typeof AppMediaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
@@ -288,6 +307,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppMediaRoute: typeof AppMediaRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCollectionsNewRoute: typeof AppCollectionsNewRoute
@@ -298,6 +318,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppMediaRoute: AppMediaRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppCollectionsNewRoute: AppCollectionsNewRoute,

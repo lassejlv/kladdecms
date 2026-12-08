@@ -53,7 +53,7 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 
 ### Fresh install in another account
 
-1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`.
+1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`).
 2. Set `BETTER_AUTH_URL` in `wrangler.jsonc` to the production origin.
 3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
 4. `bun run db:migrate:remote`, then `bun run deploy`.
@@ -116,7 +116,7 @@ Choose Streamable HTTP, enter `https://app.kladdecms.com/mcp` and connect. It ru
 
 ## API
 
-Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
+Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `too_large` or `quota_exceeded` (413), `unsupported_type` (415) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
 
 ### Auth
 
@@ -145,8 +145,13 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 | DELETE | `/entries/:id`                     | Delete                                                 |
 | POST   | `/entries/:id/publish`             | Publish                                                |
 | POST   | `/entries/:id/unpublish`           | Back to draft                                          |
+| GET | `/media` | List files, newest first (`?q=<filename>&kind=image\|video\|audio\|document&limit&cursor`) → `{ data, nextCursor, total, storage: { usedBytes, quotaBytes, maxFileBytes } }` |
+| POST | `/media?filename=<name>` | Upload one file: the raw bytes as the body, with `Content-Type` and `Content-Length` → 201 with the file |
+| GET | `/media/:id` | One file plus `usage`: the entries whose media fields point at it |
+| PATCH | `/media/:id` | Update `{ alt }` (`null` clears it) |
+| DELETE | `/media/:id` | Delete; 409 while entries use it, unless `?force=true`, which also clears it from them |
 
-Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`. Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
+Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`, `media` (`accept?`: `image`, `video`, `audio` or `document`; the id of a file in the workspace's library). Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 
 ### Public (published entries of one workspace, cacheable): `/api/v1/w/:workspace`
 
@@ -155,6 +160,17 @@ Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `m
 | GET    | `/entries`                               | Newest first, `?collection=<slug>&limit=1..100&cursor` → `{ data, nextCursor }` |
 | GET    | `/entries/:id`                           | One entry by id                                                                 |
 | GET    | `/collections/:collection/entries/:slug` | One entry by slug                                                               |
+
+Media fields come back expanded: `{ id, url, filename, mime, size, width, height, alt }`, or `null` when empty.
+
+## Media
+
+Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<workspaceId>/<mediaId>/<safe-filename>`; the `media` table in D1 holds the metadata. The admin's Media page is the library (upload by drop or picker with per-file progress, search, alt text, Copy URL, delete with usage); media fields in the entry editor pick from it or upload in place.
+
+- **Upload.** The Worker streams the request body straight into R2 at its declared length (no presigned URLs, nothing buffered). The type must be on the allowlist (PNG, JPEG, GIF, WebP, AVIF, SVG, PDF, MP4, MP3/M4A/AAC/WAV/OGG/WebM/FLAC audio, plain text, Markdown, JSON) and the file's first bytes must match it. Image width and height are read from the header bytes while streaming.
+- **Limits.** `MEDIA_MAX_FILE_MB` per file (default 25 → 413 `too_large`) and `MEDIA_QUOTA_MB` per workspace (default 1024 → 413 `quota_exceeded`), both vars in `wrangler.jsonc`. A type outside the allowlist is 415 `unsupported_type`.
+- **Delivery.** Every file is public at `<BETTER_AUTH_URL>/media/<workspace slug>/<media id>/<safe-filename>`; the random id makes it unguessable. Responses carry `Cache-Control: public, max-age=31536000, immutable`, an `ETag` (`If-None-Match` → 304) and `Accept-Ranges` (`Range` → 206, for video). The Worker answers repeat requests from the Cache API, so they touch neither D1 nor R2; the edge copy lives a day, which bounds how long a deleted file keeps resolving in other locations. Every file except PDFs is served with a sandboxing `Content-Security-Policy` and `nosniff`, because uploads share the app's origin. Query strings are ignored (and kept out of the cache key), which leaves `?w=…` free for image transforms later.
+- **Delete.** Removes the row, then the R2 object and the local cache entry. Without `force`, a file that entries use is refused.
 
 ## License
 

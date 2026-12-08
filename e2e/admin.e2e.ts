@@ -234,3 +234,62 @@ test("an unverified account lands on check-your-email instead of an error page",
   await expect(page.getByText("ny@example.com")).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to sign in" })).toBeVisible();
 });
+
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFElEQVR4nGMULrrFAANMDEgAhQMAMpABZW6nTBMAAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("upload to the media library, pick it in an entry, publish, and serve it publicly", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/collections/new", { waitUntil: "networkidle" });
+  await page.getByLabel("Name", { exact: true }).fill("Gallery");
+  await page.getByRole("button", { name: "Add field" }).click();
+  await page.getByRole("menuitem", { name: /Media/ }).click();
+  const cover = page.getByRole("listitem", { name: "Field 2" });
+  await cover.getByLabel("Label").fill("Cover");
+  await cover.getByRole("combobox", { name: "Accepts" }).click();
+  await page.getByRole("option", { name: "Images" }).click();
+  await page.getByRole("button", { name: "Create collection" }).click();
+  await expect(page).toHaveURL(/\/collections\/gallery$/);
+
+  await page.getByRole("link", { name: "Media", exact: true }).click();
+  await expect(page).toHaveURL(/\/media$/);
+  await page
+    .getByTestId("media-file-input")
+    .setInputFiles({ name: "Blåbær.png", mimeType: "image/png", buffer: pixel });
+  const tile = page.getByRole("button", { name: /Blåbær\.png/ });
+  await expect(tile).toContainText("PNG · 77 bytes · 4×3");
+  await tile.click();
+  await page.getByLabel("Alt text").fill("A blue pixel");
+  await page.getByLabel("Alt text").blur();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: /Gallery/ }).click();
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByLabel("Title").fill("Blå pixel");
+  await page.getByRole("button", { name: "Choose from library" }).click();
+  const picker = page.getByRole("dialog", { name: "Choose an image" });
+  await picker.getByRole("button", { name: /Blåbær\.png/ }).click();
+  await picker.getByRole("button", { name: "Use image" }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByText("PNG · 77 bytes · 4×3")).toBeVisible();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Published", { exact: true }).first()).toBeVisible();
+
+  const me = await (await page.request.get("/api/v1/me")).json();
+  const slug = me.workspaces[0].slug;
+  const entry = await (await page.request.get(`/api/v1/w/${slug}/collections/gallery/entries/blaa-pixel`)).json();
+  expect(entry.data.cover).toMatchObject({ mime: "image/png", size: 77, width: 4, height: 3, alt: "A blue pixel" });
+  expect(entry.data.cover.url).toMatch(new RegExp(`/media/${slug}/[0-9a-f-]{36}/blaabaer\\.png$`));
+
+  const file = await page.request.get(entry.data.cover.url);
+  expect(file.status()).toBe(200);
+  expect(Buffer.from(await file.body()).equals(pixel)).toBe(true);
+  expect(file.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+  expect(file.headers()["content-type"]).toBe("image/png");
+  expect(file.headers().etag).toBeTruthy();
+  const range = await page.request.get(entry.data.cover.url, { headers: { range: "bytes=0-7" } });
+  expect(range.status()).toBe(206);
+  expect(range.headers()["content-range"]).toBe("bytes 0-7/77");
+});

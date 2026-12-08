@@ -12,8 +12,11 @@
     "BETTER_AUTH_URL": "https://app.kladdecms.com",
     "TRUSTED_ORIGINS": "https://kladdecms.lassejlv.workers.dev",
     "MAIL_FROM": "noreply@kladdecms.com",
-    "MAIL_TRANSPORT": "cloudflare"
+    "MAIL_TRANSPORT": "cloudflare",
+    "MEDIA_MAX_FILE_MB": "25",
+    "MEDIA_QUOTA_MB": "1024"
   },
+  "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
   "d1_databases": [
     {
