@@ -73,7 +73,15 @@ const build = (env: Env) => {
               const [row] = await db.select({ users: count() }).from(schema.user);
               if ((row?.users ?? 0) > 0) throw new APIError("FORBIDDEN", { message: "Sign-up is closed" });
             }
-            return { data: { ...user, isInstanceAdmin: isAdminEmail(env, user.email) } };
+            // Self-hosted sign-up is limited to the operator-configured ADMIN_EMAIL, so that address is
+            // trusted as verified. Otherwise switching the instance to cloud mode would lock the admin out.
+            return {
+              data: {
+                ...user,
+                emailVerified: cloud ? user.emailVerified : true,
+                isInstanceAdmin: isAdminEmail(env, user.email),
+              },
+            };
           },
           after: async (user) => {
             await ensurePersonalWorkspace(db, user);
