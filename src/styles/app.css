@@ -7,14 +7,14 @@
     background: var(--ground);
     color: var(--fg);
     font-family: var(--font-ui);
-    font-size: 14px;
-    line-height: 20px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     margin: 0;
+    font-size: var(--text-ui);
+    line-height: var(--text-ui-line);
   }
 
   :focus-visible {

@@ -1,17 +1,31 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 const adminEmail = /^ADMIN_EMAIL=(.*)$/m.exec(readFileSync(".dev.vars", "utf8"))?.[1]?.trim() ?? "you@example.com";
 const password = "correct-horse-battery";
 
 test.describe.configure({ mode: "serial" });
 
-const signIn = async (page: Page) => {
+let session: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
+
+/**
+ * Signs in through the form once and reuses the session cookie afterwards, because Better Auth
+ * rate-limits sign-in to 5 a minute. Pass fresh to go through the form (and its client-side loaders) again.
+ */
+const signIn = async (page: Page, { fresh = false } = {}) => {
+  if (session && !fresh) {
+    await page.context().addCookies(session);
+    await page.goto("/");
+    await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
+    await page.waitForLoadState("networkidle");
+    return;
+  }
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(adminEmail);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
+  session = await page.context().cookies();
 };
 
 test("signed-out visitors are sent to sign-in, and only the admin email can create the first account", async ({
@@ -30,7 +44,7 @@ test("signed-out visitors are sent to sign-in, and only the admin email can crea
 
   await page.getByLabel("Email").fill(adminEmail);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText("No collections yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No collections yet" })).toBeVisible();
 
   await page.getByRole("button", { name: "L Lasse", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -66,7 +80,7 @@ test("create a collection, create an entry, see validation inline, then publish"
   await page.getByRole("button", { name: "Create collection" }).click();
 
   await expect(page).toHaveURL(/\/collections\/blog-posts$/);
-  await expect(page.getByText("No entries yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No entries yet" })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Collections" }).getByRole("link", { name: /Blog posts/ }),
   ).toBeVisible();
@@ -149,7 +163,7 @@ test("with tenancy, the sidebar header switches workspaces", async ({ page }) =>
     await route.fulfill({ json: {} });
   });
 
-  await signIn(page);
+  await signIn(page, { fresh: true });
   const switcher = page.getByRole("button", { name: /Kladde kladde/ });
   await expect(switcher).toBeVisible();
   await switcher.click();
@@ -188,4 +202,30 @@ test("password reset and email verification screens", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
   await page.goto("/verified");
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
+});
+
+test("an unverified account lands on check-your-email instead of an error page", async ({ page }) => {
+  const unverified = { error: { code: "forbidden", message: "Verify your email address first" } };
+  await signIn(page);
+  await page.route("**/api/v1/admin/collections/*/entries*", (route) =>
+    route.fulfill({ status: 403, json: unverified }),
+  );
+  await page.route("**/api/auth/send-verification-email", (route) => route.fulfill({ json: { status: true } }));
+  await page.getByRole("navigation", { name: "Collections" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText(adminEmail)).toBeVisible();
+  await page.getByRole("button", { name: "Resend the link" }).click();
+  await expect(page.getByRole("button", { name: "Link sent" })).toBeDisabled();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to kladdecms" })).toBeVisible();
+
+  await page.route("**/api/auth/sign-in/email", (route) =>
+    route.fulfill({ status: 403, json: { code: "EMAIL_NOT_VERIFIED", message: "Email not verified" } }),
+  );
+  await page.getByLabel("Email").fill("ny@example.com");
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByText("ny@example.com")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to sign in" })).toBeVisible();
 });

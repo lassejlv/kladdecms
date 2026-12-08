@@ -70,6 +70,11 @@
     "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* self-host InterVariable.woff2 */
   --font-code: "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
+  /* Type floor: UI text (body, nav, tables, forms) is 14px; only meta text (counts, timestamps, hints) is 12–13px.
+     The root font-size stays at the browser's 16px so rem-based spacing and control heights keep the 4px grid. */
+  --text-ui: 14px;
+  --text-ui-line: 20px;
+
   /* ---------- Radius: round fallback (≈62% of the squircle value, as Paper renders it); Notra's squircle values below ---------- */
   --r-kbd: 2.5px;
   --r-check: 4px;
@@ -219,8 +224,8 @@
   --text-2xs--line-height: 14px;
   --text-xs: 12px;
   --text-xs--line-height: 16px;
-  --text-compact: 12.8px;
-  --text-compact--line-height: 19.2px;
+  --text-compact: 13px;
+  --text-compact--line-height: 20px;
   --text-sm: 14px;
   --text-sm--line-height: 20px;
   --text-base: 16px;
