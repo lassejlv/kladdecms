@@ -4,6 +4,7 @@ import { MediaKind, Slug } from "../../domain/fields";
 import { mimeOf } from "../../domain/media";
 import { Auth } from "../../services/auth";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
+import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
 import { Media, UpdateMedia } from "../../services/media";
 import { type AppEnv, handler } from "../handler";
@@ -86,6 +87,24 @@ export const admin = new Hono<AppEnv>()
   .post(
     "/entries/:id/unpublish",
     handler({ params: EntryParams }, ({ params }) => Entries.use((entries) => entries.unpublish(params.id))),
+  )
+  .get(
+    "/connected-apps",
+    handler({}, () =>
+      Effect.gen(function* () {
+        const { user } = yield* Auth.use((auth) => auth.requireMember);
+        return { data: yield* ConnectedApps.use((apps) => apps.list(user.id)) };
+      }),
+    ),
+  )
+  .delete(
+    "/connected-apps/:clientId",
+    handler({ params: Schema.Struct({ clientId: Schema.String }) }, ({ params }) =>
+      Effect.gen(function* () {
+        const { user } = yield* Auth.use((auth) => auth.requireMember);
+        yield* ConnectedApps.use((apps) => apps.revoke(user.id, params.clientId));
+      }),
+    ),
   )
   .get(
     "/media",

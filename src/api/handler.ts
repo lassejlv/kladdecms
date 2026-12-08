@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Collections } from "../services/collections";
+import { ConnectedApps } from "../services/connected-apps";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
 import { Media } from "../services/media";
@@ -26,7 +27,7 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | Media | Auth | Storage
+  ? Collections | Entries | Media | ConnectedApps | Auth | Storage
   : Auth | Storage;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
@@ -35,7 +36,7 @@ const requestLayer = (env: Env, headers: Headers) =>
 
 /** Content services bound to one workspace. */
 export const contentLayer = (workspaceId: string, workspaceSlug?: string) =>
-  Entries.layer.pipe(
+  Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
   );
@@ -117,7 +118,7 @@ export const handler =
         Params,
         Query,
         Body
-      >) as Effect.Effect<Out, ApiError, Collections | Entries | Media | Auth | Storage>;
+      >) as Effect.Effect<Out, ApiError, Collections | Entries | Media | ConnectedApps | Auth | Storage>;
       const result = yield* workspace === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
         : run.pipe(Effect.provide(contentLayer(workspace.id, workspace.slug)));
