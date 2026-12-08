@@ -5,7 +5,7 @@ import { publicApi } from "../src/lib/public-api";
 
 const session: Session = {
   user: { id: "u1", email: "a@example.com", name: "A" },
-  workspaces: [{ id: "ws1", name: "Kladde", slug: "kladde", role: "owner" }],
+  workspaces: [{ id: "ws1", name: "Kladde", slug: "kladde", role: "owner", versionControl: false }],
   activeWorkspaceId: "ws1",
 };
 

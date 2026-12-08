@@ -187,6 +187,14 @@ export interface Workspace {
   readonly name: string;
   readonly slug: string;
   readonly role: string;
+  readonly versionControl: boolean;
+}
+
+export interface WorkspaceSettings {
+  readonly versionControl: boolean;
+  readonly canManage: boolean;
+  readonly openBranches: ReadonlyArray<{ readonly name: string; readonly request: number | null }>;
+  readonly openRequests: ReadonlyArray<{ readonly number: number; readonly title: string }>;
 }
 
 /** The signed-in user and their workspaces. Self-hosted instances without tenancy have no workspaces. */
@@ -365,6 +373,9 @@ export const api = {
   createPreviewToken: (name: string) =>
     request<PreviewToken & { readonly token: string }>(`${admin}/preview-tokens`, { method: "POST", body: { name } }),
   revokePreviewToken: (id: string) => request<void>(`${admin}/preview-tokens/${enc(id)}`, { method: "DELETE" }),
+  workspaceSettings: () => request<WorkspaceSettings>(`${admin}/workspace`),
+  setVersionControl: (versionControl: boolean) =>
+    request<WorkspaceSettings>(`${admin}/workspace`, { method: "PATCH", body: { versionControl } }),
   changeRequests: (status: ChangeRequestStatus = "open") =>
     request<{ data: ReadonlyArray<ChangeRequestSummary> }>(`${admin}/change-requests?status=${status}`).then(
       (r) => r.data,

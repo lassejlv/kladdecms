@@ -3,7 +3,7 @@ import { HistoryView } from "../components/history";
 import { ChevronRightIcon } from "../components/icons";
 import { useI18n } from "../i18n/context";
 import { api } from "../lib/api";
-import { useCollection } from "./_app";
+import { useCollection, useVersionControl } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/$collection/schema_/history")({
   validateSearch: (search: Record<string, unknown>): { commit?: string } =>
@@ -15,6 +15,7 @@ function SchemaHistory() {
   const { collection: slug } = Route.useParams();
   const { commit } = Route.useSearch();
   const collection = useCollection(slug);
+  if (!useVersionControl()) throw notFound();
   const router = useRouter();
   const navigate = useNavigate();
   const { t } = useI18n();

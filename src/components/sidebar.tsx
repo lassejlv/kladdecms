@@ -85,6 +85,7 @@ export function Sidebar({
   collections,
   branches,
   openRequests,
+  versionControl,
   onSearch,
   className,
 }: {
@@ -92,6 +93,8 @@ export function Sidebar({
   readonly collections: ReadonlyArray<Collection>;
   readonly branches: { readonly data: ReadonlyArray<BranchSummary>; readonly current: Branch | null };
   readonly openRequests: number;
+  /** Off hides the branch switcher and change requests. */
+  readonly versionControl: boolean;
   readonly onSearch: () => void;
   readonly className?: string;
 }) {
@@ -108,7 +111,7 @@ export function Sidebar({
   return (
     <aside className={cn("flex w-sidebar shrink-0 flex-col gap-1 p-2", className)} aria-label={t("nav.sidebar")}>
       <WorkspaceSwitcher session={session} />
-      <BranchSwitcher branches={branches.data} current={branches.current} />
+      {versionControl ? <BranchSwitcher branches={branches.data} current={branches.current} /> : null}
       <button
         type="button"
         onClick={onSearch}
@@ -122,16 +125,20 @@ export function Sidebar({
         <ImageIcon />
         {t("nav.media")}
       </Link>
-      <Link
-        to="/change-requests"
-        search={{ status: "open" }}
-        className={rowClass}
-        activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
-      >
-        <PullRequestIcon />
-        <span className="min-w-0 flex-1 truncate">{t("nav.changeRequests")}</span>
-        {openRequests > 0 ? <span className="shrink-0 text-fg-subtle text-xs tabular-nums">{openRequests}</span> : null}
-      </Link>
+      {versionControl ? (
+        <Link
+          to="/change-requests"
+          search={{ status: "open" }}
+          className={rowClass}
+          activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
+        >
+          <PullRequestIcon />
+          <span className="min-w-0 flex-1 truncate">{t("nav.changeRequests")}</span>
+          {openRequests > 0 ? (
+            <span className="shrink-0 text-fg-subtle text-xs tabular-nums">{openRequests}</span>
+          ) : null}
+        </Link>
+      ) : null}
       <div className="flex items-center justify-between pt-2 pr-1 pb-1 pl-2">
         <span className="font-medium text-fg-subtle text-xs">{t("nav.collections")}</span>
         <Link

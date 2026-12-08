@@ -11,6 +11,7 @@ import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entrie
 import { History } from "../../services/history";
 import { Media, UpdateMedia } from "../../services/media";
 import { CreatePreviewToken, PreviewTokens } from "../../services/preview-tokens";
+import { UpdateWorkspaceSettings, WorkspaceSettings } from "../../services/workspace-settings";
 import { type AppEnv, branchCookie, handler } from "../handler";
 import { PageQuery } from "./query";
 
@@ -76,7 +77,7 @@ export const admin = new Hono<AppEnv>()
   )
   .get(
     "/collections/:collection/commits",
-    handler({ params: CollectionParams, query: PageQuery }, ({ params, query }) =>
+    handler({ versionControl: true, params: CollectionParams, query: PageQuery }, ({ params, query }) =>
       Effect.gen(function* () {
         const collection = yield* Collections.use((collections) => collections.get(params.collection));
         return yield* History.use((history) =>
@@ -87,7 +88,7 @@ export const admin = new Hono<AppEnv>()
   )
   .post(
     "/collections/:collection/restore",
-    handler({ params: CollectionParams, body: Restore }, ({ params, body }) =>
+    handler({ versionControl: true, params: CollectionParams, body: Restore }, ({ params, body }) =>
       Collections.use((collections) => collections.restore(params.collection, body.commit)),
     ),
   )
@@ -121,7 +122,7 @@ export const admin = new Hono<AppEnv>()
   )
   .get(
     "/entries/:id/commits",
-    handler({ params: EntryParams, query: PageQuery }, ({ params, query }) =>
+    handler({ versionControl: true, params: EntryParams, query: PageQuery }, ({ params, query }) =>
       Effect.gen(function* () {
         const entry = yield* Entries.use((entries) => entries.get(params.id));
         return yield* History.use((history) =>
@@ -132,13 +133,15 @@ export const admin = new Hono<AppEnv>()
   )
   .post(
     "/entries/:id/restore",
-    handler({ params: EntryParams, body: Restore }, ({ params, body }) =>
+    handler({ versionControl: true, params: EntryParams, body: Restore }, ({ params, body }) =>
       Entries.use((entries) => entries.restore(params.id, body.commit)),
     ),
   )
   .get(
     "/commits/:id",
-    handler({ params: CommitParams }, ({ params }) => History.use((history) => history.get(params.id))),
+    handler({ versionControl: true, params: CommitParams }, ({ params }) =>
+      History.use((history) => history.get(params.id)),
+    ),
   )
   .post(
     "/entries/:id/publish",
@@ -150,21 +153,25 @@ export const admin = new Hono<AppEnv>()
   )
   .get(
     "/branches",
-    handler({}, () =>
+    handler({ versionControl: true }, () =>
       Branches.use((branches) => branches.list.pipe(Effect.map((data) => ({ data, current: branches.current })))),
     ),
   )
   .post(
     "/branches",
-    handler({ body: CreateBranch, status: 201 }, ({ body }) => Branches.use((branches) => branches.create(body))),
+    handler({ versionControl: true, body: CreateBranch, status: 201 }, ({ body }) =>
+      Branches.use((branches) => branches.create(body)),
+    ),
   )
   .delete(
     "/branches/:name",
-    handler({ params: BranchParams }, ({ params }) => Branches.use((branches) => branches.remove(params.name))),
+    handler({ versionControl: true, params: BranchParams }, ({ params }) =>
+      Branches.use((branches) => branches.remove(params.name)),
+    ),
   )
   .post(
     "/branch",
-    handler({ body: SwitchBranch }, ({ body, request }) =>
+    handler({ versionControl: true, body: SwitchBranch }, ({ body, request }) =>
       body.name === null || body.name === "main"
         ? Effect.succeed(branchResponse(request, null))
         : Branches.use((branches) => branches.byName(body.name ?? "")).pipe(
@@ -174,63 +181,79 @@ export const admin = new Hono<AppEnv>()
   )
   .get(
     "/change-requests",
-    handler({ query: RequestListQuery }, ({ query }) =>
+    handler({ versionControl: true, query: RequestListQuery }, ({ query }) =>
       ChangeRequests.use((requests) => requests.list(query.status ?? "open")).pipe(Effect.map((data) => ({ data }))),
     ),
   )
   .post(
     "/change-requests",
-    handler({ body: OpenChangeRequest, status: 201 }, ({ body }) =>
+    handler({ versionControl: true, body: OpenChangeRequest, status: 201 }, ({ body }) =>
       ChangeRequests.use((requests) => requests.open(body)),
     ),
   )
   .get(
     "/change-requests/:number",
-    handler({ params: RequestParams }, ({ params }) => ChangeRequests.use((requests) => requests.get(params.number))),
+    handler({ versionControl: true, params: RequestParams }, ({ params }) =>
+      ChangeRequests.use((requests) => requests.get(params.number)),
+    ),
   )
   .post(
     "/change-requests/:number/comments",
-    handler({ params: RequestParams, body: Comment }, ({ params, body }) =>
+    handler({ versionControl: true, params: RequestParams, body: Comment }, ({ params, body }) =>
       ChangeRequests.use((requests) => requests.comment(params.number, body.body)),
     ),
   )
   .post(
     "/change-requests/:number/approve",
-    handler({ params: RequestParams }, ({ params }) =>
+    handler({ versionControl: true, params: RequestParams }, ({ params }) =>
       ChangeRequests.use((requests) => requests.approve(params.number)),
     ),
   )
   .post(
     "/change-requests/:number/close",
-    handler({ params: RequestParams }, ({ params }) =>
+    handler({ versionControl: true, params: RequestParams }, ({ params }) =>
       ChangeRequests.use((requests) => requests.setOpen(params.number, false)),
     ),
   )
   .post(
     "/change-requests/:number/reopen",
-    handler({ params: RequestParams }, ({ params }) =>
+    handler({ versionControl: true, params: RequestParams }, ({ params }) =>
       ChangeRequests.use((requests) => requests.setOpen(params.number, true)),
     ),
   )
   .post(
     "/change-requests/:number/merge",
-    handler({ params: RequestParams, body: MergeInput }, ({ params, body }) =>
+    handler({ versionControl: true, params: RequestParams, body: MergeInput }, ({ params, body }) =>
       ChangeRequests.use((requests) => requests.merge(params.number, body.resolutions ?? {})),
     ),
   )
   .get(
     "/preview-tokens",
-    handler({}, () => PreviewTokens.use((tokens) => tokens.list).pipe(Effect.map((data) => ({ data })))),
+    handler({ versionControl: true }, () =>
+      PreviewTokens.use((tokens) => tokens.list).pipe(Effect.map((data) => ({ data }))),
+    ),
   )
   .post(
     "/preview-tokens",
-    handler({ body: CreatePreviewToken, status: 201 }, ({ body }) =>
+    handler({ versionControl: true, body: CreatePreviewToken, status: 201 }, ({ body }) =>
       PreviewTokens.use((tokens) => tokens.create(body)),
     ),
   )
   .delete(
     "/preview-tokens/:id",
-    handler({ params: TokenParams }, ({ params }) => PreviewTokens.use((tokens) => tokens.revoke(params.id))),
+    handler({ versionControl: true, params: TokenParams }, ({ params }) =>
+      PreviewTokens.use((tokens) => tokens.revoke(params.id)),
+    ),
+  )
+  .get(
+    "/workspace",
+    handler({}, () => WorkspaceSettings.use((settings) => settings.get)),
+  )
+  .patch(
+    "/workspace",
+    handler({ body: UpdateWorkspaceSettings }, ({ body }) =>
+      WorkspaceSettings.use((settings) => settings.setVersionControl(body.versionControl)),
+    ),
   )
   .get(
     "/connected-apps",

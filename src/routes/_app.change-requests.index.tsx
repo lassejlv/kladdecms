@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { RequestStatusBadge } from "../components/change-requests";
 import { Empty, EmptyState } from "../components/empty";
 import { PullRequestIcon } from "../components/icons";
@@ -15,7 +15,11 @@ export const Route = createFileRoute("/_app/change-requests/")({
     status: statuses.includes(search.status as ChangeRequestStatus) ? (search.status as ChangeRequestStatus) : "open",
   }),
   loaderDeps: ({ search }) => ({ status: search.status }),
-  loader: ({ deps }) => signedIn(api.changeRequests(deps.status)),
+  loader: ({ deps }) =>
+    signedIn(api.changeRequests(deps.status)).catch((error) => {
+      if (error?.status === 404) throw notFound();
+      throw error;
+    }),
   component: ChangeRequestList,
 });
 

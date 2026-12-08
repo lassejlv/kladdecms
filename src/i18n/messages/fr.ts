@@ -647,4 +647,15 @@ export const fr: Dictionary = {
   "request.event.merge": "a fusionné",
   "request.event.close": "a fermé la demande",
   "request.event.reopen": "a rouvert la demande",
+  "workspace.tab": "Espace de travail",
+  "workspace.title": "Espace de travail",
+  "workspace.versionControl": "Gestion des versions : commits, historique, branches et demandes de modification",
+  "workspace.versionControlHelp":
+    "Ajoute le panneau d’historique, les branches, les demandes de modification et l’aperçu des branches. Chaque enregistrement est conservé comme commit même quand c’est désactivé, pour retrouver le vrai historique en l’activant.",
+  "workspace.ownersOnly": "Seuls les propriétaires de l’espace de travail peuvent modifier ce réglage.",
+  "workspace.openWork": "Fusionnez, fermez ou supprimez ces éléments avant de désactiver la gestion des versions :",
+  "workspace.switchToBranch": "Y aller",
+  "workspace.loadFailed": "Impossible de charger les réglages de l’espace de travail.",
+  "workspace.saveFailed": "Impossible d’enregistrer. Réessayez.",
+  "errors.versionControlDisabled": "La gestion des versions est désactivée pour cet espace de travail.",
 };

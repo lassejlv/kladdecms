@@ -293,6 +293,8 @@ export const organization = sqliteTable("organization", {
   logo: text("logo"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   metadata: text("metadata"),
+  /** History, branches, change requests and preview tokens in the admin, API and MCP. Commits are written either way. */
+  versionControl: integer("version_control", { mode: "boolean" }).notNull().default(false),
 });
 
 export const member = sqliteTable(

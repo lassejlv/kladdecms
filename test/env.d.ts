@@ -11,6 +11,8 @@ declare global {
       HISTORY_BACKFILL_DB: D1Database;
       BRANCH_DB: D1Database;
       CR_DB: D1Database;
+      VC_DB: D1Database;
+      VC_MIGRATION_DB: D1Database;
       HEADERS_DB: D1Database;
     }
   }

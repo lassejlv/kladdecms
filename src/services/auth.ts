@@ -216,6 +216,8 @@ export interface WorkspaceSummary {
   readonly name: string;
   readonly slug: string;
   readonly role: string;
+  /** History, branches and change requests are on (see Settings → Workspace). */
+  readonly versionControl: boolean;
 }
 
 export class Auth extends Context.Service<
