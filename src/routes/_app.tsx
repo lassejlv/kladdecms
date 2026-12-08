@@ -1,6 +1,7 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CommandPalette } from "../components/command-palette";
+import { MobileNav } from "../components/mobile-nav";
 import { Sidebar } from "../components/sidebar";
 import { api, signedIn } from "../lib/api";
 import { publicApi } from "../lib/public-api";
@@ -19,6 +20,11 @@ export const Route = createFileRoute("/_app")({
 function AppLayout() {
   const { session, collections } = Route.useLoaderData();
   const [palette, setPalette] = useState(false);
+  const [nav, setNav] = useState(false);
+  const location = useRouterState({ select: (state) => state.location.href });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close the phone drawer whenever the page changes
+  useEffect(() => setNav(false), [location]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -32,13 +38,34 @@ function AppLayout() {
   }, []);
 
   return (
-    <div className="flex h-dvh min-h-0 bg-ground">
-      <Sidebar session={session} collections={collections} onSearch={() => setPalette(true)} />
-      <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel">
-        <Outlet />
-      </main>
-      <CommandPalette open={palette} onOpenChange={setPalette} collections={collections} />
-    </div>
+    <MobileNav
+      open={nav}
+      onOpenChange={setNav}
+      nav={
+        <Sidebar
+          session={session}
+          collections={collections}
+          onSearch={() => {
+            setNav(false);
+            setPalette(true);
+          }}
+          className="w-full flex-1"
+        />
+      }
+    >
+      <div className="flex h-dvh min-h-0 bg-ground">
+        <Sidebar
+          session={session}
+          collections={collections}
+          onSearch={() => setPalette(true)}
+          className="max-md:hidden"
+        />
+        <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel max-md:m-0 max-md:rounded-none max-md:shadow-none">
+          <Outlet />
+        </main>
+        <CommandPalette open={palette} onOpenChange={setPalette} collections={collections} />
+      </div>
+    </MobileNav>
   );
 }
 

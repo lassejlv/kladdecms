@@ -486,4 +486,5 @@ export const nb: Dictionary = {
   "api.alsoAvailable": "Også tilgjengelig på",
   "api.domainNotLive": "{hostname} er ikke live ennå.",
   "api.checkDomain": "Sjekk status",
+  "nav.open": "Åpne navigasjon",
 };

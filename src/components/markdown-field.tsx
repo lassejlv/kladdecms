@@ -166,7 +166,7 @@ export function MarkdownField({
             placeholder={t("markdown.placeholder")}
             aria-invalid={error ? true : undefined}
             onChange={(event) => onChange(event.target.value)}
-            className="block min-h-48 w-full resize-y border-0 bg-transparent px-3.5 py-3 text-[15px] text-fg leading-6 outline-none [field-sizing:content] placeholder:text-fg-subtle"
+            className="block min-h-48 w-full resize-y border-0 bg-transparent px-3.5 py-3 text-[15px] text-fg leading-6 outline-none coarse:text-base [field-sizing:content] placeholder:text-fg-subtle"
           />
         )}
       </div>

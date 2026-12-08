@@ -485,4 +485,5 @@ export const sv: Dictionary = {
   "api.alsoAvailable": "Finns även på",
   "api.domainNotLive": "{hostname} är inte live än.",
   "api.checkDomain": "Kontrollera status",
+  "nav.open": "Öppna navigering",
 };

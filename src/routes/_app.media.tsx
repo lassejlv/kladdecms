@@ -103,8 +103,13 @@ function MediaLibrary() {
       {picker.element}
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col" {...drop.handlers}>
-          <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-            <SearchInput label={t("media.searchByFilename")} value={query} onChange={setQuery} className="w-[260px]" />
+          <div className="flex items-center gap-2 px-4 pt-4 pb-3 max-md:flex-wrap">
+            <SearchInput
+              label={t("media.searchByFilename")}
+              value={query}
+              onChange={setQuery}
+              className="w-[260px] max-md:w-auto max-md:min-w-0 max-md:flex-1"
+            />
             <Select
               aria-label={t("media.filterByType")}
               className="w-40"
@@ -117,7 +122,7 @@ function MediaLibrary() {
                 navigate({ search: (previous) => ({ ...previous, kind: kind === "all" ? undefined : kind }) })
               }
             />
-            <span className="ml-auto whitespace-nowrap text-fg-muted text-xs tabular-nums">
+            <span className="ml-auto whitespace-nowrap text-fg-muted text-xs tabular-nums max-md:ml-0 max-md:basis-full">
               {t("media.storageUsed", {
                 used: formatBytes(usedBytes, locale),
                 quota: formatBytes(page.storage.quotaBytes, locale),
@@ -137,7 +142,7 @@ function MediaLibrary() {
                 {t("media.emptyBody", { formats: formatsHint(undefined, page.storage.maxFileBytes, t, locale) })}
               </EmptyState>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-x-4 gap-y-5">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-x-4 gap-y-5 max-md:grid-cols-2 max-md:gap-x-3">
                 {uploads.tasks.map((task) => (
                   <UploadTile key={task.key} task={task} onDismiss={() => uploads.dismiss(task.key)} />
                 ))}
@@ -313,7 +318,7 @@ function Inspector({
 
   return (
     <aside
-      className="flex w-inspector shrink-0 flex-col gap-4 overflow-y-auto border-line border-l p-4"
+      className="flex w-inspector shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain border-line border-l p-4 max-md:fixed max-md:inset-0 max-md:z-40 max-md:w-full max-md:border-l-0 max-md:bg-panel max-md:pt-[calc(1rem+env(safe-area-inset-top))] max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]"
       aria-label={t("media.details")}
     >
       <div className="-mt-1 -mr-1.5 flex items-center justify-between">

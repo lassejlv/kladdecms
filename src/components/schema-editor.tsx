@@ -290,11 +290,11 @@ export function SchemaEditor({
             <Link
               to="/collections/$collection"
               params={{ collection: collection.slug }}
-              className="min-w-0 max-w-[40%] truncate text-fg-muted no-underline hover:text-fg"
+              className="min-w-0 max-w-[40%] truncate text-fg-muted no-underline hover:text-fg max-md:hidden"
             >
               {collection.name}
             </Link>
-            <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
+            <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon max-md:hidden" />
             <BarTitle>{t("schema.title")}</BarTitle>
           </>
         ) : (
@@ -302,7 +302,7 @@ export function SchemaEditor({
         )}
         <SaveStateLine line={lineFor(state === "dirty" && creating ? "idle" : state, t)} />
       </PageBar>
-      <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-12 py-10 max-md:px-4 max-md:pt-6 max-md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-content flex-col gap-6">
           <div>
             <h2 className="m-0 font-medium text-lg tracking-tight">
@@ -318,7 +318,7 @@ export function SchemaEditor({
               {formError}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
             <Field label={t("schema.name")} htmlFor="collection-name" error={issues["body.name"]}>
               <Input
                 id="collection-name"
@@ -427,13 +427,20 @@ export function SchemaEditor({
                         {field.label || t("schema.untitledField")}
                       </span>
                       <span className="min-w-0 shrink truncate font-mono text-fg-subtle text-xs">{field.name}</span>
-                      <span className="ml-auto shrink-0 text-fg-muted text-xs">{summary(field, collections, t)}</span>
+                      <span className="ml-auto shrink-0 text-fg-muted text-xs max-md:hidden">
+                        {summary(field, collections, t)}
+                      </span>
                       {field.required ? (
-                        <Badge tone="faint" className="shrink-0">
+                        <Badge tone="faint" className="shrink-0 max-md:hidden">
                           {t("schema.required")}
                         </Badge>
                       ) : null}
-                      <span className={cn("w-20 shrink-0", errors.length ? "text-danger" : "text-fg-secondary")}>
+                      <span
+                        className={cn(
+                          "w-20 shrink-0 max-md:ml-auto max-md:w-auto",
+                          errors.length ? "text-danger" : "text-fg-secondary",
+                        )}
+                      >
                         {errors.length ? t("schema.fixField") : typeLabel}
                       </span>
                       {expanded ? (
@@ -443,8 +450,8 @@ export function SchemaEditor({
                       )}
                     </button>
                     {expanded ? (
-                      <div className="flex flex-col gap-4 bg-fill px-4 pt-2 pb-4 pl-[42px]">
-                        <div className="grid grid-cols-2 gap-4">
+                      <div className="flex flex-col gap-4 bg-fill px-4 pt-2 pb-4 pl-[42px] max-md:pl-4">
+                        <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
                           <Field label={t("schema.label")} htmlFor={id("label")}>
                             <Input
                               id={id("label")}
@@ -606,7 +613,7 @@ export function SchemaEditor({
           </section>
 
           {collection ? (
-            <section className="mt-4 flex items-center justify-between gap-4 border-line border-t pt-6">
+            <section className="mt-4 flex items-center justify-between gap-4 border-line border-t pt-6 max-md:flex-col max-md:items-start">
               <div className="min-w-0">
                 <h2 className="m-0 font-medium text-sm">{t("schema.delete")}</h2>
                 <p className="m-0 mt-1 text-fg-muted [overflow-wrap:anywhere]">

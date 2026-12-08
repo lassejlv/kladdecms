@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 export const fieldSurface = cn(
-  "w-full min-w-0 rounded-control border border-line-strong bg-[color-mix(in_oklab,var(--panel),black_8%)] text-sm text-fg shadow-field outline-none",
+  "w-full min-w-0 rounded-control border border-line-strong bg-[color-mix(in_oklab,var(--panel),black_8%)] text-sm text-fg shadow-field outline-none coarse:text-base",
   "transition-[background-color,border-color,box-shadow] duration-150 ease-out placeholder:text-fg-subtle",
   "hover:border-line-hover focus-visible:border-line-focus focus-visible:bg-panel focus-visible:ring-3 focus-visible:ring-ring",
   "aria-invalid:border-danger-strong/60 aria-invalid:ring-3 aria-invalid:ring-danger-strong/25",
@@ -10,7 +10,7 @@ export const fieldSurface = cn(
 );
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(fieldSurface, "h-8 px-2.5", className)} {...props} />;
+  return <input className={cn(fieldSurface, "h-8 px-2.5 max-md:h-10", className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
@@ -33,7 +33,7 @@ export function InputGroup({
     <div
       className={cn(
         fieldSurface,
-        "flex h-8 items-center has-[input:focus-visible]:border-line-focus has-[input:focus-visible]:bg-panel has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring",
+        "flex h-8 max-md:h-10 items-center has-[input:focus-visible]:border-line-focus has-[input:focus-visible]:bg-panel has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring",
         invalid && "border-danger-strong/60 ring-3 ring-danger-strong/25",
         className,
       )}

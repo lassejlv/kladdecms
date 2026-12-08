@@ -493,4 +493,5 @@ export const es: Dictionary = {
   "api.alsoAvailable": "También disponible en",
   "api.domainNotLive": "{hostname} todavía no está activo.",
   "api.checkDomain": "Comprobar el estado",
+  "nav.open": "Abrir navegación",
 };

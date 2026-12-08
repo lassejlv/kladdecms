@@ -24,6 +24,7 @@ export { LinkIcon } from "./LinkIcon";
 export { ListIcon } from "./ListIcon";
 export { ListOrderedIcon } from "./ListOrderedIcon";
 export { LogOutIcon } from "./LogOutIcon";
+export { MenuIcon } from "./MenuIcon";
 export { MoreHorizontalIcon } from "./MoreHorizontalIcon";
 export { MusicIcon } from "./MusicIcon";
 export { PlugIcon } from "./PlugIcon";

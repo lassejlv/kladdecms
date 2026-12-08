@@ -491,4 +491,5 @@ export const nl: Dictionary = {
   "api.alsoAvailable": "Ook beschikbaar op",
   "api.domainNotLive": "{hostname} is nog niet live.",
   "api.checkDomain": "Status bekijken",
+  "nav.open": "Navigatie openen",
 };

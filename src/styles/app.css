@@ -2,6 +2,9 @@
 @import "@fontsource-variable/inter";
 @import "./tokens.css";
 
+/* Touch screens: phones and tablets. Hit areas and input sizes that only touch needs go behind it. */
+@custom-variant coarse (@media (pointer: coarse));
+
 @layer base {
   html {
     background: var(--ground);
@@ -19,6 +22,37 @@
 
   :focus-visible {
     outline: none;
+  }
+
+  /* Native feel on touch: no grey tap flash, no page rubber-band behind the app's own scroll areas,
+     no double-tap zoom delay on controls, and no text selection when a control is long-pressed. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  body {
+    overscroll-behavior: none;
+  }
+
+  button,
+  a,
+  label,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"] {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   * {
