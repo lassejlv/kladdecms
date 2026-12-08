@@ -196,8 +196,8 @@ function DomainDetails({
     <>
       <section className="flex flex-col gap-3">
         <h2 className="m-0 font-medium text-sm">{t("domain.tab")}</h2>
-        <div className="flex items-center gap-3 rounded-card bg-raised px-4 py-3 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)]">
-          <span className="min-w-0 flex-1 truncate font-medium text-base">{domain.hostname}</span>
+        <div className="flex items-center gap-3 rounded-card bg-raised px-4 py-3 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)] max-md:flex-wrap">
+          <span className="min-w-0 flex-1 truncate font-medium text-base max-md:basis-full">{domain.hostname}</span>
           <StatusBadge status={domain.status} />
           <Button size="sm" variant="ghost-muted" loading={refreshing} onClick={refresh}>
             {t("domain.refresh")}
@@ -297,16 +297,18 @@ function Records({ records }: { readonly records: ReadonlyArray<DnsRecord> }) {
         {records.map((record) => (
           <li
             key={`${record.type}:${record.name}`}
-            className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-line border-t px-4 py-3 first:border-t-0"
+            className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-line border-t px-4 py-3 first:border-t-0 max-md:grid-cols-1"
           >
             <span className="font-medium text-sm">{record.type}</span>
             <dl className="m-0 flex min-w-0 flex-col gap-2">
               {[record.name, record.value].map((value, index) => {
                 const labels = recordLabels[record.type][index === 0 ? 0 : 1];
                 return (
-                  <div key={labels.label} className="flex min-w-0 items-baseline gap-3">
-                    <dt className="w-14 shrink-0 text-fg-muted">{t(labels.label)}</dt>
-                    <dd className="m-0 min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]">{value}</dd>
+                  <div key={labels.label} className="flex min-w-0 items-baseline gap-3 max-md:flex-wrap max-md:gap-y-1">
+                    <dt className="w-14 shrink-0 text-fg-muted max-md:flex-1">{t(labels.label)}</dt>
+                    <dd className="m-0 min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere] max-md:order-last max-md:basis-full">
+                      {value}
+                    </dd>
                     <CopyButton value={value} label={t(labels.copy)} />
                   </div>
                 );

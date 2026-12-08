@@ -479,6 +479,7 @@ export const en = {
   "api.alsoAvailable": "Also available at",
   "api.domainNotLive": "{hostname} isn't live yet.",
   "api.checkDomain": "Check its status",
+  "nav.open": "Open navigation",
   "history.title": "History",
   "history.versions": "Versions",
   "history.current": "Current",

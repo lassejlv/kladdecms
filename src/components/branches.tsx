@@ -44,7 +44,7 @@ export function BranchSwitcher({
             type="button"
             aria-label={t("branch.switcher")}
             className={cn(
-              "flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-item bg-transparent px-2 text-left text-fg-secondary hover:bg-fill hover:text-fg focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
+              "flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-item max-md:h-11 bg-transparent px-2 text-left text-fg-secondary hover:bg-fill hover:text-fg focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
               current && "bg-fill-selected text-fg hover:bg-fill-selected",
             )}
           >
@@ -198,7 +198,7 @@ export function BranchBanner({ branch, request }: { readonly branch: Branch; rea
   return (
     <div
       role="status"
-      className="flex min-h-10 shrink-0 items-center gap-2 border-line border-b bg-info/8 py-1 pr-2.5 pl-4 [&>svg]:size-4 [&>svg]:shrink-0"
+      className="flex min-h-10 shrink-0 items-center gap-2 border-line border-b bg-info/8 py-1 pr-2.5 pl-4 max-md:pt-[calc(0.25rem+env(safe-area-inset-top))] [&>svg]:size-4 [&>svg]:shrink-0"
     >
       <BranchIcon className="text-info" />
       <p className="m-0 min-w-0 flex-1 truncate">

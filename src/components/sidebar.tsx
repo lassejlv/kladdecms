@@ -22,7 +22,7 @@ import { buttonClass } from "./ui/button";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
 
 const rowClass =
-  "flex h-8 min-w-0 items-center gap-2 rounded-item px-2 text-fg-secondary no-underline hover:bg-fill hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-icon";
+  "flex h-8 max-md:h-11 min-w-0 items-center gap-2 rounded-item px-2 text-fg-secondary no-underline hover:bg-fill hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-icon";
 
 const logoClass = "grid size-7 shrink-0 place-items-center rounded-control bg-fg font-medium text-[13px] text-ground";
 
@@ -86,12 +86,14 @@ export function Sidebar({
   branches,
   openRequests,
   onSearch,
+  className,
 }: {
   readonly session: Session;
   readonly collections: ReadonlyArray<Collection>;
   readonly branches: { readonly data: ReadonlyArray<BranchSummary>; readonly current: Branch | null };
   readonly openRequests: number;
   readonly onSearch: () => void;
+  readonly className?: string;
 }) {
   const params = useParams({ strict: false }) as { collection?: string };
   const { user } = session;
@@ -104,17 +106,17 @@ export function Sidebar({
   };
 
   return (
-    <aside className="flex w-sidebar shrink-0 flex-col gap-1 p-2" aria-label={t("nav.sidebar")}>
+    <aside className={cn("flex w-sidebar shrink-0 flex-col gap-1 p-2", className)} aria-label={t("nav.sidebar")}>
       <WorkspaceSwitcher session={session} />
       <BranchSwitcher branches={branches.data} current={branches.current} />
       <button
         type="button"
         onClick={onSearch}
-        className="mt-1.5 mb-2 flex h-8 cursor-pointer items-center gap-2 rounded-control bg-transparent pr-1.5 pl-2.5 text-fg-subtle shadow-[inset_0_0_0_1px_var(--line)] hover:text-fg-muted hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4"
+        className="mt-1.5 mb-2 flex h-8 max-md:h-11 cursor-pointer items-center gap-2 rounded-control bg-transparent pr-1.5 pl-2.5 text-fg-subtle shadow-[inset_0_0_0_1px_var(--line)] hover:text-fg-muted hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4"
       >
         <SearchIcon />
         <span>{t("nav.search")}</span>
-        <Kbd className="ml-auto">⌘K</Kbd>
+        <Kbd className="ml-auto max-md:hidden">⌘K</Kbd>
       </button>
       <Link to="/media" className={rowClass} activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}>
         <ImageIcon />
@@ -136,7 +138,7 @@ export function Sidebar({
           to="/collections/new"
           aria-label={t("nav.newCollection")}
           title={t("nav.newCollection")}
-          className={buttonClass({ variant: "ghost-muted", size: "xs", icon: true })}
+          className={buttonClass({ variant: "ghost-muted", size: "xs", icon: true }, "max-md:size-9")}
         >
           <PlusIcon />
         </Link>
@@ -195,7 +197,10 @@ export function Sidebar({
         side="top"
         align="start"
         trigger={
-          <button type="button" className={cn(rowClass, "h-10 w-full cursor-pointer bg-transparent text-left")}>
+          <button
+            type="button"
+            className={cn(rowClass, "h-10 max-md:h-12 w-full cursor-pointer bg-transparent text-left")}
+          >
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-fill-strong font-medium text-fg text-xs">
               {(user.name || user.email).slice(0, 1).toUpperCase()}
             </span>

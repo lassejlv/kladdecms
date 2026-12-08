@@ -7,6 +7,7 @@ import { cn } from "../lib/cn";
 import { entryTitle } from "../lib/entry";
 import { FileTextIcon, LayersIcon, PlusIcon, SearchIcon } from "./icons";
 import { Kbd } from "./ui/badge";
+import { buttonClass } from "./ui/button";
 import { backdropClass, dialogMotion } from "./ui/dialog";
 import { groupLabelClass, itemClass } from "./ui/overlay";
 
@@ -145,10 +146,11 @@ export function CommandPalette({
           aria-label={t("palette.label")}
           className={cn(
             "fixed top-[min(15vh,8rem)] left-1/2 z-50 flex max-h-[calc(100dvh-min(15vh,8rem)-1rem)] w-[560px] max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-popover bg-overlay shadow-popover outline-none",
+            "max-md:inset-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:rounded-none max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)]",
             dialogMotion,
           )}
         >
-          <div className="flex h-12 shrink-0 items-center gap-2 border-line border-b px-3.5 [&_svg]:size-4 [&_svg]:text-fg-icon">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-line border-b px-3.5 max-md:h-14 max-md:pr-1.5 [&_svg]:size-4 [&_svg]:text-fg-icon">
             <SearchIcon />
             <input
               ref={input}
@@ -164,11 +166,19 @@ export function CommandPalette({
               aria-expanded
               aria-controls="command-list"
               aria-activedescendant={commands[active] ? `cmd-${commands[active].id}` : undefined}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-subtle"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-fg-subtle coarse:text-base"
             />
-            <Kbd>esc</Kbd>
+            <Kbd className="max-md:hidden">esc</Kbd>
+            <Dialog.Close className={buttonClass({ variant: "ghost-muted" }, "md:hidden")}>
+              {t("common.cancel")}
+            </Dialog.Close>
           </div>
-          <div ref={list} id="command-list" role="listbox" className="max-h-80 overflow-y-auto p-1">
+          <div
+            ref={list}
+            id="command-list"
+            role="listbox"
+            className="max-h-80 overflow-y-auto overscroll-contain p-1 max-md:max-h-none max-md:flex-1"
+          >
             {commands.length === 0 ? (
               <p className="m-0 px-2.5 py-6 text-center text-fg-muted">
                 {entries === null ? t("palette.loading") : t("palette.noMatches")}
@@ -203,7 +213,7 @@ export function CommandPalette({
               })
             )}
           </div>
-          <div className="flex h-9 shrink-0 items-center gap-3.5 border-line border-t px-3.5 text-fg-subtle text-xs">
+          <div className="flex h-9 shrink-0 items-center gap-3.5 border-line border-t px-3.5 text-fg-subtle text-xs max-md:hidden">
             <span className="flex items-center gap-1">
               <Kbd>↵</Kbd> {t("palette.open")}
             </span>

@@ -122,7 +122,7 @@ function ClientTabs({
     <div
       role="tablist"
       aria-label={t("mcp.clientLabel")}
-      className="inline-flex h-8 gap-0.5 self-start rounded-control bg-fill p-0.5 shadow-[inset_0_0_0_1px_var(--line)]"
+      className="inline-flex h-8 gap-0.5 self-start rounded-control bg-fill p-0.5 shadow-[inset_0_0_0_1px_var(--line)] max-md:h-10 max-md:max-w-full max-md:overflow-x-auto max-md:[scrollbar-width:none]"
     >
       {mcpClients.map((value) => {
         const Logo = logos[value];
@@ -135,7 +135,7 @@ function ClientTabs({
             aria-selected={active}
             onClick={() => onChange(value)}
             className={cn(
-              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[calc(var(--r-control)-2px)] border-0 bg-transparent px-2.5 font-medium text-fg-muted text-sm [corner-shape:squircle] hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0",
+              "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[calc(var(--r-control)-2px)] max-md:h-9 border-0 bg-transparent px-2.5 font-medium text-fg-muted text-sm [corner-shape:squircle] hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0",
               active && "bg-fill-selected text-fg shadow-[0_1px_2px_rgb(0_0_0/0.3),inset_0_0_0_1px_var(--line)]",
             )}
           >

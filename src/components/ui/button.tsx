@@ -14,11 +14,11 @@ const variants = {
 const sizes = {
   xs: "h-6 gap-1 px-2 text-xs [&_svg]:size-3.5",
   sm: "h-7 gap-1.5 px-2.5 text-compact",
-  md: "h-8 gap-1.5 px-2.5 text-sm",
+  md: "h-8 gap-1.5 px-2.5 text-sm max-md:h-10",
   lg: "h-9 gap-1.5 px-3 text-sm",
 } as const;
 
-const iconSizes = { xs: "w-6 px-0", sm: "w-7 px-0", md: "w-8 px-0", lg: "w-9 px-0" } as const;
+const iconSizes = { xs: "w-6 px-0", sm: "w-7 px-0", md: "w-8 px-0 max-md:w-10", lg: "w-9 px-0" } as const;
 
 export type ButtonVariant = keyof typeof variants;
 export type ButtonSize = keyof typeof sizes;
@@ -39,6 +39,7 @@ export const buttonClass = (
     align === "center" ? "justify-center" : "justify-between",
     "inline-flex shrink-0 cursor-pointer select-none items-center whitespace-nowrap rounded-control border border-transparent font-medium",
     "transition-[background-color,color,box-shadow] duration-150 ease-standard [&_svg]:size-4 [&_svg]:shrink-0",
+    "coarse:relative coarse:before:absolute coarse:before:top-1/2 coarse:before:left-1/2 coarse:before:h-11 coarse:before:w-full coarse:before:min-w-11 coarse:before:-translate-x-1/2 coarse:before:-translate-y-1/2 coarse:before:content-['']",
     "focus-visible:ring-3 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
     variants[variant],
     sizes[size],

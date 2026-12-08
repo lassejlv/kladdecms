@@ -258,58 +258,58 @@ export function EntryEditor({
 
   const endpoint = `${apiBase}/collections/${collection.slug}/entries/${form.slug || saved.slug}`;
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-entry={entry?.id}>
-      <PageBar
-        actions={
-          published ? (
-            <>
-              {dirty ? (
-                <Button variant="ghost-muted" onClick={discard} disabled={Boolean(pending)}>
-                  {t("editor.discard")}
-                </Button>
-              ) : null}
-              <Menu
-                trigger={
-                  <Button icon aria-label={t("editor.moreActions")}>
-                    <MoreHorizontalIcon />
-                  </Button>
-                }
-              >
-                <MenuItem onClick={unpublish}>{t("editor.unpublish")}</MenuItem>
-              </Menu>
-              <Button variant="primary" onClick={update} loading={pending === "update"} disabled={!dirty}>
-                {t("editor.update")}
-              </Button>
-            </>
-          ) : (
-            <>
-              {current ? null : (
-                <Button onClick={saveDraft} loading={pending === "save"}>
-                  {t("editor.saveDraft")}
-                </Button>
-              )}
-              <Button variant="primary" onClick={publish} loading={pending === "publish"}>
-                {t("editor.publish")}
-              </Button>
-            </>
-          )
+  const buttons = published ? (
+    <>
+      {dirty ? (
+        <Button variant="ghost-muted" onClick={discard} disabled={Boolean(pending)}>
+          {t("editor.discard")}
+        </Button>
+      ) : null}
+      <Menu
+        trigger={
+          <Button icon aria-label={t("editor.moreActions")}>
+            <MoreHorizontalIcon />
+          </Button>
         }
       >
+        <MenuItem onClick={unpublish}>{t("editor.unpublish")}</MenuItem>
+      </Menu>
+      <Button variant="primary" onClick={update} loading={pending === "update"} disabled={!dirty}>
+        {t("editor.update")}
+      </Button>
+    </>
+  ) : (
+    <>
+      {current ? null : (
+        <Button onClick={saveDraft} loading={pending === "save"}>
+          {t("editor.saveDraft")}
+        </Button>
+      )}
+      <Button variant="primary" onClick={publish} loading={pending === "publish"}>
+        {t("editor.publish")}
+      </Button>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-entry={entry?.id}>
+      <PageBar actions={<div className="contents max-md:hidden">{buttons}</div>}>
         <Link
           to="/collections/$collection"
           params={{ collection: collection.slug }}
-          className="min-w-0 max-w-[35%] truncate text-fg-muted no-underline hover:text-fg"
+          className="min-w-0 max-w-[35%] truncate text-fg-muted no-underline hover:text-fg max-md:hidden"
         >
           {collection.name}
         </Link>
-        <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
+        <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon max-md:hidden" />
         <BarTitle>{heading}</BarTitle>
-        <SaveStateLine line={line} />
+        <span className="contents max-md:hidden">
+          <SaveStateLine line={line} />
+        </span>
       </PageBar>
 
-      <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-y-auto px-12 py-10">
+      <div className="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto max-lg:overscroll-contain">
+        <div className="min-w-0 flex-1 overflow-y-auto px-12 py-10 max-lg:flex-none max-lg:overflow-visible max-md:px-4 max-md:py-6">
           <div className="mx-auto flex max-w-content flex-col gap-6">
             {formError ? (
               <p
@@ -363,7 +363,7 @@ export function EntryEditor({
         </div>
 
         <aside
-          className="flex w-inspector shrink-0 flex-col gap-0.5 overflow-y-auto border-line border-l p-4"
+          className="flex w-inspector shrink-0 flex-col gap-0.5 overflow-y-auto border-line border-l p-4 max-lg:w-full max-lg:overflow-visible max-lg:border-t max-lg:border-l-0 max-md:pb-8"
           aria-label={t("editor.properties")}
         >
           <h2 className="m-0 mb-2 font-medium text-sm">{t("editor.entry")}</h2>
@@ -387,7 +387,7 @@ export function EntryEditor({
               }}
               className={cn(
                 fieldSurface,
-                "-ml-2 h-7 w-[calc(100%+8px)] truncate border-transparent bg-transparent px-2 font-mono text-xs shadow-none hover:border-line-strong",
+                "-ml-2 h-7 w-[calc(100%+8px)] truncate border-transparent bg-transparent px-2 font-mono text-xs shadow-none hover:border-line-strong coarse:text-base max-md:h-10",
               )}
             />
           </Property>
@@ -435,6 +435,13 @@ export function EntryEditor({
             </>
           ) : null}
         </aside>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2 border-line border-t bg-panel px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:hidden">
+        <span className="flex min-w-0 flex-1 items-center">
+          <SaveStateLine line={line} className="max-md:ml-0 max-md:min-w-0 max-md:shrink" />
+        </span>
+        {buttons}
       </div>
 
       <ConfirmDialog

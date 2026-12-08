@@ -422,6 +422,25 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 
 Same shell. Bar title 14/20 weight 500. Content in the 672px column with 20/28 weight 500 section titles and dualtone cards for lists (API keys, webhooks, fields). Revoke and delete per row are danger-ghost; "Delete collection" at the end of the schema page is solid danger.
 
+### Phones and tablets
+
+Desktop (1024px and up) is the reference layout; everything below only adds overrides, so desktop never changes.
+
+- **Below 768px (`max-md:`):**
+  - The sidebar is an off-canvas drawer from the left: 288px wide, max viewport minus 56px. It has a backdrop and you can swipe it closed. It traps focus, and any link tap closes it.
+  - The page bar becomes the top bar: a 44px menu button, the title (no breadcrumb parent) and the page's primary action, 56px tall plus the top safe area.
+  - The work panel loses its 8px inset and radius. Page content uses 16px side padding.
+- **Entry editor:** below 1024px (`max-lg:`) it is one column, with the inspector under the fields. Below 768px the actions and the save status move to a bottom action bar, padded clear of the home indicator.
+- **Phone layouts:**
+  - The collection table becomes stacked rows: title and updated time on the first line, then the status badge and slug.
+  - Form grids are one column, and settings tabs scroll sideways.
+  - The media grid has 2 columns, and the file inspector is a full-screen sheet.
+  - ⌘K is a full-screen sheet with Cancel.
+- **Touch (`coarse:`, i.e. `pointer: coarse`):**
+  - Inputs are 16px so iOS doesn't zoom.
+  - Every button has an invisible hit area of at least 44×44. Controls are 40px tall on phones.
+  - There's no tap highlight, controls don't double-tap-zoom or select their label on long press, and the page itself doesn't rubber-band.
+
 ### Keyboard
 
 ⌘K command palette · ⌘S save · ⌘↵ publish · N new entry in the current collection · / focus the filter · esc closes overlays · ↑↓ move in lists and menus.
@@ -442,7 +461,7 @@ The Paper kit is a dashboard kit for an AI-visibility product; these CMS pieces 
 | Multi-select tags, reference picker                          | Combobox only                                         | Combobox + removable sm badges                                                                 |
 | Breadcrumbs                                                  | Missing                                               | Bar breadcrumb above                                                                           |
 | Underline tabs                                               | Missing                                               | Specified above                                                                                |
-| Side sheet (mobile nav, quick edit)                          | Missing                                               | Dialog surface anchored right, width 400                                                       |
+| Side sheet (mobile nav, quick edit)                          | Missing                                               | Built: Base UI Drawer from the left, see Phones and tablets                                    |
 | Version diff / history compare                               | Missing                                               | Built: see History below. Tokens `diff-inserted`/`diff-removed` (+ `-line` tints)              |
 | Schema field builder (drag reorder)                          | Missing                                               | Card rows with a grip icon, 40px rows                                                          |
 | Pagination standalone                                        | Inside table only                                     | Reuse the table footer                                                                         |

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, devices, expect, type Page, test } from "@playwright/test";
 
 const adminEmail = /^ADMIN_EMAIL=(.*)$/m.exec(readFileSync(".dev.vars", "utf8"))?.[1]?.trim() ?? "you@example.com";
 const password = "correct-horse-battery";
@@ -613,4 +613,51 @@ test("switching to Danish sticks across reloads and sign-in, and beats the signe
   await page.getByRole("combobox", { name: "Sprog" }).click();
   await page.getByRole("option", { name: "Automatisk" }).click();
   await expect(page.getByRole("heading", { name: "Language" })).toBeVisible();
+});
+
+const { defaultBrowserType: _webkit, ...iPhone } = devices["iPhone 14"];
+
+test.describe("on a phone", () => {
+  test.use(iPhone);
+
+  test("the drawer navigates, and an entry is created, published and updated from the bottom bar", async ({ page }) => {
+    await signIn(page);
+    await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeHidden();
+
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    const drawer = page.getByRole("dialog", { name: "Sidebar" });
+    await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
+    const box = await drawer.boundingBox();
+    if (!box) throw new Error("drawer has no box");
+    await page.mouse.move(box.x + box.width - 24, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 8, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(drawer).toBeHidden();
+
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await drawer.getByRole("link", { name: /Blog posts/ }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page).toHaveURL(/\/collections\/blog-posts$/);
+    await expect(page.getByRole("link", { name: /Blåbærgrød på Færøerne/ })).toBeVisible();
+
+    await page.getByRole("link", { name: "New entry" }).click();
+    await page.getByRole("textbox", { name: "Title" }).fill("Rødgrød fra mobilen");
+    await page.getByLabel("Rating").fill("2");
+    await page.getByRole("button", { name: "Publish" }).click();
+    await expect(page).toHaveURL(/\/entries\/(?!new)[^/]+$/);
+    await expect(page.locator("[data-entry]")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Published");
+
+    await page.getByLabel("Rating").fill("3");
+    await expect(page.getByRole("status")).toContainText("Unsaved changes");
+    await page.getByRole("button", { name: "Update" }).click();
+    await expect(page.getByRole("status")).toContainText("no changes");
+    await page.reload();
+    await expect(page.getByLabel("Rating")).toHaveValue("3");
+
+    const fontSize = await page.getByLabel("Rating").evaluate((input) => getComputedStyle(input).fontSize);
+    expect(fontSize).toBe("16px");
+  });
 });

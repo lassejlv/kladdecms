@@ -502,6 +502,7 @@ export const fr: Dictionary = {
   "api.alsoAvailable": "Aussi disponible sur",
   "api.domainNotLive": "{hostname} n’est pas encore en ligne.",
   "api.checkDomain": "Vérifier l’état",
+  "nav.open": "Ouvrir la navigation",
   "history.title": "Historique",
   "history.versions": "Versions",
   "history.current": "Actuelle",

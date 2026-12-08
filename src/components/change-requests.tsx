@@ -404,11 +404,11 @@ export function RequestView({ request }: { readonly request: ChangeRequest }) {
         <Link
           to="/change-requests"
           search={{ status: request.status }}
-          className="shrink-0 text-fg-muted no-underline hover:text-fg"
+          className="shrink-0 text-fg-muted no-underline hover:text-fg max-md:hidden"
         >
           {t("nav.changeRequests")}
         </Link>
-        <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
+        <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon max-md:hidden" />
         <BarTitle>#{request.number}</BarTitle>
       </PageBar>
 

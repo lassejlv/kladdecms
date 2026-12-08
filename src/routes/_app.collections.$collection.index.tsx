@@ -93,6 +93,27 @@ function CollectionPage() {
     });
   };
 
+  const emptyContent = status ? (
+    <Empty>{status === "draft" ? t("list.noDrafts") : t("list.noPublished")}</Empty>
+  ) : (
+    <EmptyState
+      icon={FilePlusIcon}
+      title={t("list.emptyTitle")}
+      action={
+        <Link
+          to="/collections/$collection/entries/new"
+          params={{ collection: collection.slug }}
+          className={buttonClass({ variant: "primary" })}
+        >
+          <PlusIcon />
+          {t("collection.newEntry")}
+        </Link>
+      }
+    >
+      {t("list.emptyBody", { collection: collection.name })}
+    </EmptyState>
+  );
+
   return (
     <>
       <PageBar
@@ -143,11 +164,11 @@ function CollectionPage() {
           onChange={setStatus}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
-          <div className="overflow-x-auto">
+          <div className={cn("overflow-x-auto", page.data.length > 0 && "max-md:hidden")}>
             <table className={cn("w-full table-fixed border-separate border-spacing-0 tabular-nums", cardCells)}>
-              <thead>
+              <thead className="max-md:hidden">
                 <tr className="text-left text-fg-muted">
                   <th className="h-10 px-4 font-normal">{t("list.title")}</th>
                   <th className="h-10 w-32 px-4 font-normal">{t("list.status")}</th>
@@ -158,28 +179,7 @@ function CollectionPage() {
               <tbody>
                 {page.data.length === 0 ? (
                   <tr>
-                    <td colSpan={4}>
-                      {status ? (
-                        <Empty>{status === "draft" ? t("list.noDrafts") : t("list.noPublished")}</Empty>
-                      ) : (
-                        <EmptyState
-                          icon={FilePlusIcon}
-                          title={t("list.emptyTitle")}
-                          action={
-                            <Link
-                              to="/collections/$collection/entries/new"
-                              params={{ collection: collection.slug }}
-                              className={buttonClass({ variant: "primary" })}
-                            >
-                              <PlusIcon />
-                              {t("collection.newEntry")}
-                            </Link>
-                          }
-                        >
-                          {t("list.emptyBody", { collection: collection.name })}
-                        </EmptyState>
-                      )}
-                    </td>
+                    <td colSpan={4}>{emptyContent}</td>
                   </tr>
                 ) : (
                   page.data.map((entry) => (
@@ -220,6 +220,36 @@ function CollectionPage() {
               </tbody>
             </table>
           </div>
+          {page.data.length > 0 ? (
+            <div className="md:hidden">
+              <ul className="m-0 list-none overflow-hidden rounded-[calc(var(--r-shell)-3px)] bg-raised p-0 shadow-[inset_0_0_0_1px_var(--line)]">
+                {page.data.map((entry) => (
+                  <li key={entry.id} className="border-line border-t first:border-t-0">
+                    <Link
+                      to="/collections/$collection/entries/$id"
+                      params={{ collection: collection.slug, id: entry.id }}
+                      className="flex min-h-15 flex-col justify-center gap-1.5 px-4 py-3 text-fg no-underline active:bg-fill"
+                    >
+                      <span className="flex min-w-0 items-baseline gap-3">
+                        <span className="min-w-0 flex-1 truncate font-medium">{entryTitle(entry, collection)}</span>
+                        <time
+                          dateTime={entry.updatedAt}
+                          className="shrink-0 text-fg-muted text-xs tabular-nums"
+                          title={formatDateTime(entry.updatedAt, locale)}
+                        >
+                          {timeAgo(entry.updatedAt, locale)}
+                        </time>
+                      </span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <StatusBadge status={entry.status} size="sm" />
+                        <span className="min-w-0 truncate font-mono text-fg-subtle text-xs">{entry.slug}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {page.data.length > 0 ? (
             <div className="flex min-h-11 items-center justify-between gap-3 py-1.5 pr-2 pl-3.5">
               <span className="text-fg-muted text-xs">

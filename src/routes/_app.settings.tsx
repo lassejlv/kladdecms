@@ -59,9 +59,12 @@ function Settings() {
       <PageBar>
         <BarTitle>{t("nav.settings")}</BarTitle>
       </PageBar>
-      <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-12 py-10 max-md:px-4 max-md:pt-4 max-md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-content flex-col gap-8">
-          <nav className="flex gap-5 border-line border-b" aria-label={t("settings.sections")}>
+          <nav
+            className="flex gap-5 border-line border-b max-md:-mx-4 max-md:overflow-x-auto max-md:border-b-0 max-md:px-4 max-md:shadow-[inset_0_-1px_0_var(--line)] max-md:[scrollbar-width:none]"
+            aria-label={t("settings.sections")}
+          >
             {tabs.map(([value, label]) => (
               <Link
                 key={value}
@@ -69,7 +72,7 @@ function Settings() {
                 search={{ tab: value }}
                 aria-current={tab === value ? "page" : undefined}
                 className={cn(
-                  "relative -mb-px border-b pb-2.5 font-medium no-underline",
+                  "relative -mb-px border-b pb-2.5 font-medium no-underline max-md:mb-0 max-md:shrink-0 max-md:whitespace-nowrap max-md:pt-2 max-md:pb-3",
                   tab === value ? "border-fg text-fg" : "border-transparent text-fg-muted hover:text-fg",
                 )}
               >
@@ -164,7 +167,7 @@ function Account() {
     <>
       <Section title={t("settings.profile")}>
         <form onSubmit={saveName} className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
             <Field label={t("auth.name")} htmlFor="name" error={nameState.length > 6 ? nameState : undefined}>
               <Input id="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" />
             </Field>
@@ -186,14 +189,14 @@ function Account() {
       </Section>
       <div className="h-px bg-line" />
       <Section title={t("settings.language")} description={t("settings.languageHelp")}>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
           <LanguagePicker account className="w-full" />
         </div>
       </Section>
       <div className="h-px bg-line" />
       <Section title={t("auth.password")} description={t("settings.passwordLede")}>
         <form onSubmit={changePassword} className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
             <Field label={t("settings.currentPassword")} htmlFor="current">
               <Input id="current" name="current" type="password" autoComplete="current-password" required />
             </Field>
@@ -261,10 +264,13 @@ function PublicApi() {
         <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
           <ul className="m-0 list-none rounded-[calc(var(--r-shell)-3px)] bg-raised p-0 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)] [corner-shape:squircle]">
             {endpoints.map(([method, path, description]) => (
-              <li key={path} className="flex items-center gap-3 border-line border-t px-4 py-3 first:border-t-0">
+              <li
+                key={path}
+                className="flex items-center gap-3 border-line border-t px-4 py-3 first:border-t-0 max-md:flex-wrap max-md:gap-y-1"
+              >
                 <span className="w-9 shrink-0 font-medium text-success text-xs">{method}</span>
                 <code className="min-w-0 flex-1 truncate font-mono text-xs">{path}</code>
-                <span className="shrink-0 text-fg-muted text-xs">{description}</span>
+                <span className="shrink-0 text-fg-muted text-xs max-md:basis-full max-md:pl-12">{description}</span>
               </li>
             ))}
           </ul>

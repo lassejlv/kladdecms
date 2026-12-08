@@ -203,15 +203,17 @@ export function HistoryView({
           ) : null
         }
       >
-        {crumbs}
-        <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
+        <span className="contents max-md:hidden">
+          {crumbs}
+          <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
+        </span>
         <BarTitle>{t("history.title")}</BarTitle>
       </PageBar>
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 flex-1 max-md:flex-col">
         <nav
           aria-label={t("history.versions")}
-          className="max-h-[40svh] shrink-0 overflow-y-auto border-line border-b p-2 md:max-h-none md:w-inspector md:border-r md:border-b-0"
+          className="w-inspector shrink-0 overflow-y-auto overscroll-contain border-line border-r p-2 max-md:max-h-[38dvh] max-md:w-full max-md:border-r-0 max-md:border-b"
         >
           <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
             {commits.map((commit) => (
@@ -244,7 +246,7 @@ export function HistoryView({
           ) : null}
         </nav>
 
-        <div className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-12 md:py-10">
+        <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain px-12 py-10 max-md:px-4 max-md:pt-6 max-md:pb-[calc(2rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto flex max-w-content flex-col gap-6">
             {error ? (
               <p role="alert" className="m-0 rounded-card bg-danger/12 px-3.5 py-2.5 text-danger">
@@ -263,7 +265,7 @@ export function HistoryView({
                     <code className="font-mono text-compact">{shortId(selected.id)}</code>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 max-md:flex-wrap">
                   <span className="shrink-0 text-fg-muted">{t("history.comparedWith")}</span>
                   <Select
                     size="sm"

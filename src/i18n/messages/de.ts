@@ -498,6 +498,7 @@ export const de: Dictionary = {
   "api.alsoAvailable": "Auch erreichbar unter",
   "api.domainNotLive": "{hostname} ist noch nicht live.",
   "api.checkDomain": "Status prüfen",
+  "nav.open": "Navigation öffnen",
   "history.title": "Verlauf",
   "history.versions": "Versionen",
   "history.current": "Aktuell",

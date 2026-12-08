@@ -493,6 +493,7 @@ export const es: Dictionary = {
   "api.alsoAvailable": "También disponible en",
   "api.domainNotLive": "{hostname} todavía no está activo.",
   "api.checkDomain": "Comprobar el estado",
+  "nav.open": "Abrir navegación",
   "history.title": "Historial",
   "history.versions": "Versiones",
   "history.current": "Actual",
