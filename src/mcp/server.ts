@@ -1,0 +1,260 @@
+import { requireMcpAuth } from "@better-auth/mcp";
+import {
+  type AuthInfo,
+  type CallToolResult,
+  createMcpHandler,
+  McpServer,
+  requireScopes,
+  type ScopeChallengeHandler,
+} from "@modelcontextprotocol/server";
+import { Effect, Layer, Schema } from "effect";
+import { type ApiError, type NotFound, toErrorResponse, ValidationFailed } from "../api/errors";
+import { contentLayer } from "../api/handler";
+import { Slug } from "../domain/fields";
+import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
+import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
+import { createDb, Db } from "../services/db";
+import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
+import { Storage } from "../services/storage";
+import { isMember } from "../services/workspaces";
+
+/** Effect Schema as the Standard Schema + JSON Schema pair the MCP SDK takes for tool input. */
+const input = <S extends Schema.Decoder<unknown>>(schema: S) =>
+  Schema.toStandardJSONSchemaV1(
+    Schema.toStandardSchemaV1(schema, { parseOptions: { errors: "all", onExcessProperty: "error" } }),
+  );
+
+const json = (value: unknown): CallToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(value) }],
+  structuredContent: value as Record<string, unknown>,
+});
+
+const toolError = (error: ApiError): CallToolResult => {
+  const { body } = toErrorResponse(error);
+  const issues = body.error.issues?.map((issue) => `\n- ${issue.path}: ${issue.message}`).join("") ?? "";
+  return {
+    isError: true,
+    content: [{ type: "text", text: `${body.error.message}${issues}` }],
+    structuredContent: body as unknown as Record<string, unknown>,
+  };
+};
+
+/** Read tools accept either scope: write implies read. */
+const readScope: ScopeChallengeHandler = ({ authInfo }) =>
+  authInfo?.scopes.some((scope) => scope === McpScope.read || scope === McpScope.write)
+    ? undefined
+    : { scopes: [McpScope.read] };
+const writeScope = requireScopes(McpScope.write);
+
+const Limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }));
+const EntryId = Schema.String.annotate({ description: "Entry id" });
+const CollectionSlug = Slug.annotate({ description: "Collection slug" });
+
+/**
+ * The tools, thin over the workspace-scoped Collections and Entries services: every call runs in the
+ * workspace the access token was issued for.
+ */
+const buildServer = (env: Env, workspaceId: string) => {
+  const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
+  const run = <A>(program: Effect.Effect<A, ApiError, Collections | Entries>): Promise<CallToolResult> =>
+    program.pipe(
+      Effect.map(json),
+      Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
+      Effect.provide(
+        contentLayer(workspaceId).pipe(Layer.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env)))),
+      ),
+      Effect.runPromise,
+    );
+  const read = { readOnlyHint: true, openWorldHint: false } as const;
+  const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+
+  server.registerTool(
+    "list_collections",
+    {
+      title: "List collections",
+      description: "Lists the workspace's collections with their field schemas and entry counts.",
+      inputSchema: input(Schema.Struct({})),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    () => run(Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data })))),
+  );
+
+  server.registerTool(
+    "get_collection",
+    {
+      title: "Get collection",
+      description:
+        "Gets one collection by slug, including its field definitions (name, type, required, and type options). Use it before writing entries so data matches the fields.",
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug })),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    ({ collection }) => run(Collections.use((collections) => collections.get(collection))),
+  );
+
+  server.registerTool(
+    "list_entries",
+    {
+      title: "List entries",
+      description:
+        "Lists entries of one collection, newest change first. Filter by status (draft or published). Pages hold up to 'limit' entries (default 20); pass 'nextCursor' from a page as 'cursor' to get the next one.",
+      inputSchema: input(
+        Schema.Struct({
+          collection: CollectionSlug,
+          status: Schema.optionalKey(Status),
+          limit: Schema.optionalKey(Limit),
+          cursor: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    ({ collection, status, limit, cursor }) =>
+      run(Entries.use((entries) => entries.list(collection, { limit: limit ?? 20, cursor, status }))),
+  );
+
+  server.registerTool(
+    "get_entry",
+    {
+      title: "Get entry",
+      description: "Gets one entry, draft or published, by id, or by collection slug plus entry slug.",
+      inputSchema: input(
+        Schema.Struct({
+          id: Schema.optionalKey(EntryId),
+          collection: Schema.optionalKey(CollectionSlug),
+          slug: Schema.optionalKey(Slug.annotate({ description: "Entry slug" })),
+        }),
+      ),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    ({ id, collection, slug }) =>
+      run(
+        Entries.use(
+          (entries): Effect.Effect<Entry, NotFound | ValidationFailed> =>
+            id !== undefined
+              ? entries.get(id)
+              : collection !== undefined && slug !== undefined
+                ? entries.getBySlug(collection, slug)
+                : Effect.fail(
+                    new ValidationFailed({
+                      message: "Invalid input",
+                      issues: [{ path: "id", message: "Pass an id, or a collection and a slug" }],
+                    }),
+                  ),
+        ),
+      ),
+  );
+
+  server.registerTool(
+    "create_entry",
+    {
+      title: "Create entry",
+      description:
+        "Creates a draft entry in a collection. 'data' must match the collection's fields (see get_collection): unknown keys are rejected and required fields must be set.",
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...CreateEntry.fields })),
+      annotations: write,
+      scopeChallenge: writeScope,
+    },
+    ({ collection, slug, data }) => run(Entries.use((entries) => entries.create(collection, { slug, data }))),
+  );
+
+  server.registerTool(
+    "update_entry",
+    {
+      title: "Update entry",
+      description:
+        "Updates an entry's slug and/or data. 'data' replaces the whole data object and is validated against the collection's fields. Published entries stay published.",
+      inputSchema: input(Schema.Struct({ id: EntryId, ...UpdateEntry.fields })),
+      annotations: { ...write, idempotentHint: true },
+      scopeChallenge: writeScope,
+    },
+    ({ id, ...changes }) => run(Entries.use((entries) => entries.update(id, changes))),
+  );
+
+  server.registerTool(
+    "publish_entry",
+    {
+      title: "Publish entry",
+      description: "Publishes an entry so the public read API serves it. Publishing a published entry keeps its date.",
+      inputSchema: input(Schema.Struct({ id: EntryId })),
+      annotations: { ...write, idempotentHint: true },
+      scopeChallenge: writeScope,
+    },
+    ({ id }) => run(Entries.use((entries) => entries.publish(id))),
+  );
+
+  server.registerTool(
+    "unpublish_entry",
+    {
+      title: "Unpublish entry",
+      description: "Moves a published entry back to draft, hiding it from the public read API.",
+      inputSchema: input(Schema.Struct({ id: EntryId })),
+      annotations: { ...write, idempotentHint: true },
+      scopeChallenge: writeScope,
+    },
+    ({ id }) => run(Entries.use((entries) => entries.unpublish(id))),
+  );
+
+  server.registerTool(
+    "create_collection",
+    {
+      title: "Create collection",
+      description:
+        "Creates a collection. Each field has a unique 'name', a 'type' (text with optional maxLength, markdown, number with optional integer/min/max, boolean, date as ISO 8601, reference to another collection's entry, slug), and optional 'label' and 'required'.",
+      inputSchema: input(CreateCollection),
+      annotations: write,
+      scopeChallenge: writeScope,
+    },
+    (collection) => run(Collections.use((collections) => collections.create(collection))),
+  );
+
+  server.registerTool(
+    "update_collection",
+    {
+      title: "Update collection",
+      description:
+        "Renames a collection and/or replaces its field definitions. Existing entries are not migrated; they are validated against the new fields on their next update.",
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields })),
+      annotations: { ...write, idempotentHint: true },
+      scopeChallenge: writeScope,
+    },
+    ({ collection, ...changes }) => run(Collections.use((collections) => collections.update(collection, changes))),
+  );
+
+  return server;
+};
+
+/**
+ * The /mcp endpoint (Streamable HTTP, 2026-07-28 and legacy 2025 clients). Better Auth verifies the
+ * bearer access token (signature, issuer, audience = this resource, expiry) and answers missing or bad
+ * tokens with the RFC 9728 challenge; the token's workspace claim, checked against the user's
+ * memberships, picks the workspace the tools act in.
+ */
+export const handleMcp = (env: Env, request: Request): Promise<Response> => {
+  const resource = mcpResource(env);
+  return requireMcpAuth(
+    createAuth(env),
+    async (req, claims) => {
+      const workspaceId = claims[WORKSPACE_CLAIM];
+      const userId = claims.sub;
+      if (typeof workspaceId !== "string" || !userId || !(await isMember(createDb(env.DB), userId, workspaceId))) {
+        return Response.json(
+          { error: "forbidden", error_description: "Workspace access was revoked" },
+          { status: 403 },
+        );
+      }
+      const authInfo: AuthInfo = {
+        token: req.headers.get("authorization")?.replace(/^(Bearer|DPoP)\s+/i, "") ?? "",
+        clientId: typeof claims.azp === "string" ? claims.azp : "",
+        scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
+        ...(typeof claims.exp === "number" ? { expiresAt: claims.exp } : {}),
+        resource: new URL(resource),
+        extra: { userId, workspaceId },
+      };
+      return createMcpHandler(() => buildServer(env, workspaceId)).fetch(req, { authInfo });
+    },
+    { resource, challengeScopes: [McpScope.read, McpScope.write] },
+  )(request);
+};

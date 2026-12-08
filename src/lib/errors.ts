@@ -1,5 +1,6 @@
+import { onlyLabels } from "../domain/media";
 import type { MessageKey, Translate } from "../i18n/translate";
-import { ApiError } from "./api";
+import { ApiError, type MediaKind } from "./api";
 
 const byCode: Record<string, MessageKey> = {
   unauthorized: "errors.unauthorized",
@@ -7,6 +8,9 @@ const byCode: Record<string, MessageKey> = {
   not_found: "errors.notFound",
   conflict: "errors.conflict",
   internal: "errors.internal",
+  too_large: "errors.tooLarge",
+  quota_exceeded: "errors.quotaExceeded",
+  unsupported_type: "errors.unsupportedType",
   validation_failed: "errors.validation",
   email_not_verified: "errors.emailNotVerified",
   INVALID_EMAIL_OR_PASSWORD: "errors.invalidCredentials",
@@ -47,6 +51,11 @@ export const issueText = (message: string, t: Translate): string => {
   if (/already exists in this collection/i.test(message)) return t("validation.slugTaken");
   if (/^collection ".*" already exists/i.test(message)) return t("validation.collectionExists");
   if (/ISO 8601/i.test(message)) return t("validation.date");
+  if (/file is empty/i.test(message)) return t("media.emptyFile");
+  if (/contents aren't|cut off|Content-Length/i.test(message)) return t("media.uploadBroken");
+  if (/media library|id of a file/i.test(message)) return t("validation.media");
+  const kind = /file of kind (image|video|audio|document)/i.exec(message)?.[1] as MediaKind | undefined;
+  if (kind) return t(onlyLabels[kind]);
   if (/field with type/i.test(message)) return t("validation.fieldType");
   const reference = /id of an entry in collection "(.+)"/i.exec(message);
   if (reference?.[1]) return t("validation.reference", { collection: reference[1] });

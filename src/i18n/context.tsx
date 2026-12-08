@@ -10,8 +10,8 @@ import {
   useState,
 } from "react";
 import { api } from "../lib/api";
-import { getAutoLocale } from "../server/locale";
-import { type Locale, localeCookie } from "./locales";
+import { setLocaleCookie } from "../server/locale";
+import type { Locale } from "./locales";
 import {
   createTranslator,
   type Dictionary,
@@ -54,10 +54,7 @@ export function I18nProvider({
 
   const setLocale = useCallback(async (next: Locale | null, { persist = false } = {}) => {
     if (persist) await api.updateUser({ language: next });
-    document.cookie = next
-      ? `${localeCookie}=${next}; path=/; max-age=31536000; samesite=lax`
-      : `${localeCookie}=; path=/; max-age=0; samesite=lax`;
-    const resolved = next ?? (await getAutoLocale());
+    const resolved = await setLocaleCookie({ data: next });
     const loaded = await loadMessages(resolved);
     document.documentElement.lang = resolved;
     setState((current) => ({

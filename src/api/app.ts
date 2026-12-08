@@ -1,17 +1,48 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { handleMcp } from "../mcp/server";
+import { oauthPages } from "../oauth/pages";
 import { createAuth } from "../services/auth";
 import { internalErrorBody, NotFound, toErrorResponse } from "./errors";
 import type { AppEnv } from "./handler";
 import { account } from "./routes/account";
 import { admin } from "./routes/admin";
+import { delivery } from "./routes/delivery";
 import { publicApi } from "./routes/public";
 
-export const api = new Hono<AppEnv>()
-  .basePath("/api")
+/** Browser-based MCP clients (e.g. the MCP Inspector) call discovery, token and /mcp cross-origin, without cookies. */
+const mcpCors = cors({
+  origin: "*",
+  allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+  allowHeaders: [
+    "authorization",
+    "content-type",
+    "dpop",
+    "mcp-protocol-version",
+    "mcp-method",
+    "mcp-name",
+    "mcp-session-id",
+  ],
+  exposeHeaders: ["www-authenticate", "mcp-session-id", "mcp-protocol-version"],
+  maxAge: 86400,
+});
+
+const api = new Hono<AppEnv>()
+  .use("/auth/oauth2/*", mcpCors)
+  .use("/auth/jwks", mcpCors)
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
   .route("/v1/admin", admin)
   .route("/v1", account)
-  .route("/v1/w/:workspace", publicApi)
+  .route("/v1/w/:workspace", publicApi);
+
+export const app = new Hono<AppEnv>()
+  .use("/.well-known/*", mcpCors)
+  .get("/.well-known/*", (c) => createAuth(c.env).handler(c.req.raw))
+  .use("/mcp", mcpCors)
+  .all("/mcp", (c) => handleMcp(c.env, c.req.raw))
+  .route("/oauth", oauthPages)
+  .route("/api", api)
+  .route("/", delivery)
   .notFound((c) => {
     const { status, body } = toErrorResponse(new NotFound({ message: `No route for ${c.req.method} ${c.req.path}` }));
     return c.json(body, status);
@@ -20,3 +51,13 @@ export const api = new Hono<AppEnv>()
     console.error(error);
     return c.json(internalErrorBody, 500);
   });
+
+/** Paths the Hono app serves; TanStack Start renders the rest. */
+export const servesPath = (pathname: string) =>
+  pathname === "/mcp" ||
+  pathname === "/api" ||
+  pathname.startsWith("/api/") ||
+  pathname.startsWith("/media/") ||
+  pathname.startsWith("/oauth/") ||
+  pathname.startsWith("/.well-known/oauth-") ||
+  pathname.startsWith("/.well-known/openid-configuration");

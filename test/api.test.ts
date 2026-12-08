@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { api } from "../src/api/app";
+import { app as api } from "../src/api/app";
 import { lastMailTo } from "./helpers";
 
 const origin = "http://localhost:5173";
@@ -107,7 +107,7 @@ describe("validation", () => {
       { path: "body.slug", message: "Expected a lowercase slug like my-post" },
       {
         path: "body.fields.1",
-        message: "Expected a field with type text, markdown, number, boolean, date, reference or slug",
+        message: "Expected a field with type text, markdown, number, boolean, date, reference, slug or media",
       },
     ]);
   });

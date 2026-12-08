@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { client, cloudEnv, json, lastMailTo, sessionCookie } from "./helpers";
 
@@ -117,6 +118,17 @@ describe("cloud mode", () => {
     expect((await anonymous.request(`/api/v1/w/${bobSlug}/entries/${aliceEntry.id}`)).status).toBe(404);
     expect((await anonymous.request(`/api/v1/w/${bobSlug}/collections/posts/entries/secret`)).status).toBe(404);
     expect((await anonymous.request("/api/v1/w/nobody/entries")).status).toBe(404);
+  });
+
+  it("answers an unverified session with email_not_verified", async () => {
+    await env.CLOUD_DB.prepare("update user set email_verified = 0 where email = 'alice@example.com'").run();
+    const response = await alice.request("/api/v1/me");
+    expect(response.status).toBe(403);
+    expect(await json(response)).toEqual({
+      error: { code: "email_not_verified", message: "Verify your email address first" },
+    });
+    await env.CLOUD_DB.prepare("update user set email_verified = 1 where email = 'alice@example.com'").run();
+    expect((await alice.request("/api/v1/me")).status).toBe(200);
   });
 
   it("resets a password by email", async () => {

@@ -1,16 +1,45 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
+import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
-import { organization } from "better-auth/plugins";
-import { asc, count, eq } from "drizzle-orm";
+import { jwt, organization } from "better-auth/plugins";
+import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Forbidden, Unauthorized } from "../api/errors";
+import { EmailNotVerified, Forbidden, Unauthorized } from "../api/errors";
 import * as schema from "../db/schema";
-import { isLocale, requestSignals, resolveLocale } from "../i18n/locales";
-import { createTranslator, loadMessages } from "../i18n/translate";
+import { isLocale } from "../i18n/locales";
+import { requestTranslator } from "../i18n/server";
 import { createDb, Db } from "./db";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
-import { ensurePersonalWorkspace, isMember } from "./workspaces";
+import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
+
+/** OAuth scopes the MCP server understands. Write implies read. */
+export const McpScope = { read: "content:read", write: "content:write" } as const;
+
+/** Access-token claim naming the workspace the user picked on the consent screen. */
+export const WORKSPACE_CLAIM = "https://kladdecms.com/workspace";
+
+/** The MCP endpoint's resource identifier (RFC 8707 / RFC 9728): the URL MCP clients connect to. */
+export const mcpResource = (env: Env) => new URL("/mcp", env.BETTER_AUTH_URL).href;
+
+const isIpLiteral = (hostname: string) => /^\[.*\]$/.test(hostname) || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+
+/**
+ * Transport for Client ID Metadata Documents. Workers fetch() leaves from Cloudflare's edge, which
+ * resolves DNS itself and cannot reach private or special-use networks, so the SSRF guarantees the
+ * CIMD plugin asks for hold at the runtime boundary. This adds what the edge does not: HTTPS only,
+ * no IP-literal hosts, and no redirects.
+ */
+const fetchClientMetadataResource: ClientMetadataResourceFetch = (input, init) => {
+  const request = new Request(input, init);
+  const { protocol, hostname } = new URL(request.url);
+  if (protocol !== "https:" || isIpLiteral(hostname)) {
+    throw new Error("Client metadata must be served over HTTPS from a host name");
+  }
+  return fetch(request, { redirect: "manual" });
+};
 
 /** Cloud mode (IS_CLOUD_INSTANCE=true): open sign-up with required email verification. Otherwise self-hosted. */
 export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE?.trim().toLowerCase() === "true";
@@ -29,16 +58,8 @@ const sendMail = (env: Env, mail: Mail) =>
   );
 
 /** Mail goes out in the recipient's saved language, else the one the request that sent it was in. */
-const translatorFor = async (
-  user: { readonly email: string; readonly language?: unknown },
-  request: Request | undefined,
-) => {
-  const locale = resolveLocale({
-    ...(request ? requestSignals(request) : {}),
-    preference: isLocale(user.language) ? user.language : null,
-  });
-  return createTranslator(locale, await loadMessages(locale));
-};
+const translatorFor = async (user: { readonly email: string; readonly language?: unknown }, request?: Request) =>
+  (await requestTranslator(request, user.language)).t;
 
 const build = (env: Env) => {
   const db = createDb(env.DB);
@@ -50,6 +71,7 @@ const build = (env: Env) => {
       .filter(Boolean),
     secret: env.BETTER_AUTH_SECRET,
     basePath: "/api/auth",
+    disabledPaths: ["/token"],
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     user: {
       additionalFields: {
@@ -127,7 +149,34 @@ const build = (env: Env) => {
         },
       },
     },
-    plugins: [organization({ allowUserToCreateOrganization: false })],
+    plugins: [
+      organization({ allowUserToCreateOrganization: false }),
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource: mcpResource(env),
+        loginPage: "/oauth/sign-in",
+        consentPage: "/oauth/consent",
+        scopes: ["offline_access", McpScope.read, McpScope.write],
+        accessTokenExpiresIn: 600,
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        clientRegistrationDefaultScopes: ["offline_access", McpScope.read, McpScope.write],
+        postLogin: {
+          page: "/oauth/consent",
+          shouldRedirect: () => false,
+          consentReferenceId: ({ session }) =>
+            typeof session.activeOrganizationId === "string" ? session.activeOrganizationId : undefined,
+        },
+        customAccessTokenClaims: async ({ user, referenceId }) => {
+          if (!referenceId || !user || !(await isMember(db, user.id, referenceId))) {
+            throw new APIError("FORBIDDEN", { message: "The authorized workspace is no longer available" });
+          }
+          return { [WORKSPACE_CLAIM]: referenceId };
+        },
+      }),
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    ],
   });
 };
 
@@ -174,10 +223,10 @@ export class Auth extends Context.Service<
   {
     /** Whether this is a cloud instance and whether sign-up is open right now. */
     readonly instance: Effect.Effect<{ readonly cloud: boolean; readonly signupOpen: boolean }>;
-    /** The signed-in user, or Unauthorized. In cloud mode an unverified email is Forbidden. */
-    readonly requireUser: Effect.Effect<SessionUser, Unauthorized | Forbidden>;
+    /** The signed-in user, or Unauthorized. In cloud mode an unverified email is EmailNotVerified. */
+    readonly requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified>;
     /** The signed-in user and the workspace they act in, checked against their memberships. */
-    readonly requireMember: Effect.Effect<Membership, Unauthorized | Forbidden>;
+    readonly requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden>;
     /** Workspaces the user belongs to, oldest first. */
     readonly workspaces: (userId: string) => Effect.Effect<ReadonlyArray<WorkspaceSummary>>;
   }
@@ -189,29 +238,14 @@ export class Auth extends Context.Service<
         const db = yield* Db;
         const cloud = isCloudInstance(env);
 
-        const workspaces = (userId: string) =>
-          db
-            .run((d) =>
-              d
-                .select({
-                  id: schema.organization.id,
-                  name: schema.organization.name,
-                  slug: schema.organization.slug,
-                  role: schema.member.role,
-                })
-                .from(schema.member)
-                .innerJoin(schema.organization, eq(schema.organization.id, schema.member.organizationId))
-                .where(eq(schema.member.userId, userId))
-                .orderBy(asc(schema.member.createdAt)),
-            )
-            .pipe(Effect.orDie);
+        const workspaces = (userId: string) => db.run((d) => listWorkspaces(d, userId)).pipe(Effect.orDie);
 
-        const requireUser: Effect.Effect<SessionUser, Unauthorized | Forbidden> = yield* Effect.cached(
+        const requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified> = yield* Effect.cached(
           Effect.gen(function* () {
             const session = yield* Effect.promise(() => createAuth(env).api.getSession({ headers }));
             if (!session) return yield* new Unauthorized({ message: "Sign in to use the admin API" });
             if (cloud && !session.user.emailVerified) {
-              return yield* new Forbidden({ message: "Verify your email address first" });
+              return yield* new EmailNotVerified({ message: "Verify your email address first" });
             }
             return {
               id: session.user.id,
@@ -223,16 +257,18 @@ export class Auth extends Context.Service<
           }),
         );
 
-        const requireMember: Effect.Effect<Membership, Unauthorized | Forbidden> = Effect.gen(function* () {
-          const user = yield* requireUser;
-          const active = user.activeWorkspaceId;
-          if (active && (yield* db.run((d) => isMember(d, user.id, active)).pipe(Effect.orDie))) {
-            return { user, workspaceId: active };
-          }
-          const [first] = yield* workspaces(user.id);
-          if (!first) return yield* new Forbidden({ message: "You do not belong to a workspace" });
-          return { user, workspaceId: first.id };
-        });
+        const requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden> = Effect.gen(
+          function* () {
+            const user = yield* requireUser;
+            const active = user.activeWorkspaceId;
+            if (active && (yield* db.run((d) => isMember(d, user.id, active)).pipe(Effect.orDie))) {
+              return { user, workspaceId: active };
+            }
+            const [first] = yield* workspaces(user.id);
+            if (!first) return yield* new Forbidden({ message: "You do not belong to a workspace" });
+            return { user, workspaceId: first.id };
+          },
+        );
 
         const instance = cloud
           ? Effect.succeed({ cloud: true, signupOpen: true })

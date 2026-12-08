@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { isLocale, type Locale, requestSignals, resolveLocale } from "../i18n/locales";
+import { isLocale, type Locale, localeCookie, requestSignals, resolveLocale } from "../i18n/locales";
 
 const signals = async (withPreference: boolean) => {
   const [{ getRequest }, { env }] = await Promise.all([
@@ -27,5 +27,15 @@ export const getRequestLocale = createServerFn().handler(async () => {
   };
 });
 
-/** What "automatic" resolves to: Accept-Language, then country, then English. */
-export const getAutoLocale = createServerFn().handler(async () => resolveLocale(await signals(false)));
+/**
+ * Sets the language cookie, or clears it for automatic, and returns the language that now applies:
+ * the chosen one, or what Accept-Language and the country resolve to.
+ */
+export const setLocaleCookie = createServerFn({ method: "POST" })
+  .validator((next: unknown): Locale | null => (isLocale(next) ? next : null))
+  .handler(async ({ data: next }) => {
+    const { setCookie, deleteCookie } = await import("@tanstack/react-start/server");
+    if (next) setCookie(localeCookie, next, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
+    else deleteCookie(localeCookie, { path: "/" });
+    return next ?? resolveLocale(await signals(false));
+  });

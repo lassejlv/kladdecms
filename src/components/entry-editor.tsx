@@ -1,13 +1,14 @@
 import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/context";
-import { ApiError, api, type Collection, type Entry, type FieldDefinition } from "../lib/api";
+import { ApiError, api, type Collection, type Entry, type FieldDefinition, type MediaItem } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
 import { errorText, translatedIssues } from "../lib/errors";
 import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
 import { ChevronRightIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
+import { MediaField } from "./media";
 import { BarTitle, PageBar } from "./page-bar";
 import { SaveStateLine, type StatusLine } from "./save-state";
 import { StatusBadge } from "./ui/badge";
@@ -36,11 +37,14 @@ export function EntryEditor({
   collection,
   entry,
   references,
+  media = {},
   apiBase,
 }: {
   readonly collection: Collection;
   readonly entry?: Entry;
   readonly references: ReferenceOptions;
+  /** The files this entry's media fields point at, by id. */
+  readonly media?: Readonly<Record<string, MediaItem>>;
   readonly apiBase: string;
 }) {
   const router = useRouter();
@@ -62,6 +66,7 @@ export function EntryEditor({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState<"save" | "publish" | "update" | "unpublish" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [files, setFiles] = useState(media);
   const leaving = useRef(false);
 
   const dirty = !same(form, saved);
@@ -317,18 +322,34 @@ export function EntryEditor({
                 </Link>
               </p>
             ) : null}
-            {fields.map((field) => (
-              <FieldControl
-                key={field.name}
-                field={field}
-                isTitle={field === title}
-                value={form.values[field.name] ?? ""}
-                error={issues[`data.${field.name}`] ?? issues[`body.data.${field.name}`]}
-                options={field.type === "reference" ? (references[field.collection] ?? []) : []}
-                referenceName={field.type === "reference" ? field.collection : undefined}
-                onChange={(value) => setValue(field, value)}
-              />
-            ))}
+            {fields.map((field) =>
+              field.type === "media" ? (
+                <MediaField
+                  key={field.name}
+                  label={field.label || field.name}
+                  accept={field.accept}
+                  required={field.required === true}
+                  value={typeof form.values[field.name] === "string" ? (form.values[field.name] as string) : ""}
+                  item={files[form.values[field.name] as string]}
+                  error={issues[`data.${field.name}`] ?? issues[`body.data.${field.name}`]}
+                  onChange={(id, item) => {
+                    if (item) setFiles((current) => ({ ...current, [item.id]: item }));
+                    setValue(field, id);
+                  }}
+                />
+              ) : (
+                <FieldControl
+                  key={field.name}
+                  field={field}
+                  isTitle={field === title}
+                  value={form.values[field.name] ?? ""}
+                  error={issues[`data.${field.name}`] ?? issues[`body.data.${field.name}`]}
+                  options={field.type === "reference" ? (references[field.collection] ?? []) : []}
+                  referenceName={field.type === "reference" ? field.collection : undefined}
+                  onChange={(value) => setValue(field, value)}
+                />
+              ),
+            )}
           </div>
         </div>
 
