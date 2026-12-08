@@ -62,6 +62,12 @@
   --danger-solid: #b24444; /* #FF6161 + 30% black: solid destructive fill, 5.1:1 with --fg */
   --danger-solid-hover: #bb5050;
   --info: #8fbfff; /* ansiBlue / textLink */
+
+  /* Version diffs (Cursor's diff editor): a line tint, and the stronger word highlight inside it. */
+  --diff-inserted: #14c16f24;
+  --diff-removed: #fe324138;
+  --diff-inserted-line: #14c16f12;
+  --diff-removed-line: #fe32411c;
   --info-strong: #71aeff; /* charts.blue */
   --tint: 12%; /* status tint: color-mix(in oklab, <tone> var(--tint), transparent) */
 
@@ -183,6 +189,10 @@
   --color-danger-solid: var(--danger-solid);
   --color-danger-solid-hover: var(--danger-solid-hover);
   --color-info: var(--info);
+  --color-diff-inserted: var(--diff-inserted);
+  --color-diff-removed: var(--diff-removed);
+  --color-diff-inserted-line: var(--diff-inserted-line);
+  --color-diff-removed-line: var(--diff-removed-line);
   --color-info-strong: var(--info-strong);
 
   /* shadcn / Notra registry aliases, so registry components drop in */

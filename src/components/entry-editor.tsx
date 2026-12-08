@@ -1,12 +1,21 @@
 import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/context";
-import { ApiError, api, type Collection, type Entry, type FieldDefinition, type MediaItem } from "../lib/api";
+import {
+  ApiError,
+  api,
+  type Collection,
+  type CommitSummary,
+  type Entry,
+  type FieldDefinition,
+  type MediaItem,
+} from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
 import { errorText, issueText, translatedIssues } from "../lib/errors";
 import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
-import { ChevronRightIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
+import { CommitRowBody, commitRowClass } from "./history";
+import { ChevronRightIcon, HistoryIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
 import { MediaField } from "./media";
 import { BarTitle, PageBar } from "./page-bar";
@@ -405,6 +414,7 @@ export function EntryEditor({
                   <span className="text-fg-subtle">{t("editor.never")}</span>
                 )}
               </Property>
+              <RecentHistory entry={current} collection={collection} />
               <div className="my-3 h-px bg-line" />
               <h2 className="m-0 mb-2 font-medium text-sm">API</h2>
               <Property label={t("editor.id")}>
@@ -462,6 +472,58 @@ export function EntryEditor({
         }
       />
     </div>
+  );
+}
+
+/** The inspector's last few versions, each opening the history page on it. */
+function RecentHistory({ entry, collection }: { readonly entry: Entry; readonly collection: Collection }) {
+  const { t } = useI18n();
+  const [commits, setCommits] = useState<ReadonlyArray<CommitSummary> | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch after every save, which moves updatedAt.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .entryCommits(entry.id, { limit: 3 })
+        .then((page) => {
+          if (!cancelled) setCommits(page.data);
+        })
+        .catch(() => undefined);
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [entry.id, entry.updatedAt]);
+  const params = { collection: collection.slug, id: entry.id };
+  return (
+    <>
+      <div className="my-3 h-px bg-line" />
+      <h2 className="m-0 mb-1 font-medium text-sm">{t("history.title")}</h2>
+      <div className="-mx-2.5 flex flex-col gap-0.5">
+        {commits === null
+          ? [0, 1, 2].map((row) => <div key={row} className="mx-2.5 h-12 rounded-item bg-fill" />)
+          : commits.map((commit, index) => (
+              <Link
+                key={commit.id}
+                to="/collections/$collection/entries/$id/history"
+                params={params}
+                search={{ commit: commit.id }}
+                className={commitRowClass}
+              >
+                <CommitRowBody commit={commit} fields={collection.fields} current={index === 0} />
+              </Link>
+            ))}
+      </div>
+      <Link
+        to="/collections/$collection/entries/$id/history"
+        params={params}
+        className="mt-1 inline-flex items-center gap-1.5 self-start text-link no-underline hover:underline [&_svg]:size-4"
+      >
+        <HistoryIcon />
+        {t("history.viewAll")}
+      </Link>
+    </>
   );
 }
 

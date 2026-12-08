@@ -7,6 +7,8 @@ declare global {
       CLOUD_DB: D1Database;
       BACKFILL_DB: D1Database;
       MEDIA_DB: D1Database;
+      HISTORY_DB: D1Database;
+      HISTORY_BACKFILL_DB: D1Database;
     }
   }
 }

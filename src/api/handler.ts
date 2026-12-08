@@ -8,6 +8,7 @@ import { ConnectedApps } from "../services/connected-apps";
 import { CustomDomains } from "../services/custom-domains";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
+import { History } from "../services/history";
 import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
 import { Storage } from "../services/storage";
@@ -33,24 +34,25 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | Media | ConnectedApps | CustomDomains | Auth | Storage
+  ? Collections | Entries | History | Media | ConnectedApps | CustomDomains | Auth | Storage
   : Auth | Storage;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
 const requestLayer = (env: Env, headers: Headers) =>
   Layer.mergeAll(Auth.layer(env, headers), Storage.layer(env)).pipe(Layer.provideMerge(Db.layer(env.DB)));
 
-/** Content services bound to one workspace. */
-export const contentLayer = (workspaceId: string, workspaceSlug?: string, host?: string) =>
+/** Content services bound to one workspace, acting as `workspace.userId` when someone is signed in. */
+export const contentLayer = (workspace: Workspace["Service"]) =>
   Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
-    Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug, host })),
+    Layer.provideMerge(History.layer),
+    Layer.provide(Layer.succeed(Workspace, workspace)),
   );
 
 /** Everything a workspace-scoped route may use: content plus its custom domains. */
-const workspaceLayer = (env: Env, workspace: { readonly id: string; readonly slug?: string; readonly host?: string }) =>
+const workspaceLayer = (env: Env, workspace: Workspace["Service"]) =>
   Layer.mergeAll(
-    contentLayer(workspace.id, workspace.slug, workspace.host),
+    contentLayer(workspace),
     CustomDomains.layer(env).pipe(
       Layer.provide(Hostnames.layer(env)),
       Layer.provide(Layer.succeed(Workspace, workspace)),
@@ -120,12 +122,12 @@ export const handler =
     Effect.gen(function* () {
       const access: Access = spec.access ?? "member";
       const { workspace: workspaceSlug, ...routeParams } = c.req.param() as Record<string, string>;
-      const workspace =
-        access === "member"
-          ? { id: (yield* Auth.use((auth) => auth.requireMember)).workspaceId, slug: undefined }
-          : access === "workspace"
-            ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
-            : undefined;
+      const member = access === "member" ? yield* Auth.use((auth) => auth.requireMember) : undefined;
+      const workspace: Workspace["Service"] | undefined = member
+        ? { id: member.workspaceId, userId: member.user.id }
+        : access === "workspace"
+          ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
+          : undefined;
       if (access === "user") yield* Auth.use((auth) => auth.requireUser);
       const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
       const query = spec.query ? yield* decode(spec.query, "query", c.req.query()) : undefined;
@@ -137,7 +139,7 @@ export const handler =
       >) as Effect.Effect<
         Out,
         ApiError,
-        Collections | Entries | Media | ConnectedApps | CustomDomains | Auth | Storage
+        Collections | Entries | History | Media | ConnectedApps | CustomDomains | Auth | Storage
       >;
       const result = yield* workspace === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)

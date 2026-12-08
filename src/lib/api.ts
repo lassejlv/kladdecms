@@ -74,6 +74,40 @@ export interface MediaQuery {
   readonly limit?: number;
 }
 
+export type CommitOp = "create" | "update" | "publish" | "unpublish" | "delete" | "restore" | "merge";
+
+/** One saved version of an entry or a collection's schema. */
+export interface CommitSummary {
+  readonly id: string;
+  readonly kind: "entry" | "collection";
+  readonly targetId: string;
+  readonly parentId: string | null;
+  readonly sourceId: string | null;
+  readonly op: CommitOp;
+  readonly message: string | null;
+  readonly fields: ReadonlyArray<string>;
+  readonly author: { readonly id: string; readonly name: string } | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface EntrySnapshot {
+  readonly slug: string;
+  readonly status: EntryStatus;
+  readonly publishedAt: string | null;
+  readonly data: Record<string, unknown>;
+}
+
+export interface CollectionSnapshot {
+  readonly slug: string;
+  readonly name: string;
+  readonly fields: ReadonlyArray<FieldDefinition>;
+}
+
+export interface Commit extends CommitSummary {
+  readonly snapshot: EntrySnapshot | CollectionSnapshot;
+}
+
 export interface AdminUser {
   readonly id: string;
   readonly email: string;
@@ -204,6 +238,12 @@ export interface CollectionInput {
   readonly fields: ReadonlyArray<FieldDefinition>;
 }
 
+const pageParams = (query: { cursor?: string; limit?: number }) => {
+  const params = new URLSearchParams({ limit: String(query.limit ?? 50) });
+  if (query.cursor) params.set("cursor", query.cursor);
+  return params;
+};
+
 export const api = {
   session: async (): Promise<Session> => {
     const [tenancy, legacy] = await Promise.allSettled([
@@ -242,6 +282,15 @@ export const api = {
     return request<Page<Entry>>(`${admin}/collections/${enc(collection)}/entries?${params}`);
   },
   entry: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}`),
+  entryCommits: (id: string, query: { cursor?: string; limit?: number } = {}) =>
+    request<Page<CommitSummary>>(`${admin}/entries/${enc(id)}/commits?${pageParams(query)}`),
+  collectionCommits: (slug: string, query: { cursor?: string; limit?: number } = {}) =>
+    request<Page<CommitSummary>>(`${admin}/collections/${enc(slug)}/commits?${pageParams(query)}`),
+  commit: (id: string) => request<Commit>(`${admin}/commits/${enc(id)}`),
+  restoreEntry: (id: string, commit: string) =>
+    request<Entry>(`${admin}/entries/${enc(id)}/restore`, { method: "POST", body: { commit } }),
+  restoreCollection: (slug: string, commit: string) =>
+    request<Collection>(`${admin}/collections/${enc(slug)}/restore`, { method: "POST", body: { commit } }),
   createEntry: (collection: string, input: EntryInput) =>
     request<Entry>(`${admin}/collections/${enc(collection)}/entries`, { method: "POST", body: input }),
   updateEntry: (id: string, input: EntryInput) =>
