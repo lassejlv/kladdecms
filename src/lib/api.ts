@@ -86,7 +86,7 @@ interface Init {
  */
 const send = createIsomorphicFn()
   .server(async (path: string, init: RequestInit) => {
-    const [{ api }, { env }, { getRequest }] = await Promise.all([
+    const [{ app: api }, { env }, { getRequest }] = await Promise.all([
       import("../api/app"),
       import("cloudflare:workers"),
       import("@tanstack/react-start/server"),

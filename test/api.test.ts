@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { api } from "../src/api/app";
+import { app as api } from "../src/api/app";
 import { lastMailTo } from "./helpers";
 
 const origin = "http://localhost:5173";

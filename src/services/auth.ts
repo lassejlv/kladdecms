@@ -1,14 +1,43 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
+import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import { APIError } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
-import { organization } from "better-auth/plugins";
-import { asc, count, eq } from "drizzle-orm";
+import { jwt, organization } from "better-auth/plugins";
+import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Forbidden, Unauthorized } from "../api/errors";
 import * as schema from "../db/schema";
 import { createDb, Db } from "./db";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
-import { ensurePersonalWorkspace, isMember } from "./workspaces";
+import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
+
+/** OAuth scopes the MCP server understands. Write implies read. */
+export const McpScope = { read: "content:read", write: "content:write" } as const;
+
+/** Access-token claim naming the workspace the user picked on the consent screen. */
+export const WORKSPACE_CLAIM = "https://kladdecms.com/workspace";
+
+/** The MCP endpoint's resource identifier (RFC 8707 / RFC 9728): the URL MCP clients connect to. */
+export const mcpResource = (env: Env) => new URL("/mcp", env.BETTER_AUTH_URL).href;
+
+const isIpLiteral = (hostname: string) => /^\[.*\]$/.test(hostname) || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+
+/**
+ * Transport for Client ID Metadata Documents. Workers fetch() leaves from Cloudflare's edge, which
+ * resolves DNS itself and cannot reach private or special-use networks, so the SSRF guarantees the
+ * CIMD plugin asks for hold at the runtime boundary. This adds what the edge does not: HTTPS only,
+ * no IP-literal hosts, and no redirects.
+ */
+const fetchClientMetadataResource: ClientMetadataResourceFetch = (input, init) => {
+  const request = new Request(input, init);
+  const { protocol, hostname } = new URL(request.url);
+  if (protocol !== "https:" || isIpLiteral(hostname)) {
+    throw new Error("Client metadata must be served over HTTPS from a host name");
+  }
+  return fetch(request, { redirect: "manual" });
+};
 
 /** Cloud mode (IS_CLOUD_INSTANCE=true): open sign-up with required email verification. Otherwise self-hosted. */
 export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE?.trim().toLowerCase() === "true";
@@ -36,6 +65,7 @@ const build = (env: Env) => {
       .filter(Boolean),
     secret: env.BETTER_AUTH_SECRET,
     basePath: "/api/auth",
+    disabledPaths: ["/token"],
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     user: { additionalFields: { isInstanceAdmin: { type: "boolean", defaultValue: false, input: false } } },
     emailAndPassword: {
@@ -91,7 +121,34 @@ const build = (env: Env) => {
         },
       },
     },
-    plugins: [organization({ allowUserToCreateOrganization: false })],
+    plugins: [
+      organization({ allowUserToCreateOrganization: false }),
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource: mcpResource(env),
+        loginPage: "/oauth/sign-in",
+        consentPage: "/oauth/consent",
+        scopes: ["offline_access", McpScope.read, McpScope.write],
+        accessTokenExpiresIn: 600,
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        clientRegistrationDefaultScopes: ["offline_access", McpScope.read, McpScope.write],
+        postLogin: {
+          page: "/oauth/consent",
+          shouldRedirect: () => false,
+          consentReferenceId: ({ session }) =>
+            typeof session.activeOrganizationId === "string" ? session.activeOrganizationId : undefined,
+        },
+        customAccessTokenClaims: async ({ user, referenceId }) => {
+          if (!referenceId || !user || !(await isMember(db, user.id, referenceId))) {
+            throw new APIError("FORBIDDEN", { message: "The authorized workspace is no longer available" });
+          }
+          return { [WORKSPACE_CLAIM]: referenceId };
+        },
+      }),
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    ],
   });
 };
 
@@ -153,22 +210,7 @@ export class Auth extends Context.Service<
         const db = yield* Db;
         const cloud = isCloudInstance(env);
 
-        const workspaces = (userId: string) =>
-          db
-            .run((d) =>
-              d
-                .select({
-                  id: schema.organization.id,
-                  name: schema.organization.name,
-                  slug: schema.organization.slug,
-                  role: schema.member.role,
-                })
-                .from(schema.member)
-                .innerJoin(schema.organization, eq(schema.organization.id, schema.member.organizationId))
-                .where(eq(schema.member.userId, userId))
-                .orderBy(asc(schema.member.createdAt)),
-            )
-            .pipe(Effect.orDie);
+        const workspaces = (userId: string) => db.run((d) => listWorkspaces(d, userId)).pipe(Effect.orDie);
 
         const requireUser: Effect.Effect<SessionUser, Unauthorized | Forbidden> = yield* Effect.cached(
           Effect.gen(function* () {

@@ -69,6 +69,7 @@ export class Entries extends Context.Service<
       query: PageQuery & { readonly status?: Status | undefined },
     ) => Effect.Effect<Page<Entry> & { readonly total: number }, NotFound | ValidationFailed>;
     readonly get: (id: string) => Effect.Effect<Entry, NotFound>;
+    readonly getBySlug: (collection: string, slug: string) => Effect.Effect<Entry, NotFound>;
     readonly create: (
       collection: string,
       input: CreateEntry,
@@ -204,6 +205,12 @@ export class Entries extends Context.Service<
 
       const get = (id: string) => findOne(eq(entries.id, id), id);
 
+      const getBySlug = (collection: string, slug: string) =>
+        findOne(
+          and(eq(collections.slug, collection), eq(entries.slug, slug)),
+          `"${slug}" in collection "${collection}"`,
+        );
+
       const create = Effect.fn("Entries.create")(function* (slug: string, input: CreateEntry) {
         const collection = yield* collectionsService.get(slug);
         const data = yield* validateData(collection.fields, input.data);
@@ -300,6 +307,7 @@ export class Entries extends Context.Service<
       return Entries.of({
         list,
         get,
+        getBySlug,
         create,
         update,
         remove,

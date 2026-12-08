@@ -58,3 +58,12 @@ export const isMember = async (db: Database, userId: string, organizationId: str
       .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
       .limit(1)
   ).length > 0;
+
+/** Workspaces the user belongs to, oldest membership first. */
+export const listWorkspaces = (db: Database, userId: string) =>
+  db
+    .select({ id: organization.id, name: organization.name, slug: organization.slug, role: member.role })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(eq(member.userId, userId))
+    .orderBy(asc(member.createdAt));

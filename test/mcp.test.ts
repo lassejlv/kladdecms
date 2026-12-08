@@ -1,0 +1,349 @@
+import { env } from "cloudflare:test";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { describe, expect, it } from "vitest";
+import { app } from "../src/api/app";
+import { client as httpClient, json, origin, sessionCookie } from "./helpers";
+
+const admin = httpClient(env);
+const resource = `${origin}/mcp`;
+const redirectUri = "http://127.0.0.1:33418/callback";
+
+const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+
+const pkce = async () => {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  return { verifier, challenge };
+};
+
+const form = (values: Record<string, string>) => ({
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams(values).toString(),
+});
+
+const claims = (jwt: string) => JSON.parse(atob(jwt.split(".")[1]?.replaceAll("-", "+").replaceAll("_", "/") ?? ""));
+
+let clientId = "";
+let workspaceId = "";
+
+/** Runs authorization code + PKCE through the real consent screen and returns the token response. */
+const authorize = async (scope: string) => {
+  const { verifier, challenge } = await pkce();
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope,
+    state: "xyz",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource,
+  });
+  const authorized = await admin.request(`/api/auth/oauth2/authorize?${params}`);
+  expect(authorized.status).toBe(302);
+  const consentUrl = new URL(authorized.headers.get("location") ?? "", origin);
+  expect(consentUrl.pathname).toBe("/oauth/consent");
+
+  const consentPage = await admin.request(`${consentUrl.pathname}${consentUrl.search}`);
+  expect(consentPage.status).toBe(200);
+  const pageHtml = await consentPage.text();
+  expect(pageHtml).toContain("Allow Test agent to use kladde?");
+  expect(pageHtml).toContain(`value="${workspaceId}"`);
+  const oauthQuery = pageHtml.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
+
+  const approved = await app.request(
+    "/oauth/consent",
+    {
+      method: "POST",
+      headers: { origin, cookie: admin.cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ oauth_query: oauthQuery, workspace: workspaceId, decision: "approve" }).toString(),
+    },
+    env,
+  );
+  expect(approved.status).toBe(302);
+  const callback = new URL(approved.headers.get("location") ?? "");
+  expect(`${callback.origin}${callback.pathname}`).toBe(redirectUri);
+  expect(callback.searchParams.get("state")).toBe("xyz");
+  expect(callback.searchParams.get("iss")).toBe(`${origin}/api/auth`);
+
+  const token = await app.request(
+    "/api/auth/oauth2/token",
+    form({
+      grant_type: "authorization_code",
+      code: callback.searchParams.get("code") ?? "",
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      code_verifier: verifier,
+      resource,
+    }),
+    env,
+  );
+  expect(token.status).toBe(200);
+  return (await token.json()) as { access_token: string; refresh_token?: string; scope: string; expires_in: number };
+};
+
+const mcpFetch = (url: string | URL, init?: RequestInit) => app.request(String(url), init, env);
+
+const connect = async (accessToken: string, mode: "auto" | "legacy") => {
+  const client = new Client({ name: "kladde-test", version: "1.0.0" }, { versionNegotiation: { mode } });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      fetch: mcpFetch,
+      requestInit: { headers: { authorization: `Bearer ${accessToken}` } },
+    }),
+  );
+  return client;
+};
+
+const structured = (result: unknown) => (result as { structuredContent: Record<string, any> }).structuredContent;
+
+describe("MCP over OAuth", () => {
+  it("publishes protected resource and authorization server metadata", async () => {
+    const prm = await json(await app.request("/.well-known/oauth-protected-resource/mcp", {}, env));
+    expect(prm).toMatchObject({
+      resource,
+      authorization_servers: [`${origin}/api/auth`],
+      scopes_supported: ["content:read", "content:write"],
+    });
+
+    const as = await json(await app.request("/.well-known/oauth-authorization-server/api/auth", {}, env));
+    expect(as).toMatchObject({
+      issuer: `${origin}/api/auth`,
+      authorization_endpoint: `${origin}/api/auth/oauth2/authorize`,
+      token_endpoint: `${origin}/api/auth/oauth2/token`,
+      registration_endpoint: `${origin}/api/auth/oauth2/register`,
+      code_challenge_methods_supported: ["S256"],
+      client_id_metadata_document_supported: true,
+    });
+    expect(as.scopes_supported).toEqual(expect.arrayContaining(["offline_access", "content:read", "content:write"]));
+  });
+
+  it("answers an unauthenticated /mcp request with 401 and the resource metadata challenge", async () => {
+    const response = await mcpFetch(resource, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(response.status).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain(`resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`);
+    expect(challenge).toContain('scope="content:read content:write"');
+  });
+
+  it("registers a client and runs authorization code with PKCE through sign-in and consent", async () => {
+    const signedUp = await admin.request("/api/auth/sign-up/email", {
+      method: "POST",
+      body: { email: "admin@example.com", password: "correct-horse-battery", name: "Admin" },
+    });
+    admin.setCookie(sessionCookie(signedUp));
+    workspaceId = (await json(await admin.request("/api/v1/me"))).activeWorkspaceId;
+
+    const registered = await app.request(
+      "/api/auth/oauth2/register",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Test agent",
+          redirect_uris: [redirectUri],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+        }),
+      },
+      env,
+    );
+    expect(registered.status).toBe(201);
+    clientId = (await json(registered)).client_id;
+
+    const unauthenticated = await app.request(
+      `/api/auth/oauth2/authorize?${new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirectUri, scope: "content:read", code_challenge: "x".repeat(43), code_challenge_method: "S256", resource })}`,
+      {},
+      env,
+    );
+    expect(unauthenticated.status).toBe(302);
+    expect(new URL(unauthenticated.headers.get("location") ?? "", origin).pathname).toBe("/oauth/sign-in");
+
+    const tokens = await authorize("content:read content:write offline_access");
+    expect(tokens.scope.split(" ").sort()).toEqual(["content:read", "content:write", "offline_access"]);
+    expect(tokens.refresh_token).toEqual(expect.any(String));
+    expect(tokens.expires_in).toBeLessThanOrEqual(600);
+    const accessClaims = claims(tokens.access_token);
+    expect(accessClaims).toMatchObject({ aud: resource, "https://kladdecms.com/workspace": workspaceId });
+  });
+
+  it("serves the tools to a 2026-07-28 client and a legacy client, scoped to the token's workspace", async () => {
+    const { access_token } = await authorize("content:read content:write offline_access");
+    for (const mode of ["auto", "legacy"] as const) {
+      const mcp = await connect(access_token, mode);
+      expect(mcp.getProtocolEra()).toBe(mode === "auto" ? "modern" : "legacy");
+      const { tools } = await mcp.listTools();
+      expect(tools.map((tool) => tool.name).sort()).toEqual([
+        "create_collection",
+        "create_entry",
+        "get_collection",
+        "get_entry",
+        "list_collections",
+        "list_entries",
+        "publish_entry",
+        "unpublish_entry",
+        "update_collection",
+        "update_entry",
+      ]);
+      const createEntry = tools.find((tool) => tool.name === "create_entry");
+      expect(createEntry?.inputSchema).toMatchObject({
+        type: "object",
+        required: expect.arrayContaining(["collection", "slug", "data"]),
+      });
+      await mcp.close();
+    }
+
+    const mcp = await connect(access_token, "auto");
+    const created = await mcp.callTool({
+      name: "create_collection",
+      arguments: { slug: "notes", name: "Notes", fields: [{ name: "title", type: "text", required: true }] },
+    });
+    expect(structured(created)).toMatchObject({ slug: "notes" });
+
+    const invalid = await mcp.callTool({
+      name: "create_entry",
+      arguments: { collection: "notes", slug: "a", data: { title: " " } },
+    });
+    expect(invalid.isError).toBe(true);
+    expect(structured(invalid)).toEqual({
+      error: {
+        code: "validation_failed",
+        message: "Invalid data",
+        issues: [{ path: "data.title", message: "Required: enter a value" }],
+      },
+    });
+
+    const entry = structured(
+      await mcp.callTool({
+        name: "create_entry",
+        arguments: { collection: "notes", slug: "first", data: { title: "First" } },
+      }),
+    );
+    expect(entry).toMatchObject({ status: "draft", collection: "notes" });
+    expect(structured(await mcp.callTool({ name: "publish_entry", arguments: { id: entry.id } }))).toMatchObject({
+      status: "published",
+    });
+    expect(
+      structured(await mcp.callTool({ name: "get_entry", arguments: { collection: "notes", slug: "first" } })),
+    ).toMatchObject({ id: entry.id });
+    expect(
+      structured(await mcp.callTool({ name: "list_entries", arguments: { collection: "notes", status: "published" } })),
+    ).toMatchObject({ data: [{ id: entry.id }], total: 1 });
+    expect(
+      structured(
+        await mcp.callTool({
+          name: "update_entry",
+          arguments: { id: entry.id, data: { title: "First, edited" } },
+        }),
+      ),
+    ).toMatchObject({ data: { title: "First, edited" }, status: "published" });
+    expect(structured(await mcp.callTool({ name: "unpublish_entry", arguments: { id: entry.id } }))).toMatchObject({
+      status: "draft",
+    });
+    expect(
+      structured(
+        await mcp.callTool({ name: "update_collection", arguments: { collection: "notes", name: "Journal" } }),
+      ),
+    ).toMatchObject({ name: "Journal" });
+    expect(structured(await mcp.callTool({ name: "list_collections", arguments: {} })).data).toHaveLength(1);
+    expect((await mcp.callTool({ name: "get_entry", arguments: { id: "missing" } })).isError).toBe(true);
+    await mcp.close();
+
+    const rest = await json(await admin.request("/api/v1/admin/collections/notes/entries"));
+    expect(rest.data.map((row: { id: string }) => row.id)).toEqual([entry.id]);
+  });
+
+  it("refuses writes with a read-only token and asks for the write scope", async () => {
+    const { access_token } = await authorize("content:read");
+    const call = (name: string, args: Record<string, unknown>) =>
+      mcpFetch(resource, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${access_token}`,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+      });
+
+    const read = await call("list_collections", {});
+    expect(read.status).toBe(200);
+
+    const write = await call("create_collection", { slug: "nope", name: "Nope", fields: [] });
+    expect(write.status).toBe(403);
+    expect(write.headers.get("www-authenticate")).toMatch(/error="insufficient_scope".*scope="content:write"/);
+  });
+
+  it("rotates refresh tokens and stops refreshing after revocation", async () => {
+    const tokens = await authorize("content:read offline_access");
+    const refreshed = await app.request(
+      "/api/auth/oauth2/token",
+      form({ grant_type: "refresh_token", refresh_token: tokens.refresh_token ?? "", client_id: clientId, resource }),
+      env,
+    );
+    expect(refreshed.status).toBe(200);
+    const next = (await refreshed.json()) as { access_token: string; refresh_token: string };
+    expect(next.refresh_token).not.toBe(tokens.refresh_token);
+
+    const revoked = await app.request(
+      "/api/auth/oauth2/revoke",
+      form({ token: next.refresh_token, token_type_hint: "refresh_token", client_id: clientId }),
+      env,
+    );
+    expect(revoked.status).toBe(200);
+    const afterRevoke = await app.request(
+      "/api/auth/oauth2/token",
+      form({ grant_type: "refresh_token", refresh_token: next.refresh_token, client_id: clientId, resource }),
+      env,
+    );
+    expect(afterRevoke.status).toBe(400);
+
+    const rows = await env.DB.prepare("select token from oauth_refresh_token").all<{ token: string }>();
+    expect(rows.results.some((row) => row.token === next.refresh_token)).toBe(false);
+  });
+
+  it("denies the request when the user clicks Deny", async () => {
+    const { challenge } = await pkce();
+    const params = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: "content:write",
+      state: "deny",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      resource,
+      prompt: "consent",
+    });
+    const authorized = await admin.request(`/api/auth/oauth2/authorize?${params}`);
+    const consentUrl = new URL(authorized.headers.get("location") ?? "", origin);
+    const oauthQuery = (await (await admin.request(`${consentUrl.pathname}${consentUrl.search}`)).text())
+      .match(/name="oauth_query" value="([^"]+)"/)?.[1]
+      ?.replaceAll("&amp;", "&");
+    const denied = await app.request(
+      "/oauth/consent",
+      {
+        method: "POST",
+        headers: { origin, cookie: admin.cookie, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          oauth_query: oauthQuery ?? "",
+          workspace: workspaceId,
+          decision: "deny",
+        }).toString(),
+      },
+      env,
+    );
+    expect(denied.status).toBe(302);
+    expect(new URL(denied.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied");
+  });
+});
