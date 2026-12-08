@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound } from "../api/errors";
-import { collections } from "../db/schema";
+import { collections, entries } from "../db/schema";
 import { FieldDefinitions, Slug } from "../domain/fields";
 import { Db } from "./db";
 import { Workspace } from "./workspace";
@@ -35,7 +35,7 @@ const slugTaken = (slug: string) => () => Effect.fail(new Conflict({ message: `C
 export class Collections extends Context.Service<
   Collections,
   {
-    readonly list: Effect.Effect<ReadonlyArray<Collection>>;
+    readonly list: Effect.Effect<ReadonlyArray<Collection & { readonly entryCount: number }>>;
     readonly get: (slug: string) => Effect.Effect<Collection, NotFound>;
     readonly create: (input: CreateCollection) => Effect.Effect<Collection, Conflict>;
     readonly update: (slug: string, input: UpdateCollection) => Effect.Effect<Collection, NotFound>;
@@ -52,10 +52,18 @@ export class Collections extends Context.Service<
       const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
 
       const list = db
-        .run((d) => d.select().from(collections).where(inWorkspace).orderBy(asc(collections.name)))
+        .run((d) =>
+          d
+            .select({ ...getTableColumns(collections), entryCount: count(entries.id) })
+            .from(collections)
+            .leftJoin(entries, eq(entries.collectionId, collections.id))
+            .where(inWorkspace)
+            .groupBy(collections.id)
+            .orderBy(asc(collections.name)),
+        )
         .pipe(
           orDie,
-          Effect.map((rows) => rows.map(toCollection)),
+          Effect.map((rows) => rows.map((row) => ({ ...toCollection(row), entryCount: row.entryCount }))),
         );
 
       const get = Effect.fn("Collections.get")(function* (slug: string) {

@@ -334,6 +334,9 @@ describe("collections and entries", () => {
     expect(all.data).toHaveLength(4);
     const drafts = await json(await request(`${admin}/collections/posts/entries?status=draft`));
     expect(drafts.data.map((entry: { slug: string }) => entry.slug)).toEqual(["hello-world"]);
+    expect([all.total, drafts.total]).toEqual([4, 1]);
+    const collections = (await json(await request(`${admin}/collections`))).data;
+    expect(collections.find((collection: { slug: string }) => collection.slug === "posts")?.entryCount).toBe(4);
     expect((await request(`${admin}/collections/missing/entries`)).status).toBe(404);
   });
 
