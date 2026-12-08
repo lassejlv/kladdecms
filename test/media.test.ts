@@ -275,6 +275,27 @@ describe("media", () => {
     expect(await edgeCache().match(key)).toBeUndefined();
   });
 
+  it("serves suffix and open-ended ranges straight from R2, and 416 past the end", async () => {
+    const body = png(2, 2, 100);
+    const size = body.byteLength;
+    const suffix = await json(await upload(alice, "suffix.png", "image/png", body));
+    const tail = await get(suffix.url, { range: "bytes=-10" });
+    expect(tail.status).toBe(206);
+    expect(tail.headers.get("content-range")).toBe(`bytes ${size - 10}-${size - 1}/${size}`);
+    expect(new Uint8Array(await tail.arrayBuffer())).toEqual(body.slice(size - 10));
+
+    const open = await json(await upload(alice, "open.png", "image/png", body));
+    const rest = await get(open.url, { range: "bytes=100-" });
+    expect(rest.status).toBe(206);
+    expect(rest.headers.get("content-range")).toBe(`bytes 100-${size - 1}/${size}`);
+    expect(rest.headers.get("content-length")).toBe(String(size - 100));
+
+    const past = await json(await upload(alice, "past.png", "image/png", body));
+    const beyond = await get(past.url, { range: `bytes=${size}-` });
+    expect(beyond.status).toBe(416);
+    expect(beyond.headers.get("content-range")).toBe(`bytes */${size}`);
+  });
+
   it("requires a session to upload", async () => {
     const response = await api.request(
       `${admin}/media?filename=x.png`,
