@@ -224,10 +224,12 @@ describe("MCP over OAuth", () => {
       expect(mcp.getProtocolEra()).toBe(mode === "auto" ? "modern" : "legacy");
       const { tools } = await mcp.listTools();
       expect(tools.map((tool) => tool.name).sort()).toEqual([
+        "create_branch",
         "create_collection",
         "create_entry",
         "get_collection",
         "get_entry",
+        "list_branches",
         "list_collections",
         "list_entries",
         "publish_entry",
@@ -303,6 +305,34 @@ describe("MCP over OAuth", () => {
       slug: "notes",
     });
     expect((await mcp.callTool({ name: "get_entry", arguments: { id: "missing" } })).isError).toBe(true);
+
+    expect(structured(await mcp.callTool({ name: "create_branch", arguments: { name: "mcp-draft" } }))).toMatchObject({
+      name: "mcp-draft",
+    });
+    expect(
+      structured(
+        await mcp.callTool({
+          name: "update_entry",
+          arguments: {
+            id: entry.id,
+            data: { title: "First, on a branch" },
+            message: "Draft via MCP",
+            ref: "mcp-draft",
+          },
+        }),
+      ),
+    ).toMatchObject({ data: { title: "First, on a branch" } });
+    expect(structured(await mcp.callTool({ name: "get_entry", arguments: { id: entry.id } }))).toMatchObject({
+      data: { title: "First, edited" },
+    });
+    expect(
+      structured(await mcp.callTool({ name: "get_entry", arguments: { id: entry.id, ref: "mcp-draft" } })),
+    ).toMatchObject({ data: { title: "First, on a branch" } });
+    expect(structured(await mcp.callTool({ name: "list_branches", arguments: {} })).data).toEqual([
+      expect.objectContaining({ name: "mcp-draft", changes: 1 }),
+    ]);
+    const unknown = await mcp.callTool({ name: "list_entries", arguments: { collection: "notes", ref: "nope" } });
+    expect(unknown.content).toEqual([{ type: "text", text: 'Branch "nope" not found' }]);
     await mcp.close();
 
     const rest = await json(await admin.request("/api/v1/admin/collections/notes/entries"));

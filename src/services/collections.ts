@@ -1,7 +1,7 @@
-import { and, asc, count, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound } from "../api/errors";
-import { collections, entries } from "../db/schema";
+import { branchDocs, collections, commits, entries } from "../db/schema";
 import { FieldDefinitions, Slug } from "../domain/fields";
 import type { CollectionSnapshot } from "../domain/history";
 import { Db } from "./db";
@@ -48,7 +48,7 @@ export class Collections extends Context.Service<
     readonly get: (slug: string) => Effect.Effect<Collection, NotFound>;
     readonly create: (input: CreateCollection) => Effect.Effect<Collection, Conflict>;
     readonly update: (slug: string, input: UpdateCollection) => Effect.Effect<Collection, NotFound>;
-    readonly remove: (slug: string) => Effect.Effect<void, NotFound>;
+    readonly remove: (slug: string) => Effect.Effect<void, NotFound | Conflict>;
     /** Writes an earlier commit's name and fields back as a new commit. */
     readonly restore: (slug: string, commitId: string) => Effect.Effect<Collection, NotFound>;
   }
@@ -63,7 +63,61 @@ export class Collections extends Context.Service<
       const bySlug = (slug: string) => and(inWorkspace, eq(collections.slug, slug));
       const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
 
-      const list = db
+      const branch = workspace.branch;
+
+      /** The branch's own versions of collections, from their head commits. */
+      const overlay = branch
+        ? db
+            .run((d) =>
+              d
+                .select({
+                  id: branchDocs.targetId,
+                  snapshot: commits.snapshot,
+                  updatedAt: commits.updatedAt,
+                  copiedAt: branchDocs.createdAt,
+                  createdAt: collections.createdAt,
+                })
+                .from(branchDocs)
+                .innerJoin(commits, eq(commits.id, branchDocs.headCommitId))
+                .leftJoin(collections, eq(collections.id, branchDocs.targetId))
+                .where(and(eq(branchDocs.branchId, branch.id), eq(branchDocs.kind, "collection"))),
+            )
+            .pipe(
+              orDie,
+              Effect.map((rows) =>
+                rows.map((row) => {
+                  const snapshot = row.snapshot as unknown as CollectionSnapshot;
+                  return toCollection({
+                    id: row.id,
+                    organizationId: workspace.id,
+                    slug: snapshot.slug,
+                    name: snapshot.name,
+                    fields: snapshot.fields,
+                    createdAt: row.createdAt ?? row.copiedAt,
+                    updatedAt: row.updatedAt,
+                  });
+                }),
+              ),
+            )
+        : Effect.succeed([]);
+
+      /** Per collection, entries the branch added minus entries it deleted. */
+      const entryDelta = branch
+        ? db
+            .run((d) =>
+              d
+                .select({
+                  collectionId: branchDocs.collectionId,
+                  delta: sql<number>`sum(case when ${branchDocs.baseCommitId} is null and not ${branchDocs.deleted} then 1 when ${branchDocs.baseCommitId} is not null and ${branchDocs.deleted} then -1 else 0 end)`,
+                })
+                .from(branchDocs)
+                .where(and(eq(branchDocs.branchId, branch.id), eq(branchDocs.kind, "entry")))
+                .groupBy(branchDocs.collectionId),
+            )
+            .pipe(orDie)
+        : Effect.succeed([]);
+
+      const mainList = db
         .run((d) =>
           d
             .select({ ...getTableColumns(collections), entryCount: count(entries.id) })
@@ -78,7 +132,30 @@ export class Collections extends Context.Service<
           Effect.map((rows) => rows.map((row) => ({ ...toCollection(row), entryCount: row.entryCount }))),
         );
 
+      const list = branch
+        ? Effect.all([mainList, overlay, entryDelta]).pipe(
+            Effect.map(([main, own, deltas]) => {
+              const countOf = (id: string, base: number) =>
+                base + Number(deltas.find((delta) => delta.collectionId === id)?.delta ?? 0);
+              const merged = [
+                ...main.map((row) => ({
+                  ...(own.find((mine) => mine.id === row.id) ?? row),
+                  entryCount: row.entryCount,
+                })),
+                ...own
+                  .filter((mine) => !main.some((row) => row.id === mine.id))
+                  .map((mine) => ({ ...mine, entryCount: 0 })),
+              ];
+              return merged
+                .map((row) => ({ ...row, entryCount: countOf(row.id, row.entryCount) }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+            }),
+          )
+        : mainList;
+
       const get = Effect.fn("Collections.get")(function* (slug: string) {
+        const mine = (yield* overlay).find((row) => row.slug === slug);
+        if (mine) return mine;
         const row = yield* orDie(db.run((d) => d.query.collections.findFirst({ where: bySlug(slug) })));
         if (!row) return yield* notFound(slug);
         return toCollection(row);
@@ -93,6 +170,16 @@ export class Collections extends Context.Service<
           before: undefined,
           after: { slug: input.slug, name: input.name, fields: input.fields },
         });
+        if (branch) {
+          const taken = yield* get(input.slug).pipe(
+            Effect.as(true),
+            Effect.catchTag("NotFound", () => Effect.succeed(false)),
+          );
+          if (taken) return yield* slugTaken(input.slug)();
+          yield* history.run(recordings);
+          const now = new Date();
+          return toCollection({ id, organizationId: workspace.id, ...input, createdAt: now, updatedAt: now });
+        }
         const [[row]] = yield* db
           .run((d) =>
             d.batch([
@@ -125,6 +212,10 @@ export class Collections extends Context.Service<
           before: snapshotOf(current),
           after: { ...snapshotOf(current), ...next },
         });
+        if (branch) {
+          yield* history.run(recordings);
+          return { ...current, ...next, updatedAt: new Date().toISOString() };
+        }
         const [[row]] = yield* orDie(
           db.run((d) =>
             d.batch([
@@ -165,6 +256,11 @@ export class Collections extends Context.Service<
       });
 
       const remove = Effect.fn("Collections.remove")(function* (slug: string) {
+        if (branch) {
+          return yield* new Conflict({
+            message: "Collections can only be deleted on main. Switch to main to delete it.",
+          });
+        }
         const current = yield* get(slug);
         const recordings = yield* history.record({
           kind: "collection",

@@ -108,6 +108,25 @@ export interface Commit extends CommitSummary {
   readonly snapshot: EntrySnapshot | CollectionSnapshot;
 }
 
+export interface Branch {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface BranchSummary extends Branch {
+  readonly createdAt: string;
+  readonly createdBy: { readonly id: string; readonly name: string } | null;
+  /** Documents (entries and collections) changed on the branch. */
+  readonly changes: number;
+}
+
+export interface PreviewToken {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastUsedAt: string | null;
+}
+
 export interface AdminUser {
   readonly id: string;
   readonly email: string;
@@ -287,6 +306,16 @@ export const api = {
   collectionCommits: (slug: string, query: { cursor?: string; limit?: number } = {}) =>
     request<Page<CommitSummary>>(`${admin}/collections/${enc(slug)}/commits?${pageParams(query)}`),
   commit: (id: string) => request<Commit>(`${admin}/commits/${enc(id)}`),
+  branches: () => request<{ data: ReadonlyArray<BranchSummary>; current: Branch | null }>(`${admin}/branches`),
+  createBranch: (name: string) => request<Branch>(`${admin}/branches`, { method: "POST", body: { name } }),
+  deleteBranch: (name: string) => request<void>(`${admin}/branches/${enc(name)}`, { method: "DELETE" }),
+  /** Switches the branch the admin works on (null is main); it is kept in a cookie. */
+  switchBranch: (name: string | null) =>
+    request<{ current: Branch | null }>(`${admin}/branch`, { method: "POST", body: { name } }),
+  previewTokens: () => request<{ data: ReadonlyArray<PreviewToken> }>(`${admin}/preview-tokens`).then((r) => r.data),
+  createPreviewToken: (name: string) =>
+    request<PreviewToken & { readonly token: string }>(`${admin}/preview-tokens`, { method: "POST", body: { name } }),
+  revokePreviewToken: (id: string) => request<void>(`${admin}/preview-tokens/${enc(id)}`, { method: "DELETE" }),
   restoreEntry: (id: string, commit: string) =>
     request<Entry>(`${admin}/entries/${enc(id)}/restore`, { method: "POST", body: { commit } }),
   restoreCollection: (slug: string, commit: string) =>

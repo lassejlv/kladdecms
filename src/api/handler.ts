@@ -1,8 +1,10 @@
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
 import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
 import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
+import { Branches, findBranch } from "../services/branches";
 import { Collections } from "../services/collections";
 import { ConnectedApps } from "../services/connected-apps";
 import { CustomDomains } from "../services/custom-domains";
@@ -11,9 +13,10 @@ import { Entries } from "../services/entries";
 import { History } from "../services/history";
 import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
+import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
 import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
-import { type ApiError, NotFound, toErrorResponse, ValidationFailed, validationFailed } from "./errors";
+import { type ApiError, NotFound, toErrorResponse, Unauthorized, ValidationFailed, validationFailed } from "./errors";
 
 export interface AppEnv {
   Bindings: Env;
@@ -34,16 +37,16 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | History | Media | ConnectedApps | CustomDomains | Auth | Storage
+  ? Collections | Entries | History | Branches | PreviewTokens | Media | ConnectedApps | CustomDomains | Auth | Storage
   : Auth | Storage;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
 const requestLayer = (env: Env, headers: Headers) =>
   Layer.mergeAll(Auth.layer(env, headers), Storage.layer(env)).pipe(Layer.provideMerge(Db.layer(env.DB)));
 
-/** Content services bound to one workspace, acting as `workspace.userId` when someone is signed in. */
+/** Content services bound to one workspace and branch, acting as `workspace.userId` when someone is signed in. */
 export const contentLayer = (workspace: Workspace["Service"]) =>
-  Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
+  Layer.mergeAll(Entries.layer, ConnectedApps.layer, Branches.layer, PreviewTokens.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provideMerge(History.layer),
     Layer.provide(Layer.succeed(Workspace, workspace)),
@@ -74,6 +77,19 @@ const workspaceBySlug = (slug: string | undefined) =>
       row ? Effect.succeed(row) : Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` })),
     ),
   );
+
+/** The cookie holding the branch the admin works on; absent means main. */
+export const branchCookie = "kladde_branch";
+
+/** A request's branch: `?ref=<name>` first (main or unknown names are explicit), then the admin's cookie. */
+const resolveBranch = (workspaceId: string, ref: string | undefined, cookie: string | undefined) =>
+  Effect.gen(function* () {
+    if (ref === "main" || (ref === undefined && !cookie)) return undefined;
+    const by = ref === undefined ? { id: cookie ?? "" } : { name: ref };
+    const branch = yield* Db.use((db) => db.run((d) => findBranch(d, workspaceId, by))).pipe(Effect.orDie);
+    if (!branch && ref !== undefined) return yield* new NotFound({ message: `Branch "${ref}" not found` });
+    return branch;
+  });
 
 interface RouteSpec<A extends Access, Params, Query, Body> {
   readonly access?: A;
@@ -122,15 +138,35 @@ export const handler =
     Effect.gen(function* () {
       const access: Access = spec.access ?? "member";
       const { workspace: workspaceSlug, ...routeParams } = c.req.param() as Record<string, string>;
+      const { ref, ...rawQuery } = c.req.query();
       const member = access === "member" ? yield* Auth.use((auth) => auth.requireMember) : undefined;
-      const workspace: Workspace["Service"] | undefined = member
+      const scope = member
         ? { id: member.workspaceId, userId: member.user.id }
         : access === "workspace"
           ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
           : undefined;
+      // Anyone may read main; reading a branch through the public API takes a preview token.
+      const preview = access === "workspace" && ref !== undefined && ref !== "main";
+      if (preview && scope) {
+        const allowed = yield* Db.use((db) =>
+          db.run((d) => verifyPreviewToken(d, scope.id, c.req.header("authorization"))),
+        ).pipe(Effect.orDie);
+        if (!allowed) {
+          return yield* new Unauthorized({
+            message: "Reading a branch takes a preview token: Authorization: Bearer kpt_…",
+          });
+        }
+      }
+      const workspace: Workspace["Service"] | undefined = scope && {
+        ...scope,
+        branch:
+          access === "member" || preview
+            ? yield* resolveBranch(scope.id, ref, access === "member" ? getCookie(c, branchCookie) : undefined)
+            : undefined,
+      };
       if (access === "user") yield* Auth.use((auth) => auth.requireUser);
       const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
-      const query = spec.query ? yield* decode(spec.query, "query", c.req.query()) : undefined;
+      const query = spec.query ? yield* decode(spec.query, "query", rawQuery) : undefined;
       const body = spec.body ? yield* decode(spec.body, "body", yield* readJson(c)) : undefined;
       const run = program({ params, query, body, request: c.req.raw } as RouteInput<
         Params,
@@ -139,13 +175,22 @@ export const handler =
       >) as Effect.Effect<
         Out,
         ApiError,
-        Collections | Entries | History | Media | ConnectedApps | CustomDomains | Auth | Storage
+        | Collections
+        | Entries
+        | History
+        | Branches
+        | PreviewTokens
+        | Media
+        | ConnectedApps
+        | CustomDomains
+        | Auth
+        | Storage
       >;
       const result = yield* workspace === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
         : run.pipe(Effect.provide(workspaceLayer(c.env, workspace)));
       if (result instanceof Response) return result;
-      if (spec.cacheControl) c.header("Cache-Control", spec.cacheControl);
+      if (spec.cacheControl) c.header("Cache-Control", preview ? "private, no-store" : spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);
     }).pipe(
       Effect.catch((error: ApiError) => {

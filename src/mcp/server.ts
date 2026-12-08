@@ -8,10 +8,11 @@ import {
   type ScopeChallengeHandler,
 } from "@modelcontextprotocol/server";
 import { Effect, Layer, Schema } from "effect";
-import { type ApiError, type NotFound, toErrorResponse, ValidationFailed } from "../api/errors";
+import { type ApiError, NotFound, toErrorResponse, ValidationFailed } from "../api/errors";
 import { contentLayer } from "../api/handler";
 import { Slug } from "../domain/fields";
 import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
+import { Branches, CreateBranch, findBranch } from "../services/branches";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { createDb, Db } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
@@ -49,6 +50,9 @@ const writeScope = requireScopes(McpScope.write);
 const Limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }));
 const EntryId = Schema.String.annotate({ description: "Entry id" });
 const CollectionSlug = Slug.annotate({ description: "Collection slug" });
+const Ref = Schema.optionalKey(
+  Schema.String.annotate({ description: "Branch to read or write (see list_branches). Omit for main." }),
+);
 
 /**
  * The tools, thin over the workspace-scoped Collections and Entries services: every call runs in the
@@ -56,15 +60,26 @@ const CollectionSlug = Slug.annotate({ description: "Collection slug" });
  */
 const buildServer = (env: Env, workspaceId: string, userId: string) => {
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
-  const run = <A>(program: Effect.Effect<A, ApiError, Collections | Entries>): Promise<CallToolResult> =>
-    program.pipe(
+  /** Runs a tool's program on main, or on the branch `ref` names. */
+  const run = <A>(
+    program: Effect.Effect<A, ApiError, Collections | Entries | Branches>,
+    ref?: string | undefined,
+  ): Promise<CallToolResult> =>
+    Effect.gen(function* () {
+      const branch =
+        ref === undefined || ref === "main"
+          ? undefined
+          : yield* Db.use((db) => db.run((d) => findBranch(d, workspaceId, { name: ref }))).pipe(
+              Effect.orDie,
+              Effect.flatMap((found) =>
+                found ? Effect.succeed(found) : Effect.fail(new NotFound({ message: `Branch "${ref}" not found` })),
+              ),
+            );
+      return yield* program.pipe(Effect.provide(contentLayer({ id: workspaceId, userId, branch })));
+    }).pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
-      Effect.provide(
-        contentLayer({ id: workspaceId, userId }).pipe(
-          Layer.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env))),
-        ),
-      ),
+      Effect.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env))),
       Effect.runPromise,
     );
   const read = { readOnlyHint: true, openWorldHint: false } as const;
@@ -75,11 +90,11 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
     {
       title: "List collections",
       description: "Lists the workspace's collections with their field schemas and entry counts.",
-      inputSchema: input(Schema.Struct({})),
+      inputSchema: input(Schema.Struct({ ref: Ref })),
       annotations: read,
       scopeChallenge: readScope,
     },
-    () => run(Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data })))),
+    ({ ref }) => run(Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data }))), ref),
   );
 
   server.registerTool(
@@ -88,11 +103,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       title: "Get collection",
       description:
         "Gets one collection by slug, including its field definitions (name, type, required, and type options). Use it before writing entries so data matches the fields.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug })),
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ref: Ref })),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ collection }) => run(Collections.use((collections) => collections.get(collection))),
+    ({ collection, ref }) =>
+      run(
+        Collections.use((collections) => collections.get(collection)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -107,13 +126,17 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
           status: Schema.optionalKey(Status),
           limit: Schema.optionalKey(Limit),
           cursor: Schema.optionalKey(Schema.String),
+          ref: Ref,
         }),
       ),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ collection, status, limit, cursor }) =>
-      run(Entries.use((entries) => entries.list(collection, { limit: limit ?? 20, cursor, status }))),
+    ({ collection, status, limit, cursor, ref }) =>
+      run(
+        Entries.use((entries) => entries.list(collection, { limit: limit ?? 20, cursor, status })),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -126,12 +149,13 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
           id: Schema.optionalKey(EntryId),
           collection: Schema.optionalKey(CollectionSlug),
           slug: Schema.optionalKey(Slug.annotate({ description: "Entry slug" })),
+          ref: Ref,
         }),
       ),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ id, collection, slug }) =>
+    ({ id, collection, slug, ref }) =>
       run(
         Entries.use(
           (entries): Effect.Effect<Entry, NotFound | ValidationFailed> =>
@@ -146,6 +170,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
                     }),
                   ),
         ),
+        ref,
       ),
   );
 
@@ -155,11 +180,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       title: "Create entry",
       description:
         "Creates a draft entry in a collection. 'data' must match the collection's fields (see get_collection): unknown keys are rejected and required fields must be set.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...CreateEntry.fields })),
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...CreateEntry.fields, ref: Ref })),
       annotations: write,
       scopeChallenge: writeScope,
     },
-    ({ collection, slug, data }) => run(Entries.use((entries) => entries.create(collection, { slug, data }))),
+    ({ collection, ref, ...entry }) =>
+      run(
+        Entries.use((entries) => entries.create(collection, entry)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -168,11 +197,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       title: "Update entry",
       description:
         "Updates an entry's slug and/or data. 'data' replaces the whole data object and is validated against the collection's fields. Published entries stay published.",
-      inputSchema: input(Schema.Struct({ id: EntryId, ...UpdateEntry.fields })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ...UpdateEntry.fields, ref: Ref })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id, ...changes }) => run(Entries.use((entries) => entries.update(id, changes))),
+    ({ id, ref, ...changes }) =>
+      run(
+        Entries.use((entries) => entries.update(id, changes)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -180,11 +213,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
     {
       title: "Publish entry",
       description: "Publishes an entry so the public read API serves it. Publishing a published entry keeps its date.",
-      inputSchema: input(Schema.Struct({ id: EntryId })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id }) => run(Entries.use((entries) => entries.publish(id))),
+    ({ id, ref }) =>
+      run(
+        Entries.use((entries) => entries.publish(id)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -192,11 +229,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
     {
       title: "Unpublish entry",
       description: "Moves a published entry back to draft, hiding it from the public read API.",
-      inputSchema: input(Schema.Struct({ id: EntryId })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id }) => run(Entries.use((entries) => entries.unpublish(id))),
+    ({ id, ref }) =>
+      run(
+        Entries.use((entries) => entries.unpublish(id)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -205,11 +246,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       title: "Create collection",
       description:
         "Creates a collection. Each field has a unique 'name', a 'type' (text with optional maxLength, markdown, number with optional integer/min/max, boolean, date as ISO 8601, reference to another collection's entry, slug), and optional 'label' and 'required'.",
-      inputSchema: input(CreateCollection),
+      inputSchema: input(Schema.Struct({ ...CreateCollection.fields, ref: Ref })),
       annotations: write,
       scopeChallenge: writeScope,
     },
-    (collection) => run(Collections.use((collections) => collections.create(collection))),
+    ({ ref, ...collection }) =>
+      run(
+        Collections.use((collections) => collections.create(collection)),
+        ref,
+      ),
   );
 
   server.registerTool(
@@ -218,11 +263,41 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       title: "Update collection",
       description:
         "Renames a collection and/or replaces its field definitions. Existing entries are not migrated; they are validated against the new fields on their next update.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields })),
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields, ref: Ref })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ collection, ...changes }) => run(Collections.use((collections) => collections.update(collection, changes))),
+    ({ collection, ref, ...changes }) =>
+      run(
+        Collections.use((collections) => collections.update(collection, changes)),
+        ref,
+      ),
+  );
+
+  server.registerTool(
+    "list_branches",
+    {
+      title: "List branches",
+      description:
+        "Lists the workspace's open branches. A branch holds only what changed on it and reads everything else from main; pass its name as 'ref' to the other tools to work on it. The public API serves main only.",
+      inputSchema: input(Schema.Struct({})),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    () => run(Branches.use((branches) => branches.list).pipe(Effect.map((data) => ({ data })))),
+  );
+
+  server.registerTool(
+    "create_branch",
+    {
+      title: "Create branch",
+      description:
+        "Creates a branch to stage changes without touching what the public API serves. Write to it with 'ref' set to its name; a person merges it into main from the admin.",
+      inputSchema: input(CreateBranch),
+      annotations: write,
+      scopeChallenge: writeScope,
+    },
+    (branch) => run(Branches.use((branches) => branches.create(branch))),
   );
 
   return server;

@@ -25,6 +25,7 @@ export default defineConfig(async () => {
             MEDIA_DB: "kladdecms-test-media",
             HISTORY_DB: "kladdecms-test-history",
             HISTORY_BACKFILL_DB: "kladdecms-test-history-backfill",
+            BRANCH_DB: "kladdecms-test-branch",
           },
         },
       }),

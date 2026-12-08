@@ -174,6 +174,38 @@ test("history lists each version, diffs it and restores an earlier one", async (
   await expect(inspector.getByRole("link", { name: /Restored/ })).toBeVisible();
 });
 
+test("a branch keeps its edits away from main until it is deleted", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Switch branch" }).click();
+  await page.getByRole("menuitem", { name: "New branch…" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Spring Menu");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("spring-menu");
+  await page.getByRole("dialog").getByRole("button", { name: "Create branch" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "You're on spring-menu." })).toBeVisible();
+
+  await page
+    .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
+    .first()
+    .click();
+  await page.getByLabel("Rating").fill("2");
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Switch to main" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "You're on" })).toHaveCount(0);
+  await expect(page.getByLabel("Rating")).toHaveValue("4");
+
+  await page.getByRole("button", { name: "Switch branch" }).click();
+  await page.getByRole("menuitem", { name: /spring-menu/ }).click();
+  await expect(page.getByLabel("Rating")).toHaveValue("2");
+
+  await page.getByRole("button", { name: "Switch branch" }).click();
+  await page.getByRole("menuitem", { name: "Delete spring-menu…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete branch" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "You're on" })).toHaveCount(0);
+  await expect(page.getByLabel("Rating")).toHaveValue("4");
+});
+
 test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {
   const target = "customers.kladdecms.com";
   type Domain = { id: string; hostname: string; status: string; [key: string]: unknown };

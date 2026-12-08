@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { FieldDefinition } from "../domain/fields";
 
 const createdAt = () =>
@@ -89,6 +89,68 @@ export const commits = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [index("commits_target_branch_created_idx").on(t.targetId, t.branchId, t.createdAt)],
+);
+
+/** A named line of work in a workspace. Main has no row; a branch stores only what changed on it. */
+export const branches = sqliteTable(
+  "branches",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    mergedAt: integer("merged_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [uniqueIndex("branches_organization_name_idx").on(t.organizationId, t.name)],
+);
+
+/**
+ * The copy-on-write overlay: one row per document a branch changed, pointing at its head commit
+ * (the content) and at main's commit it was copied from (the 3-way merge base; null when the
+ * document was created on the branch). Every other document reads through to main.
+ */
+export const branchDocs = sqliteTable(
+  "branch_docs",
+  {
+    branchId: text("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["entry", "collection"] }).notNull(),
+    targetId: text("target_id").notNull(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    collectionId: text("collection_id"),
+    headCommitId: text("head_commit_id").notNull(),
+    baseCommitId: text("base_commit_id"),
+    deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.branchId, t.kind, t.targetId] }),
+    index("branch_docs_branch_collection_idx").on(t.branchId, t.collectionId),
+  ],
+);
+
+/** Bearer tokens that let a frontend read a branch through the public API (`?ref=`). Stored hashed. */
+export const previewTokens = sqliteTable(
+  "preview_tokens",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("preview_tokens_organization_idx").on(t.organizationId)],
 );
 
 export const media = sqliteTable(

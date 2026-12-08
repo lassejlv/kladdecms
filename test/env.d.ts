@@ -9,6 +9,7 @@ declare global {
       MEDIA_DB: D1Database;
       HISTORY_DB: D1Database;
       HISTORY_BACKFILL_DB: D1Database;
+      BRANCH_DB: D1Database;
     }
   }
 }
