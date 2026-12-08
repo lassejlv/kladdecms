@@ -13,6 +13,7 @@ export interface Collection {
   readonly fields: ReadonlyArray<FieldDefinition>;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly entryCount?: number;
 }
 
 export interface Entry {
@@ -29,12 +30,32 @@ export interface Entry {
 export interface Page<T> {
   readonly data: ReadonlyArray<T>;
   readonly nextCursor: string | null;
+  readonly total?: number;
 }
 
 export interface AdminUser {
   readonly id: string;
   readonly email: string;
   readonly name: string;
+}
+
+export interface Workspace {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+  readonly role: string;
+}
+
+/** The signed-in user and their workspaces. Self-hosted instances without tenancy have no workspaces. */
+export interface Session {
+  readonly user: AdminUser & { readonly isInstanceAdmin?: boolean };
+  readonly workspaces: ReadonlyArray<Workspace>;
+  readonly activeWorkspaceId: string | null;
+}
+
+export interface Instance {
+  readonly cloud: boolean;
+  readonly signupOpen: boolean;
 }
 
 export interface Issue {
@@ -115,7 +136,22 @@ export interface CollectionInput {
 }
 
 export const api = {
-  me: () => request<AdminUser>(`${admin}/me`),
+  session: async (): Promise<Session> => {
+    const [tenancy, legacy] = await Promise.allSettled([
+      request<Session>("/api/v1/me"),
+      request<AdminUser>(`${admin}/me`),
+    ]);
+    if (tenancy.status === "fulfilled") return tenancy.value;
+    if (legacy.status === "fulfilled") return { user: legacy.value, workspaces: [], activeWorkspaceId: null };
+    throw tenancy.reason instanceof ApiError && tenancy.reason.status !== 404 ? tenancy.reason : legacy.reason;
+  },
+  instance: () =>
+    request<Instance>("/api/v1/instance").catch((error) => {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }),
+  setActiveWorkspace: (organizationId: string) =>
+    request<unknown>("/api/auth/organization/set-active", { method: "POST", body: { organizationId } }),
   collections: () => request<{ data: ReadonlyArray<Collection> }>(`${admin}/collections`).then((r) => r.data),
   createCollection: (input: CollectionInput) =>
     request<Collection>(`${admin}/collections`, { method: "POST", body: input }),
@@ -139,9 +175,22 @@ export const api = {
   unpublish: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}/unpublish`, { method: "POST" }),
   signIn: (email: string, password: string) =>
     request<unknown>("/api/auth/sign-in/email", { method: "POST", body: { email, password } }),
-  signUp: (name: string, email: string, password: string) =>
-    request<unknown>("/api/auth/sign-up/email", { method: "POST", body: { name, email, password } }),
+  signUp: (name: string, email: string, password: string, callbackURL = "/verified") =>
+    request<{ token: string | null }>("/api/auth/sign-up/email", {
+      method: "POST",
+      body: { name, email, password, callbackURL },
+    }),
   signOut: () => request<unknown>("/api/auth/sign-out", { method: "POST", body: {} }),
+  updateUser: (input: { readonly name: string }) =>
+    request<unknown>("/api/auth/update-user", { method: "POST", body: input }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<unknown>("/api/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }),
+  requestPasswordReset: (email: string, redirectTo: string) =>
+    request<unknown>("/api/auth/request-password-reset", { method: "POST", body: { email, redirectTo } }),
+  resetPassword: (token: string, newPassword: string) =>
+    request<unknown>("/api/auth/reset-password", { method: "POST", body: { token, newPassword } }),
+  sendVerificationEmail: (email: string, callbackURL: string) =>
+    request<unknown>("/api/auth/send-verification-email", { method: "POST", body: { email, callbackURL } }),
 };
 
 /** Issues for one field path, e.g. "body.data.title" or "body.slug". */
@@ -159,3 +208,9 @@ export async function signedIn<T>(promise: Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+/** Base path of the public read API, scoped to the active workspace when the instance has tenancy. */
+export const publicApiBase = (session: Session) => {
+  const active = session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId);
+  return active ? `/api/v1/w/${active.slug}` : "/api/v1";
+};

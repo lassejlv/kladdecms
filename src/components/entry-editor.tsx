@@ -1,17 +1,17 @@
 import { Link, useBlocker, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, type Collection, type Entry, type FieldDefinition, issuesByPath } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
-import { renderMarkdown } from "../lib/markdown";
 import { slugify, timeAgo } from "../lib/text";
 import { ChevronRightIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
+import { MarkdownField } from "./markdown-field";
 import { BarTitle, PageBar } from "./page-bar";
-import { type SaveState, SaveStateLine } from "./save-state";
+import { SaveStateLine, type StatusLine } from "./save-state";
 import { StatusBadge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ConfirmDialog, Dialog } from "./ui/dialog";
-import { Field, fieldSurface, Input, Textarea } from "./ui/field";
+import { Field, fieldSurface, Input } from "./ui/field";
 import { Menu, MenuItem } from "./ui/menu";
 import { Select } from "./ui/select";
 import { Switch } from "./ui/switch";
@@ -24,16 +24,23 @@ interface Snapshot {
 }
 
 const same = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
+const autosaveDelay = 1200;
+const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-/** Create or edit an entry: a reading column for its fields and an inspector for its properties. */
+/**
+ * Create or edit an entry. Drafts autosave and Publish is the primary action. A published entry
+ * holds edits as unsaved changes until Update (or Discard), because saving changes the live API.
+ */
 export function EntryEditor({
   collection,
   entry,
   references,
+  apiBase,
 }: {
   readonly collection: Collection;
   readonly entry?: Entry;
   readonly references: ReferenceOptions;
+  readonly apiBase: string;
 }) {
   const router = useRouter();
   const navigate = useNavigate();
@@ -47,28 +54,32 @@ export function EntryEditor({
   const [saved, setSaved] = useState(initial);
   const [form, setForm] = useState(initial);
   const [slugEdited, setSlugEdited] = useState(Boolean(entry));
-  const [state, setState] = useState<SaveState>("idle");
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [pending, setPending] = useState<"save" | "publish" | "unpublish" | "delete" | null>(null);
+  const [pending, setPending] = useState<"save" | "publish" | "update" | "unpublish" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const leaving = useRef(false);
 
   const dirty = !same(form, saved);
+  const published = current?.status === "published";
   const blocker = useBlocker({
     shouldBlockFn: () => dirty && !leaving.current,
     enableBeforeUnload: () => dirty && !leaving.current,
     withResolver: true,
   });
 
-  const setValue = (field: FieldDefinition, value: string | boolean) => {
-    setForm((previous) => {
-      const values = { ...previous.values, [field.name]: value };
-      const slug = !slugEdited && field === title && typeof value === "string" ? slugify(value) : previous.slug;
-      return { slug, values };
-    });
-    setState("dirty");
+  const edit = (next: (previous: Snapshot) => Snapshot) => {
+    setForm(next);
+    setFailed(false);
   };
+
+  const setValue = (field: FieldDefinition, value: string | boolean) =>
+    edit((previous) => ({
+      slug: !slugEdited && field === title && typeof value === "string" ? slugify(value) : previous.slug,
+      values: { ...previous.values, [field.name]: value },
+    }));
 
   const fail = (error: unknown) => {
     const byPath = issuesByPath(error);
@@ -77,38 +88,41 @@ export function EntryEditor({
     const fieldIssue = Object.keys(byPath).some((path) => /^(body\.)?data\.|^body\.slug$/.test(path));
     setFormError(
       fieldIssue
-        ? "Fix the highlighted fields and save again."
+        ? "Fix the highlighted fields to save."
         : error instanceof ApiError
           ? error.message
-          : "Couldn't save. Try again.",
+          : "Couldn't save. Check your connection and try again.",
     );
-    setState("failed");
+    setFailed(true);
   };
 
   const persist = async (): Promise<Entry | null> => {
-    const input = { slug: form.slug.trim(), data: toEntryData(fields, form.values) };
     const snapshot = form;
-    setIssues({});
-    setFormError(null);
-    setState("saving");
+    const input = { slug: snapshot.slug.trim(), data: toEntryData(fields, snapshot.values) };
+    setSaving(true);
     try {
       const result = current
-        ? !same(snapshot, saved)
-          ? await api.updateEntry(current.id, input)
-          : current
+        ? same(snapshot, saved)
+          ? current
+          : await api.updateEntry(current.id, input)
         : await api.createEntry(collection.slug, input);
       setSaved(snapshot);
       setCurrent(result);
-      setState("saved");
+      setIssues({});
+      setFormError(null);
+      setFailed(false);
       return result;
     } catch (error) {
       fail(error);
       return null;
+    } finally {
+      setSaving(false);
     }
   };
 
-  const goTo = async (result: Entry) => {
+  const open = async (result: Entry) => {
     leaving.current = true;
+    await router.invalidate({ sync: true });
     await navigate({
       to: "/collections/$collection/entries/$id",
       params: { collection: collection.slug, id: result.id },
@@ -116,65 +130,90 @@ export function EntryEditor({
     });
   };
 
-  const save = async () => {
+  const run = async (kind: NonNullable<typeof pending>, action: () => Promise<void>) => {
     if (pending) return;
-    setPending("save");
-    const result = await persist();
-    setPending(null);
-    if (result && !entry) await goTo(result);
-  };
-
-  const publish = async () => {
-    if (pending) return;
-    setPending("publish");
-    const result = await persist();
-    if (!result) return setPending(null);
+    setPending(kind);
     try {
-      setCurrent(await api.publish(result.id));
-      setState("saved");
-      if (!entry) await goTo(result);
-    } catch (error) {
-      fail(error);
-    }
-    setPending(null);
-  };
-
-  const unpublish = async () => {
-    if (!current || pending) return;
-    setPending("unpublish");
-    try {
-      setCurrent(await api.unpublish(current.id));
-    } catch (error) {
-      fail(error);
-    }
-    setPending(null);
-  };
-
-  const remove = async () => {
-    if (!current) return;
-    setPending("delete");
-    try {
-      await api.deleteEntry(current.id);
-      leaving.current = true;
-      await router.invalidate();
-      await navigate({ to: "/collections/$collection", params: { collection: collection.slug } });
-    } catch (error) {
-      setConfirmDelete(false);
+      await action();
+    } finally {
       setPending(null);
-      fail(error);
     }
   };
 
-  const actions = useRef({ save, publish, published: false });
-  actions.current = { save, publish, published: current?.status === "published" };
+  const saveDraft = () =>
+    run("save", async () => {
+      const result = await persist();
+      if (result && !entry) await open(result);
+    });
+
+  const publish = () =>
+    run("publish", async () => {
+      const result = await persist();
+      if (!result) return;
+      try {
+        setCurrent(await api.publish(result.id));
+        if (entry) await router.invalidate({ sync: true });
+        else await open(result);
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  const update = () =>
+    run("update", async () => {
+      await persist();
+    });
+
+  const discard = () => {
+    setForm(saved);
+    setIssues({});
+    setFormError(null);
+    setFailed(false);
+  };
+
+  const unpublish = () =>
+    run("unpublish", async () => {
+      if (!current) return;
+      try {
+        setCurrent(await api.unpublish(current.id));
+        await router.invalidate({ sync: true });
+      } catch (error) {
+        fail(error);
+      }
+    });
+
+  const remove = () =>
+    run("delete", async () => {
+      if (!current) return;
+      try {
+        await api.deleteEntry(current.id);
+        leaving.current = true;
+        await router.invalidate({ sync: true });
+        await navigate({ to: "/collections/$collection", params: { collection: collection.slug } });
+      } catch (error) {
+        setConfirmDelete(false);
+        fail(error);
+      }
+    });
+
+  const autosave = current?.status === "draft" && dirty && !failed && !pending && !saving;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart the timer on every edit; persist reads the latest form
+  useEffect(() => {
+    if (!autosave) return;
+    const timer = setTimeout(() => void persist(), autosaveDelay);
+    return () => clearTimeout(timer);
+  }, [autosave, form]);
+
+  const actions = useRef({ saveDraft, publish, update, published });
+  actions.current = { saveDraft, publish, update, published };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      const { save, publish, published } = actions.current;
+      const { saveDraft, publish, update, published } = actions.current;
       if (event.key.toLowerCase() === "s") {
         event.preventDefault();
-        void (published ? publish() : save());
-      } else if (event.key === "Enter") {
+        void (published ? update() : saveDraft());
+      } else if (event.key === "Enter" && !published) {
         event.preventDefault();
         void publish();
       }
@@ -183,40 +222,37 @@ export function EntryEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const published = current?.status === "published";
   const heading = current
     ? entryTitle({ slug: form.slug, data: toEntryData(fields, form.values) }, collection)
     : "New entry";
 
+  const line: StatusLine | null = saving
+    ? { text: "Saving…", shimmer: true }
+    : failed
+      ? { text: "Not saved", tone: "danger" }
+      : !current
+        ? null
+        : published
+          ? dirty
+            ? { text: "Unsaved changes", tone: "warning" }
+            : { text: `Published ${current.publishedAt ? timeAgo(current.publishedAt) : ""} · no changes` }
+          : dirty
+            ? { text: "Unsaved changes" }
+            : { text: `Saved · ${timeAgo(current.updatedAt).toLowerCase()}` };
+
+  const endpoint = `${apiBase}/collections/${collection.slug}/entries/${form.slug || saved.slug}`;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" data-entry={entry?.id}>
       <PageBar
         actions={
-          <>
-            {published ? (
-              <Button
-                variant="primary"
-                onClick={publish}
-                loading={pending === "publish"}
-                disabled={!dirty && state !== "failed"}
-              >
-                Save changes
-              </Button>
-            ) : (
-              <>
-                <Button
-                  onClick={save}
-                  loading={pending === "save"}
-                  disabled={Boolean(current) && !dirty && state !== "failed"}
-                >
-                  Save draft
+          published ? (
+            <>
+              {dirty ? (
+                <Button variant="ghost-muted" onClick={discard} disabled={Boolean(pending)}>
+                  Discard
                 </Button>
-                <Button variant="primary" onClick={publish} loading={pending === "publish"}>
-                  Publish
-                </Button>
-              </>
-            )}
-            {published ? (
+              ) : null}
               <Menu
                 trigger={
                   <Button icon aria-label="More actions">
@@ -226,8 +262,22 @@ export function EntryEditor({
               >
                 <MenuItem onClick={unpublish}>Unpublish</MenuItem>
               </Menu>
-            ) : null}
-          </>
+              <Button variant="primary" onClick={update} loading={pending === "update"} disabled={!dirty}>
+                Update
+              </Button>
+            </>
+          ) : (
+            <>
+              {current ? null : (
+                <Button onClick={saveDraft} loading={pending === "save"}>
+                  Save draft
+                </Button>
+              )}
+              <Button variant="primary" onClick={publish} loading={pending === "publish"}>
+                Publish
+              </Button>
+            </>
+          )
         }
       >
         <Link
@@ -239,7 +289,7 @@ export function EntryEditor({
         </Link>
         <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
         <BarTitle>{heading}</BarTitle>
-        <SaveStateLine state={state === "dirty" && !current ? "idle" : state} />
+        <SaveStateLine line={line} />
       </PageBar>
 
       <div className="flex min-h-0 flex-1">
@@ -273,6 +323,7 @@ export function EntryEditor({
                 value={form.values[field.name] ?? ""}
                 error={issues[`data.${field.name}`] ?? issues[`body.data.${field.name}`]}
                 options={field.type === "reference" ? (references[field.collection] ?? []) : []}
+                referenceName={field.type === "reference" ? field.collection : undefined}
                 onChange={(value) => setValue(field, value)}
               />
             ))}
@@ -294,9 +345,9 @@ export function EntryEditor({
               placeholder="my-entry"
               aria-invalid={issues["body.slug"] ? true : undefined}
               onChange={(event) => {
-                setForm((previous) => ({ ...previous, slug: event.target.value }));
+                const slug = event.target.value;
+                edit((previous) => ({ ...previous, slug }));
                 setSlugEdited(true);
-                setState("dirty");
               }}
               className={cn(
                 fieldSurface,
@@ -309,33 +360,42 @@ export function EntryEditor({
               {issues["body.slug"]}
             </p>
           ) : null}
+          <Property label="Collection">
+            <span className="truncate">{collection.name}</span>
+          </Property>
           {current ? (
             <>
+              <Property label="Created">
+                <time dateTime={current.createdAt}>{dateTime.format(new Date(current.createdAt))}</time>
+              </Property>
               <Property label="Updated">
                 <time dateTime={current.updatedAt}>{timeAgo(current.updatedAt)}</time>
               </Property>
               <Property label="Published">
                 {current.publishedAt ? (
-                  <time dateTime={current.publishedAt}>{timeAgo(current.publishedAt)}</time>
+                  <time dateTime={current.publishedAt}>{dateTime.format(new Date(current.publishedAt))}</time>
                 ) : (
                   <span className="text-fg-subtle">Never</span>
                 )}
               </Property>
-              <Property label="Created">
-                <time dateTime={current.createdAt}>{timeAgo(current.createdAt)}</time>
+              <div className="my-3 h-px bg-line" />
+              <h2 className="m-0 mb-2 font-medium text-sm">API</h2>
+              <Property label="ID">
+                <span className="min-w-0 truncate font-mono text-xs">{current.id}</span>
               </Property>
-              <Property label="Id">
-                <span className="truncate font-mono text-fg-muted text-xs">{current.id}</span>
+              <Property label="Endpoint">
+                <span className="min-w-0 flex-1 truncate font-mono text-xs" title={endpoint}>
+                  {endpoint}
+                </span>
+                <CopyText value={endpoint} />
               </Property>
+              <div className="mt-auto -ml-2.5 pt-4">
+                <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
+                  <TrashIcon />
+                  Delete entry
+                </Button>
+              </div>
             </>
-          ) : null}
-          {current ? (
-            <div className="mt-auto -ml-2.5 pt-4">
-              <Button variant="danger-ghost" onClick={() => setConfirmDelete(true)}>
-                <TrashIcon />
-                Delete entry
-              </Button>
-            </div>
           ) : null}
         </aside>
       </div>
@@ -344,7 +404,7 @@ export function EntryEditor({
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title="Delete this entry?"
-        description={`"${heading}" is removed for good.${published ? " Its published page stops resolving." : ""}`}
+        description={`"${heading}" is removed for good.${published ? " Its published API response stops resolving." : ""}`}
         confirmLabel="Delete entry"
         pending={pending === "delete"}
         onConfirm={remove}
@@ -371,6 +431,24 @@ export function EntryEditor({
   );
 }
 
+function CopyText({ value }: { readonly value: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
+      className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
 function Property({
   label,
   htmlFor,
@@ -378,14 +456,14 @@ function Property({
 }: {
   readonly label: string;
   readonly htmlFor?: string;
-  readonly children: React.ReactNode;
+  readonly children: ReactNode;
 }) {
   return (
     <div className="grid min-h-8 grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
       <label htmlFor={htmlFor} className="text-fg-muted">
         {label}
       </label>
-      <div className="flex min-w-0 items-center gap-1.5 truncate">{children}</div>
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -396,6 +474,7 @@ function FieldControl({
   value,
   error,
   options,
+  referenceName,
   onChange,
 }: {
   readonly field: FieldDefinition;
@@ -403,6 +482,7 @@ function FieldControl({
   readonly value: string | boolean;
   readonly error: string | undefined;
   readonly options: ReadonlyArray<{ value: string; label: string }>;
+  readonly referenceName: string | undefined;
   readonly onChange: (value: string | boolean) => void;
 }) {
   const id = `field-${field.name}`;
@@ -456,10 +536,17 @@ function FieldControl({
       );
     case "reference":
       return (
-        <Field label={label} htmlFor={id} error={error} help={optional}>
+        <Field
+          label={label}
+          htmlFor={id}
+          error={error}
+          help={[optional, referenceName ? `References an entry in ${referenceName}` : undefined]
+            .filter(Boolean)
+            .join(" · ")}
+        >
           <Select
             id={id}
-            className="w-full max-w-80"
+            className="w-full"
             value={text || null}
             invalid={Boolean(error)}
             placeholder={options.length ? "Choose an entry…" : "No entries to choose from"}
@@ -515,13 +602,8 @@ function FieldControl({
           label={label}
           htmlFor={id}
           error={error}
-          help={
-            field.type === "text" && field.maxLength
-              ? `${text.length} / ${field.maxLength}`
-              : field.type === "slug"
-                ? "Lowercase letters, numbers and dashes"
-                : optional
-          }
+          counter={field.type === "text" && field.maxLength ? `${text.length} / ${field.maxLength}` : undefined}
+          help={field.type === "slug" ? "Lowercase letters, numbers and dashes" : optional}
         >
           <Input
             id={id}
@@ -533,72 +615,4 @@ function FieldControl({
         </Field>
       );
   }
-}
-
-function MarkdownField({
-  id,
-  label,
-  value,
-  error,
-  onChange,
-}: {
-  readonly id: string;
-  readonly label: string;
-  readonly value: string;
-  readonly error: string | undefined;
-  readonly onChange: (value: string) => void;
-}) {
-  const [preview, setPreview] = useState(false);
-  const html = useMemo(() => (preview ? renderMarkdown(value) : ""), [preview, value]);
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label htmlFor={id} className="font-medium text-sm leading-none">
-          {label}
-        </label>
-        <div className="flex gap-4" role="tablist" aria-label={`${label} view`}>
-          {(["Write", "Preview"] as const).map((tab) => {
-            const active = (tab === "Preview") === preview;
-            return (
-              <button
-                key={tab}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setPreview(tab === "Preview")}
-                className={cn(
-                  "cursor-pointer border-0 border-b border-transparent bg-transparent p-0 pb-0.5 font-medium text-xs",
-                  active ? "border-fg text-fg" : "text-fg-muted hover:text-fg",
-                )}
-              >
-                {tab}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      {preview ? (
-        value.trim() ? (
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: renderMarkdown escapes all input before adding markup
-          <div className="prose min-h-24 py-1" dangerouslySetInnerHTML={{ __html: html }} />
-        ) : (
-          <p className="m-0 min-h-24 py-1 text-fg-subtle">Nothing to preview yet.</p>
-        )
-      ) : (
-        <Textarea
-          id={id}
-          value={value}
-          placeholder="Write in Markdown"
-          aria-invalid={error ? true : undefined}
-          onChange={(event) => onChange(event.target.value)}
-          className="min-h-48 text-[15px] leading-6"
-        />
-      )}
-      {error ? (
-        <p role="alert" className="m-0 text-danger text-xs">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
 }

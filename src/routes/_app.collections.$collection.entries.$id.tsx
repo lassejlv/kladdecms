@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { EntryEditor } from "../components/entry-editor";
 import { api, signedIn } from "../lib/api";
 import { loadReferences } from "../lib/references";
-import { useCollection } from "./_app";
+import { useCollection, usePublicApiBase } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/$collection/entries/$id")({
   loader: async ({ params, parentMatchPromise }) => {
@@ -26,6 +26,7 @@ function EditEntry() {
   const { collection: slug } = Route.useParams();
   const { entry, references } = Route.useLoaderData();
   const collection = useCollection(slug);
+  const apiBase = usePublicApiBase();
   if (!collection || entry.collection !== collection.slug) throw notFound();
-  return <EntryEditor key={entry.id} collection={collection} entry={entry} references={references} />;
+  return <EntryEditor key={entry.id} collection={collection} entry={entry} references={references} apiBase={apiBase} />;
 }

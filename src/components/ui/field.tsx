@@ -53,17 +53,21 @@ export interface FieldProps {
   readonly htmlFor?: string;
   readonly help?: ReactNode;
   readonly error?: string | undefined;
+  readonly counter?: string | undefined;
   readonly children: ReactNode;
   readonly className?: string;
 }
 
 /** Label, control, then help or the error from the API, 8px apart. */
-export function Field({ label, htmlFor, help, error, children, className }: FieldProps) {
+export function Field({ label, htmlFor, help, error, counter, children, className }: FieldProps) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)}>
-      <label htmlFor={htmlFor} className="font-medium text-fg text-sm leading-[18px] [overflow-wrap:anywhere]">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={htmlFor} className="font-medium text-fg text-sm leading-[18px] [overflow-wrap:anywhere]">
+          {label}
+        </label>
+        {counter ? <span className="shrink-0 text-fg-subtle text-xs tabular-nums">{counter}</span> : null}
+      </div>
       {children}
       {error ? (
         <p role="alert" className="text-danger text-xs">

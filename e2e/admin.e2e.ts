@@ -46,31 +46,29 @@ test("create a collection, create an entry, see validation inline, then publish"
   await signIn(page);
   await page.getByRole("link", { name: "New collection" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Blog posts");
-  await expect(page.getByLabel("Slug")).toHaveValue("blog-posts");
+  await expect(page.getByLabel("API slug")).toHaveValue("blog-posts");
 
   await page.getByRole("button", { name: "Add field" }).click();
+  await page.getByRole("menuitem", { name: /Number/ }).click();
   const rating = page.getByRole("listitem", { name: "Field 2" });
   await rating.getByLabel("Label").fill("Rating");
-  await rating.getByLabel("Type").click();
-  await page.getByRole("option", { name: "Number" }).click();
   await rating.getByLabel("Max", { exact: true }).fill("5");
 
   await page.getByRole("button", { name: "Add field" }).click();
+  await page.getByRole("menuitem", { name: /Markdown/ }).click();
   const body = page.getByRole("listitem", { name: "Field 3" });
   await body.getByLabel("Label").fill("Body");
   await body.getByLabel("API name").fill("1body");
-  await body.getByLabel("Type").click();
-  await page.getByRole("option", { name: "Markdown" }).click();
 
   await page.getByRole("button", { name: "Create collection" }).click();
-  await expect(body.getByRole("alert")).toContainText("Expected a field name");
+  await expect(body.getByRole("alert").first()).toContainText("Expected a field name");
   await body.getByLabel("API name").fill("body");
   await page.getByRole("button", { name: "Create collection" }).click();
 
   await expect(page).toHaveURL(/\/collections\/blog-posts$/);
   await expect(page.getByText("No entries yet.")).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Collections" }).getByRole("link", { name: "Blog posts" }),
+    page.getByRole("navigation", { name: "Collections" }).getByRole("link", { name: /Blog posts/ }),
   ).toBeVisible();
 
   await page.getByRole("link", { name: "New entry" }).click();
@@ -85,9 +83,15 @@ test("create a collection, create an entry, see validation inline, then publish"
   await page.getByLabel("Rating").fill("4");
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page).toHaveURL(/\/collections\/blog-posts\/entries\/(?!new)[^/]+$/);
+  await expect(page.locator("[data-entry]")).toBeVisible();
   const inspector = page.getByRole("complementary", { name: "Entry properties" });
   await expect(inspector.getByText("Published", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
+
+  await page.getByLabel("Rating").fill("5");
+  await expect(page.getByRole("status")).toContainText("Unsaved changes");
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByLabel("Rating")).toHaveValue("4");
 
   await page.getByRole("tab", { name: "Preview" }).click();
   await expect(page.locator(".prose strong")).toHaveText("god");
@@ -95,9 +99,24 @@ test("create a collection, create an entry, see validation inline, then publish"
   await page.getByRole("link", { name: "Blog posts" }).first().click();
   const row = page.getByRole("row", { name: /Blåbærgrød på Færøerne/ });
   await expect(row.getByText("Published")).toBeVisible();
+  await expect(page.getByText("1 entry")).toBeVisible();
 
-  await page.getByRole("link", { name: "Drafts" }).click();
+  await page.getByLabel("Filter by status").click();
+  await page.getByRole("option", { name: "Status: Draft" }).click();
   await expect(page.getByText("No drafts.")).toBeVisible();
+});
+
+test("drafts autosave", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: "New entry" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Kladde om æbleskiver");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/entries\/(?!new)[^/]+$/);
+  await expect(page.locator("[data-entry]")).toBeVisible();
+  await page.getByRole("textbox", { name: "Title" }).fill("Kladde om æbleskiver og gløgg");
+  await expect(page.getByRole("status")).toContainText("Saved");
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Kladde om æbleskiver og gløgg");
 });
 
 test("the command palette jumps to an entry", async ({ page }) => {
@@ -105,6 +124,68 @@ test("the command palette jumps to an entry", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Blog posts" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search collections and entries" }).fill("blåbær");
+  await expect(page.getByRole("option", { name: /Blåbærgrød på Færøerne/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Title")).toHaveValue("Blåbærgrød på Færøerne");
+});
+
+test("with tenancy, the sidebar header switches workspaces", async ({ page }) => {
+  const workspaces = [
+    { id: "ws_1", name: "Kladde", slug: "kladde", role: "owner" },
+    { id: "ws_2", name: "Ærø Turistforening", slug: "aeroe-turist", role: "member" },
+  ];
+  let active = "ws_1";
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({
+      json: {
+        user: { id: "u1", email: adminEmail, name: "Lasse Vestergaard", isInstanceAdmin: true },
+        workspaces,
+        activeWorkspaceId: active,
+      },
+    }),
+  );
+  await page.route("**/api/auth/organization/set-active", async (route) => {
+    active = (route.request().postDataJSON() as { organizationId: string }).organizationId;
+    await route.fulfill({ json: {} });
+  });
+
+  await signIn(page);
+  const switcher = page.getByRole("button", { name: /Kladde kladde/ });
+  await expect(switcher).toBeVisible();
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /Ærø Turistforening/ }).click();
+  await expect.poll(() => active).toBe("ws_2");
+  await expect(page.getByRole("button", { name: /Ærø Turistforening aeroe-turist/ })).toBeVisible();
+});
+
+test("password reset and email verification screens", async ({ page }) => {
+  await page.route("**/api/auth/request-password-reset", (route) => route.fulfill({ json: { status: true } }));
+  await page.route("**/api/auth/reset-password", (route) => route.fulfill({ json: { status: true } }));
+  await page.route("**/api/v1/instance", (route) => route.fulfill({ json: { cloud: true, signupOpen: true } }));
+  await page.route("**/api/auth/sign-up/email", (route) =>
+    route.fulfill({ json: { token: null, user: { id: "u2", email: "ny@example.com", name: "Ny" } } }),
+  );
+
+  await page.goto("/sign-in");
+  await page.getByRole("link", { name: "Forgot password?" }).click();
+  await page.getByLabel("Email").fill(adminEmail);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  await page.goto("/reset-password?token=abc123");
+  await page.getByLabel("New password").fill("another-horse-battery");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Your password is changed.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.getByLabel("Name").fill("Ny Bruger");
+  await page.getByLabel("Email").fill("ny@example.com");
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+
+  await page.goto("/reset-password?error=INVALID_TOKEN");
+  await expect(page.getByRole("heading", { name: "This link has expired" })).toBeVisible();
+  await page.goto("/verified");
+  await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
 });

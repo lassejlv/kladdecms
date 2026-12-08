@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { EntryEditor } from "../components/entry-editor";
 import { loadReferences } from "../lib/references";
-import { useCollection } from "./_app";
+import { useCollection, usePublicApiBase } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/$collection/entries/new")({
   head: () => ({ meta: [{ title: "New entry · kladdecms" }] }),
@@ -21,6 +21,7 @@ function NewEntry() {
   const { collection: slug } = Route.useParams();
   const { references } = Route.useLoaderData();
   const collection = useCollection(slug);
+  const apiBase = usePublicApiBase();
   if (!collection) throw notFound();
-  return <EntryEditor key={collection.slug} collection={collection} references={references} />;
+  return <EntryEditor key={collection.slug} collection={collection} references={references} apiBase={apiBase} />;
 }

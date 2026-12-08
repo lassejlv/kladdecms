@@ -1,9 +1,17 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import type { AdminUser, Collection } from "../lib/api";
-import { api } from "../lib/api";
+import { api, type Collection, type Session, type Workspace } from "../lib/api";
 import { cn } from "../lib/cn";
 import { firstName } from "../lib/text";
-import { ChevronUpDownIcon, LayersIcon, LogOutIcon, PlusIcon, SearchIcon } from "./icons";
+import {
+  CheckIcon,
+  ChevronUpDownIcon,
+  FolderIcon,
+  GlobeIcon,
+  LogOutIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+} from "./icons";
 import { Kbd } from "./ui/badge";
 import { buttonClass } from "./ui/button";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
@@ -11,16 +19,72 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
 const rowClass =
   "flex h-8 min-w-0 items-center gap-2 rounded-item px-2 text-fg-secondary no-underline hover:bg-fill hover:text-fg [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-icon";
 
+const logoClass = "grid size-7 shrink-0 place-items-center rounded-control bg-fg font-medium text-[13px] text-ground";
+
+function WorkspaceSwitcher({ session }: { readonly session: Session }) {
+  const router = useRouter();
+  const active =
+    session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId) ?? session.workspaces[0];
+
+  if (!active) {
+    return (
+      <div className="flex h-12 items-center gap-2 px-2">
+        <span className={logoClass}>k</span>
+        <span className="truncate font-medium">kladdecms</span>
+      </div>
+    );
+  }
+
+  const switchTo = async (workspace: Workspace) => {
+    if (workspace.id === active.id) return;
+    await api.setActiveWorkspace(workspace.id);
+    await router.invalidate({ sync: true });
+    await router.navigate({ to: "/" });
+  };
+
+  return (
+    <Menu
+      align="start"
+      width="w-60"
+      trigger={
+        <button
+          type="button"
+          className="flex h-12 w-full min-w-0 cursor-pointer items-center gap-2 rounded-item bg-transparent px-2 text-left hover:bg-fill focus-visible:ring-3 focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-fg-icon"
+        >
+          <span className={logoClass}>{active.name.slice(0, 1).toUpperCase()}</span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium">{active.name}</span>
+            <span className="truncate text-fg-muted text-xs">{active.slug}</span>
+          </span>
+          <ChevronUpDownIcon />
+        </button>
+      }
+    >
+      <MenuLabel>Workspaces</MenuLabel>
+      {session.workspaces.map((workspace) => (
+        <MenuItem key={workspace.id} onClick={() => switchTo(workspace)}>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate">{workspace.name}</span>
+            <span className="truncate text-fg-subtle text-xs">{workspace.slug}</span>
+          </span>
+          {workspace.id === active.id ? <CheckIcon /> : null}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
 export function Sidebar({
-  user,
+  session,
   collections,
   onSearch,
 }: {
-  readonly user: AdminUser;
+  readonly session: Session;
   readonly collections: ReadonlyArray<Collection>;
   readonly onSearch: () => void;
 }) {
   const params = useParams({ strict: false }) as { collection?: string };
+  const { user } = session;
   const router = useRouter();
 
   const signOut = async () => {
@@ -30,12 +94,7 @@ export function Sidebar({
 
   return (
     <aside className="flex w-sidebar shrink-0 flex-col gap-1 p-2" aria-label="Sidebar">
-      <div className="flex h-12 items-center gap-2 px-2">
-        <span className="grid size-7 place-items-center rounded-control bg-fg font-medium text-[13px] text-ground">
-          k
-        </span>
-        <span className="truncate font-medium">kladdecms</span>
-      </div>
+      <WorkspaceSwitcher session={session} />
       <button
         type="button"
         onClick={onSearch}
@@ -67,12 +126,35 @@ export function Sidebar({
               aria-current={active ? "page" : undefined}
               className={cn(rowClass, active && "bg-fill-selected text-fg [&_svg]:text-fg")}
             >
-              <LayersIcon />
-              <span className="truncate">{collection.name}</span>
+              <FolderIcon />
+              <span className="min-w-0 flex-1 truncate">{collection.name}</span>
+              {collection.entryCount === undefined ? null : (
+                <span className="shrink-0 text-fg-subtle text-xs tabular-nums">{collection.entryCount}</span>
+              )}
             </Link>
           );
         })}
       </nav>
+      <Link
+        to="/settings"
+        search={{ tab: "api" }}
+        className={cn(rowClass, "mt-2")}
+        activeOptions={{ includeSearch: true }}
+        activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
+      >
+        <GlobeIcon />
+        Public API
+      </Link>
+      <Link
+        to="/settings"
+        search={{ tab: "account" }}
+        className={rowClass}
+        activeOptions={{ includeSearch: true }}
+        activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
+      >
+        <SettingsIcon />
+        Settings
+      </Link>
       <Menu
         side="top"
         align="start"
