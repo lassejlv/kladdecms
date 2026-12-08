@@ -95,3 +95,7 @@ Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `m
 | GET    | `/entries`                               | Newest first, `?collection=<slug>&limit=1..100&cursor` → `{ data, nextCursor }` |
 | GET    | `/entries/:id`                           | One entry by id                                                                 |
 | GET    | `/collections/:collection/entries/:slug` | One entry by slug                                                               |
+
+## License
+
+[MIT](LICENSE)
