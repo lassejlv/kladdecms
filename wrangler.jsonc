@@ -25,16 +25,18 @@
     "MEDIA_MAX_FILE_MB": "25",
     "MEDIA_QUOTA_MB": "1024",
     // X-Kladde-StorageRegion: the D1 primary's region (fallback when a query reports none) and the media bucket's location.
-    "D1_REGION": "ENAM",
+    "D1_REGION": "WEUR",
     "R2_REGION": "WEUR"
   },
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
   "d1_databases": [
     {
+      // Moved to Western Europe on 2026-12-08 (LAS-437). The old ENAM database "kladdecms"
+      // (d841598d-35a6-4dd1-97fb-2963b01fe8d3) is kept untouched until Lasse deletes it.
       "binding": "DB",
-      "database_name": "kladdecms",
-      "database_id": "d841598d-35a6-4dd1-97fb-2963b01fe8d3",
+      "database_name": "kladdecms-weur",
+      "database_id": "a2e9674b-3fd1-4a36-8734-f0e293fb061d",
       "migrations_dir": "drizzle"
     }
   ]
