@@ -9,7 +9,14 @@ import {
 } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
-import { type ApiError, NotFound, toErrorResponse, ValidationFailed, versionControlDisabled } from "../api/errors";
+import {
+  type ApiError,
+  NotFound,
+  ReadOnly,
+  toErrorResponse,
+  ValidationFailed,
+  versionControlDisabled,
+} from "../api/errors";
 import { contentLayer } from "../api/handler";
 import { organization } from "../db/schema";
 import { Slug } from "../domain/fields";
@@ -19,6 +26,7 @@ import { ChangeRequests, OpenChangeRequest } from "../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { createDb, Db } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
+import { isReadOnly, readOnlyMessage } from "../services/maintenance";
 import { Storage } from "../services/storage";
 import { hasClientAccess } from "../services/workspaces";
 
@@ -86,6 +94,9 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       Effect.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env))),
       Effect.runPromise,
     );
+  /** A write tool's run: refused during read-only maintenance, before it reaches the database. */
+  const runWrite: typeof run = (program, ref) =>
+    isReadOnly(env) ? Promise.resolve(toolError(new ReadOnly({ message: readOnlyMessage }))) : run(program, ref);
   const read = { readOnlyHint: true, openWorldHint: false } as const;
   const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 
@@ -189,7 +200,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ collection, ref, ...entry }) =>
-      run(
+      runWrite(
         Entries.use((entries) => entries.create(collection, entry)),
         ref,
       ),
@@ -206,7 +217,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ id, ref, ...changes }) =>
-      run(
+      runWrite(
         Entries.use((entries) => entries.update(id, changes)),
         ref,
       ),
@@ -222,7 +233,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ id, ref }) =>
-      run(
+      runWrite(
         Entries.use((entries) => entries.publish(id)),
         ref,
       ),
@@ -238,7 +249,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ id, ref }) =>
-      run(
+      runWrite(
         Entries.use((entries) => entries.unpublish(id)),
         ref,
       ),
@@ -255,7 +266,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ ref, ...collection }) =>
-      run(
+      runWrite(
         Collections.use((collections) => collections.create(collection)),
         ref,
       ),
@@ -272,7 +283,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       scopeChallenge: writeScope,
     },
     ({ collection, ref, ...changes }) =>
-      run(
+      runWrite(
         Collections.use((collections) => collections.update(collection, changes)),
         ref,
       ),
@@ -303,7 +314,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
         annotations: write,
         scopeChallenge: writeScope,
       },
-      (branch) => run(Branches.use((branches) => branches.create(branch))),
+      (branch) => runWrite(Branches.use((branches) => branches.create(branch))),
     );
 
     server.registerTool(
@@ -316,7 +327,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
         annotations: write,
         scopeChallenge: writeScope,
       },
-      (request) => run(ChangeRequests.use((requests) => requests.open(request))),
+      (request) => runWrite(ChangeRequests.use((requests) => requests.open(request))),
     );
   }
 

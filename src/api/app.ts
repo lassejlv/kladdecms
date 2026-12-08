@@ -1,9 +1,10 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { cors } from "hono/cors";
 import { handleMcp } from "../mcp/server";
 import { oauthPages } from "../oauth/pages";
 import { createAuth } from "../services/auth";
-import { internalErrorBody, NotFound, toErrorResponse } from "./errors";
+import { isReadOnly, isReadOnlyError, readOnlyMessage, readOnlyRetryAfter } from "../services/maintenance";
+import { internalErrorBody, NotFound, ReadOnly, toErrorResponse } from "./errors";
 import type { AppEnv } from "./handler";
 import { account } from "./routes/account";
 import { admin } from "./routes/admin";
@@ -28,6 +29,16 @@ const mcpCors = cors({
   maxAge: 86400,
 });
 
+const readOnlyResponse = (c: Context<AppEnv>) =>
+  c.json(toErrorResponse(new ReadOnly({ message: readOnlyMessage })).body, 503, {
+    "Retry-After": readOnlyRetryAfter,
+    "Cache-Control": "no-store",
+  });
+
+/** Every write arrives as POST, PUT, PATCH or DELETE; /mcp sends reads that way too, so its write tools check themselves. */
+const isWriteRequest = (c: Context<AppEnv>) =>
+  !["GET", "HEAD", "OPTIONS"].includes(c.req.method) && c.req.path !== "/mcp";
+
 const api = new Hono<AppEnv>()
   .use("/auth/oauth2/*", mcpCors)
   .use("/auth/jwks", mcpCors)
@@ -38,6 +49,7 @@ const api = new Hono<AppEnv>()
   .route("/v1/w/:workspace", publicApi);
 
 export const app = new Hono<AppEnv>()
+  .use((c, next) => (isReadOnly(c.env) && isWriteRequest(c) ? Promise.resolve(readOnlyResponse(c)) : next()))
   .use("/.well-known/*", mcpCors)
   .get("/.well-known/*", (c) => createAuth(c.env).handler(c.req.raw))
   .use("/mcp", mcpCors)
@@ -50,6 +62,7 @@ export const app = new Hono<AppEnv>()
     return c.json(body, status);
   })
   .onError((error, c) => {
+    if (isReadOnlyError(error)) return readOnlyResponse(c);
     console.error(error);
     return c.json(internalErrorBody(), 500);
   });

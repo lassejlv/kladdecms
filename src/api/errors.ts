@@ -33,6 +33,11 @@ export class UnsupportedType extends Schema.TaggedError<UnsupportedType>()("Unsu
   message: Schema.String,
 }) {}
 
+/** The instance is in read-only maintenance (MAINTENANCE_READONLY): reads work, writes come back later. */
+export class ReadOnly extends Schema.TaggedError<ReadOnly>()("ReadOnly", {
+  message: Schema.String,
+}) {}
+
 const Issue = Schema.Struct({ path: Schema.String, message: Schema.String });
 
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
@@ -60,7 +65,8 @@ export type ApiError =
   | ValidationFailed
   | TooLarge
   | QuotaExceeded
-  | UnsupportedType;
+  | UnsupportedType
+  | ReadOnly;
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
@@ -90,6 +96,7 @@ const errorCodes = {
   TooLarge: [413, "too_large"],
   QuotaExceeded: [413, "quota_exceeded"],
   UnsupportedType: [415, "unsupported_type"],
+  ReadOnly: [503, "read_only"],
 } as const satisfies Record<ApiError["_tag"], readonly [number, string]>;
 
 export interface ErrorBody {

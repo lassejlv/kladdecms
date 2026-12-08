@@ -254,7 +254,7 @@ export const handler =
         RequestContext.use(({ id }) => {
           const { status, body } = toErrorResponse(error, id);
           return Effect.succeed(
-            c.json(body, status as 400 | 401 | 403 | 404 | 409 | 413 | 415, { "Cache-Control": "no-store" }),
+            c.json(body, status as 400 | 401 | 403 | 404 | 409 | 413 | 415 | 503, { "Cache-Control": "no-store" }),
           );
         }),
       ),

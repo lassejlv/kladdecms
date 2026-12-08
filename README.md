@@ -212,6 +212,17 @@ Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<work
 - **Delivery.** Every file is public at `<BETTER_AUTH_URL>/media/<workspace slug>/<media id>/<safe-filename>`; the random id makes it unguessable. Responses carry `Cache-Control: public, max-age=31536000, immutable`, an `ETag` (`If-None-Match` → 304) and `Accept-Ranges` (`Range` → 206, for video). The Worker answers repeat requests from the Cache API, so they touch neither D1 nor R2; the edge copy lives a day, which bounds how long a deleted file keeps resolving in other locations. Every file except PDFs is served with a sandboxing `Content-Security-Policy` and `nosniff`, because uploads share the app's origin. Query strings are ignored (and kept out of the cache key), which leaves `?w=…` free for image transforms later.
 - **Delete.** Removes the row, then the R2 object and the local cache entry. Without `force`, a file that entries use is refused.
 
+## Read-only maintenance
+
+`npx wrangler secret put MAINTENANCE_READONLY` with the value `true` freezes every write in seconds (a secret change deploys a new version), for work such as moving the database. Reads keep working: the admin, the public API, custom domains, media and the MCP read tools. Writes get `503` with `Retry-After: 120` and `{ "error": { "code": "read_only", … } }`:
+
+- POST, PUT, PATCH and DELETE on the API, auth (sign-in, sign-up, sign-out) and OAuth
+- MCP write tools, as a tool error
+- uploads
+- the custom-domain cron, which skips its run
+
+As a backstop, the D1 wrapper refuses any statement that would change durable data during the freeze. Session expiry refreshes and auth rate-limit counters are the exception: they may be dropped, so signed-in admins keep reading. `npx wrangler secret delete MAINTENANCE_READONLY` ends the freeze.
+
 ## Response headers
 
 Every response from the Worker (API, public API on custom domains, media, `/mcp`, auth and pages) carries:

@@ -6,6 +6,7 @@ import { customHostApi, isCustomHost } from "./api/custom-host";
 import { refreshDue } from "./services/custom-domains";
 import { Db } from "./services/db";
 import { Hostnames } from "./services/hostnames";
+import { isReadOnly } from "./services/maintenance";
 import { withRequestContext } from "./services/request-context";
 
 /** One Worker: Hono serves the API, MCP and OAuth screens; TanStack Start renders everything else. */
@@ -26,6 +27,7 @@ export default {
   },
   /** Cron Trigger: pulls custom domain status from Cloudflare so pending domains go live without a visit. */
   scheduled(_controller: ScheduledController, workerEnv: Env, ctx: ExecutionContext) {
+    if (isReadOnly(workerEnv)) return;
     ctx.waitUntil(
       Effect.runPromise(
         refreshDue(workerEnv).pipe(Effect.provide(Db.layer(workerEnv.DB)), Effect.provide(Hostnames.layer(workerEnv))),
