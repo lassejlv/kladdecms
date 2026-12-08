@@ -241,7 +241,7 @@ const pixel = Buffer.from(
 );
 
 test("upload to the media library, pick it in an entry, publish, and serve it publicly", async ({ page }) => {
-  await signIn(page);
+  await signIn(page, { fresh: true });
   await page.goto("/collections/new", { waitUntil: "networkidle" });
   await page.getByLabel("Name", { exact: true }).fill("Gallery");
   await page.getByRole("button", { name: "Add field" }).click();
