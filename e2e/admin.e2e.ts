@@ -145,7 +145,10 @@ test("the command palette jumps to an entry", async ({ page }) => {
 
 test("history lists each version, diffs it and restores an earlier one", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("link", { name: /Blåbærgrød på Færøerne/ }).first().click();
+  await page
+    .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
+    .first()
+    .click();
   await page.getByLabel("Rating").fill("5");
   await page.getByRole("button", { name: "Update" }).click();
   await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
