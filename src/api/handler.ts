@@ -17,7 +17,16 @@ import { Media } from "../services/media";
 import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
 import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
-import { type ApiError, NotFound, toErrorResponse, Unauthorized, ValidationFailed, validationFailed } from "./errors";
+import { WorkspaceSettings } from "../services/workspace-settings";
+import {
+  type ApiError,
+  NotFound,
+  toErrorResponse,
+  Unauthorized,
+  ValidationFailed,
+  validationFailed,
+  versionControlDisabled,
+} from "./errors";
 
 export interface AppEnv {
   Bindings: Env;
@@ -45,6 +54,7 @@ export type ServicesFor<A extends Access> = A extends "member" | "workspace"
       | Branches
       | PreviewTokens
       | ChangeRequests
+      | WorkspaceSettings
       | Media
       | ConnectedApps
       | CustomDomains
@@ -58,7 +68,14 @@ const requestLayer = (env: Env, headers: Headers) =>
 
 /** Content services bound to one workspace and branch, acting as `workspace.userId` when someone is signed in. */
 export const contentLayer = (workspace: Workspace["Service"]) =>
-  Layer.mergeAll(Entries.layer, ConnectedApps.layer, Branches.layer, PreviewTokens.layer, ChangeRequests.layer).pipe(
+  Layer.mergeAll(
+    Entries.layer,
+    ConnectedApps.layer,
+    Branches.layer,
+    PreviewTokens.layer,
+    ChangeRequests.layer,
+    WorkspaceSettings.layer,
+  ).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provideMerge(History.layer),
     Layer.provide(Layer.succeed(Workspace, workspace)),
@@ -90,6 +107,17 @@ const workspaceBySlug = (slug: string | undefined) =>
     ),
   );
 
+/** Whether a workspace has version control (history, branches, change requests) turned on. */
+export const versionControlOn = (workspaceId: string) =>
+  Db.use((db) =>
+    db.run((d) =>
+      d.select({ on: organization.versionControl }).from(organization).where(eq(organization.id, workspaceId)).limit(1),
+    ),
+  ).pipe(
+    Effect.orDie,
+    Effect.map(([row]) => row?.on === true),
+  );
+
 /** The cookie holding the branch the admin works on; absent means main. */
 export const branchCookie = "kladde_branch";
 
@@ -105,6 +133,8 @@ const resolveBranch = (workspaceId: string, ref: string | undefined, cookie: str
 
 interface RouteSpec<A extends Access, Params, Query, Body> {
   readonly access?: A;
+  /** The route belongs to version control: 404 version_control_disabled while the workspace has it off. */
+  readonly versionControl?: boolean;
   readonly params?: Schema.Decoder<Params>;
   readonly query?: Schema.Decoder<Query>;
   readonly body?: Schema.Decoder<Body>;
@@ -157,8 +187,15 @@ export const handler =
         : access === "workspace"
           ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
           : undefined;
+      // History, branches and change requests exist only while the workspace has version control on.
+      const branchRef = ref !== undefined && ref !== "main";
+      const cookie = access === "member" ? getCookie(c, branchCookie) : undefined;
+      const gated = spec.versionControl === true || branchRef;
+      const versionControl =
+        scope && (gated || (cookie && ref === undefined)) ? yield* versionControlOn(scope.id) : false;
+      if (scope && gated && !versionControl) return yield* versionControlDisabled();
       // Anyone may read main; reading a branch through the public API takes a preview token.
-      const preview = access === "workspace" && ref !== undefined && ref !== "main";
+      const preview = access === "workspace" && branchRef;
       if (preview && scope) {
         const allowed = yield* Db.use((db) =>
           db.run((d) => verifyPreviewToken(d, scope.id, c.req.header("authorization"))),
@@ -173,7 +210,7 @@ export const handler =
         ...scope,
         branch:
           access === "member" || preview
-            ? yield* resolveBranch(scope.id, ref, access === "member" ? getCookie(c, branchCookie) : undefined)
+            ? yield* resolveBranch(scope.id, ref, versionControl ? cookie : undefined)
             : undefined,
       };
       if (access === "user") yield* Auth.use((auth) => auth.requireUser);

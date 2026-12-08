@@ -7,9 +7,11 @@ import {
   requireScopes,
   type ScopeChallengeHandler,
 } from "@modelcontextprotocol/server";
+import { eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
-import { type ApiError, NotFound, toErrorResponse, ValidationFailed } from "../api/errors";
+import { type ApiError, NotFound, toErrorResponse, ValidationFailed, versionControlDisabled } from "../api/errors";
 import { contentLayer } from "../api/handler";
+import { organization } from "../db/schema";
 import { Slug } from "../domain/fields";
 import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
 import { Branches, CreateBranch, findBranch } from "../services/branches";
@@ -59,7 +61,7 @@ const Ref = Schema.optionalKey(
  * The tools, thin over the workspace-scoped Collections and Entries services: every call runs in the
  * workspace the access token was issued for.
  */
-const buildServer = (env: Env, workspaceId: string, userId: string) => {
+const buildServer = (env: Env, workspaceId: string, userId: string, versionControl: boolean) => {
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
   /** Runs a tool's program on main, or on the branch `ref` names. */
   const run = <A>(
@@ -67,6 +69,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
     ref?: string | undefined,
   ): Promise<CallToolResult> =>
     Effect.gen(function* () {
+      if (ref !== undefined && ref !== "main" && !versionControl) return yield* versionControlDisabled();
       const branch =
         ref === undefined || ref === "main"
           ? undefined
@@ -275,44 +278,47 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       ),
   );
 
-  server.registerTool(
-    "list_branches",
-    {
-      title: "List branches",
-      description:
-        "Lists the workspace's open branches. A branch holds only what changed on it and reads everything else from main; pass its name as 'ref' to the other tools to work on it. The public API serves main only.",
-      inputSchema: input(Schema.Struct({})),
-      annotations: read,
-      scopeChallenge: readScope,
-    },
-    () => run(Branches.use((branches) => branches.list).pipe(Effect.map((data) => ({ data })))),
-  );
+  // Branch and change request tools exist only while the workspace has version control on.
+  if (versionControl) {
+    server.registerTool(
+      "list_branches",
+      {
+        title: "List branches",
+        description:
+          "Lists the workspace's open branches. A branch holds only what changed on it and reads everything else from main; pass its name as 'ref' to the other tools to work on it. The public API serves main only.",
+        inputSchema: input(Schema.Struct({})),
+        annotations: read,
+        scopeChallenge: readScope,
+      },
+      () => run(Branches.use((branches) => branches.list).pipe(Effect.map((data) => ({ data })))),
+    );
 
-  server.registerTool(
-    "create_branch",
-    {
-      title: "Create branch",
-      description:
-        "Creates a branch to stage changes without touching what the public API serves. Write to it with 'ref' set to its name; a person merges it into main from the admin.",
-      inputSchema: input(CreateBranch),
-      annotations: write,
-      scopeChallenge: writeScope,
-    },
-    (branch) => run(Branches.use((branches) => branches.create(branch))),
-  );
+    server.registerTool(
+      "create_branch",
+      {
+        title: "Create branch",
+        description:
+          "Creates a branch to stage changes without touching what the public API serves. Write to it with 'ref' set to its name; a person merges it into main from the admin.",
+        inputSchema: input(CreateBranch),
+        annotations: write,
+        scopeChallenge: writeScope,
+      },
+      (branch) => run(Branches.use((branches) => branches.create(branch))),
+    );
 
-  server.registerTool(
-    "open_change_request",
-    {
-      title: "Open change request",
-      description:
-        "Proposes merging a branch into main so a person can review the per-field diff, comment, approve and merge it in the admin. Merging is not possible through MCP.",
-      inputSchema: input(OpenChangeRequest),
-      annotations: write,
-      scopeChallenge: writeScope,
-    },
-    (request) => run(ChangeRequests.use((requests) => requests.open(request))),
-  );
+    server.registerTool(
+      "open_change_request",
+      {
+        title: "Open change request",
+        description:
+          "Proposes merging a branch into main so a person can review the per-field diff, comment, approve and merge it in the admin. Merging is not possible through MCP.",
+        inputSchema: input(OpenChangeRequest),
+        annotations: write,
+        scopeChallenge: writeScope,
+      },
+      (request) => run(ChangeRequests.use((requests) => requests.open(request))),
+    );
+  }
 
   return server;
 };
@@ -354,7 +360,15 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
         resource: new URL(resource),
         extra: { userId, workspaceId },
       };
-      return createMcpHandler(() => buildServer(env, workspaceId, userId)).fetch(req, { authInfo });
+      const [settings] = await createDb(env.DB)
+        .select({ versionControl: organization.versionControl })
+        .from(organization)
+        .where(eq(organization.id, workspaceId))
+        .limit(1);
+      return createMcpHandler(() => buildServer(env, workspaceId, userId, settings?.versionControl === true)).fetch(
+        req,
+        { authInfo },
+      );
     },
     { resource, challengeScopes: [McpScope.read, McpScope.write] },
   )(request);

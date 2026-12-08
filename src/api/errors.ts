@@ -39,8 +39,19 @@ export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("Va
   issues: Schema.Array(Issue),
 }) {}
 
+/** The workspace has version control turned off, so its history, branches and change requests don't exist. */
+export class VersionControlDisabled extends Schema.TaggedError<VersionControlDisabled>()("VersionControlDisabled", {
+  message: Schema.String,
+}) {}
+
+export const versionControlDisabled = () =>
+  new VersionControlDisabled({
+    message: "Version control is turned off for this workspace. An owner can turn it on in Settings → Workspace.",
+  });
+
 export type ApiError =
   | NotFound
+  | VersionControlDisabled
   | Conflict
   | Unauthorized
   | Forbidden
@@ -69,6 +80,7 @@ export const validationFailed =
 
 const errorCodes = {
   NotFound: [404, "not_found"],
+  VersionControlDisabled: [404, "version_control_disabled"],
   Conflict: [409, "conflict"],
   Unauthorized: [401, "unauthorized"],
   Forbidden: [403, "forbidden"],

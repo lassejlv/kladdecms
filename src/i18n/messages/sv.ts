@@ -630,4 +630,15 @@ export const sv: Dictionary = {
   "request.event.merge": "slog ihop",
   "request.event.close": "stängde förslaget",
   "request.event.reopen": "öppnade förslaget igen",
+  "workspace.tab": "Arbetsyta",
+  "workspace.title": "Arbetsyta",
+  "workspace.versionControl": "Versionshantering: commits, historik, brancher och ändringsförslag",
+  "workspace.versionControlHelp":
+    "Lägger till historikpanelen, brancher, ändringsförslag och förhandsvisning av brancher. Varje sparning registreras som en commit även när det är avstängt, så du får den riktiga historiken när du slår på det.",
+  "workspace.ownersOnly": "Bara ägare av arbetsytan kan ändra detta.",
+  "workspace.openWork": "Slå ihop, stäng eller radera dessa innan du stänger av versionshantering:",
+  "workspace.switchToBranch": "Byt till den",
+  "workspace.loadFailed": "Det gick inte att läsa in inställningarna för arbetsytan.",
+  "workspace.saveFailed": "Det gick inte att spara. Försök igen.",
+  "errors.versionControlDisabled": "Versionshantering är avstängd för den här arbetsytan.",
 };

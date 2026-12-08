@@ -638,4 +638,15 @@ export const es: Dictionary = {
   "request.event.merge": "fusionó",
   "request.event.close": "cerró la solicitud",
   "request.event.reopen": "reabrió la solicitud",
+  "workspace.tab": "Espacio de trabajo",
+  "workspace.title": "Espacio de trabajo",
+  "workspace.versionControl": "Control de versiones: commits, historial, ramas y solicitudes de cambios",
+  "workspace.versionControlHelp":
+    "Añade el panel de historial, las ramas, las solicitudes de cambios y la vista previa de ramas. Cada guardado se registra como commit aunque esté desactivado, así al activarlo tendrás el historial real.",
+  "workspace.ownersOnly": "Solo los propietarios del espacio de trabajo pueden cambiar esto.",
+  "workspace.openWork": "Fusiona, cierra o elimina esto antes de desactivar el control de versiones:",
+  "workspace.switchToBranch": "Cambiar a ella",
+  "workspace.loadFailed": "No se pudieron cargar los ajustes del espacio de trabajo.",
+  "workspace.saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+  "errors.versionControlDisabled": "El control de versiones está desactivado en este espacio de trabajo.",
 };

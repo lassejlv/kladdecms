@@ -14,6 +14,7 @@ const signUp = async (as: Client, email: string, name: string) => {
   await as.request("/api/auth/sign-up/email", { method: "POST", body: { email, password, name } });
   const { pathname, search } = new URL(lastMailTo(email).link);
   as.setCookie(sessionCookie(await as.request(`${pathname}${search}`, { auth: false })));
+  await as.request("/api/v1/admin/workspace", { method: "PATCH", body: { versionControl: true } });
   const me = await json(await as.request("/api/v1/me"));
   return { slug: me.workspaces[0].slug as string, userId: me.user.id as string };
 };

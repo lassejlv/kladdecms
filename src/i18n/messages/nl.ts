@@ -636,4 +636,15 @@ export const nl: Dictionary = {
   "request.event.merge": "voegde samen",
   "request.event.close": "sloot het verzoek",
   "request.event.reopen": "heropende het verzoek",
+  "workspace.tab": "Werkruimte",
+  "workspace.title": "Werkruimte",
+  "workspace.versionControl": "Versiebeheer: commits, geschiedenis, branches en wijzigingsverzoeken",
+  "workspace.versionControlHelp":
+    "Voegt het geschiedenispaneel, branches, wijzigingsverzoeken en branch-previews toe. Elke opslag wordt ook vastgelegd als commit wanneer dit uit staat, zodat je bij het aanzetten de echte geschiedenis hebt.",
+  "workspace.ownersOnly": "Alleen eigenaren van de werkruimte kunnen dit wijzigen.",
+  "workspace.openWork": "Voeg deze samen, sluit of verwijder ze voordat je versiebeheer uitzet:",
+  "workspace.switchToBranch": "Ernaartoe wisselen",
+  "workspace.loadFailed": "De instellingen van de werkruimte konden niet worden geladen.",
+  "workspace.saveFailed": "Opslaan mislukt. Probeer het opnieuw.",
+  "errors.versionControlDisabled": "Versiebeheer staat uit voor deze werkruimte.",
 };

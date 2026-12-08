@@ -645,4 +645,15 @@ export const de: Dictionary = {
   "request.event.merge": "hat zusammengeführt",
   "request.event.close": "hat sie geschlossen",
   "request.event.reopen": "hat sie wieder geöffnet",
+  "workspace.tab": "Arbeitsbereich",
+  "workspace.title": "Arbeitsbereich",
+  "workspace.versionControl": "Versionskontrolle: Commits, Verlauf, Branches und Änderungsanfragen",
+  "workspace.versionControlHelp":
+    "Fügt den Verlauf, Branches, Änderungsanfragen und die Branch-Vorschau hinzu. Jedes Speichern wird auch bei ausgeschalteter Versionskontrolle als Commit festgehalten, damit du beim Einschalten den echten Verlauf hast.",
+  "workspace.ownersOnly": "Nur Inhaber des Arbeitsbereichs können das ändern.",
+  "workspace.openWork": "Führe diese zusammen, schließe oder lösche sie, bevor du die Versionskontrolle ausschaltest:",
+  "workspace.switchToBranch": "Dorthin wechseln",
+  "workspace.loadFailed": "Die Einstellungen des Arbeitsbereichs konnten nicht geladen werden.",
+  "workspace.saveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
+  "errors.versionControlDisabled": "Die Versionskontrolle ist für diesen Arbeitsbereich ausgeschaltet.",
 };

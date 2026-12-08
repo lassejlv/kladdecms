@@ -224,15 +224,12 @@ describe("MCP over OAuth", () => {
       expect(mcp.getProtocolEra()).toBe(mode === "auto" ? "modern" : "legacy");
       const { tools } = await mcp.listTools();
       expect(tools.map((tool) => tool.name).sort()).toEqual([
-        "create_branch",
         "create_collection",
         "create_entry",
         "get_collection",
         "get_entry",
-        "list_branches",
         "list_collections",
         "list_entries",
-        "open_change_request",
         "publish_entry",
         "unpublish_entry",
         "update_collection",
@@ -246,7 +243,7 @@ describe("MCP over OAuth", () => {
       await mcp.close();
     }
 
-    const mcp = await connect(access_token, "auto");
+    let mcp = await connect(access_token, "auto");
     const created = await mcp.callTool({
       name: "create_collection",
       arguments: { slug: "notes", name: "Notes", fields: [{ name: "title", type: "text", required: true }] },
@@ -307,6 +304,16 @@ describe("MCP over OAuth", () => {
     });
     expect((await mcp.callTool({ name: "get_entry", arguments: { id: "missing" } })).isError).toBe(true);
 
+    const refused = await mcp.callTool({ name: "update_entry", arguments: { id: entry.id, ref: "anything" } });
+    expect(refused.structuredContent).toMatchObject({ error: { code: "version_control_disabled" } });
+    await mcp.close();
+
+    // Branch and change request tools appear once the workspace turns version control on.
+    await admin.request("/api/v1/admin/workspace", { method: "PATCH", body: { versionControl: true } });
+    mcp = await connect(access_token, "auto");
+    expect((await mcp.listTools()).tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(["list_branches", "create_branch", "open_change_request"]),
+    );
     expect(structured(await mcp.callTool({ name: "create_branch", arguments: { name: "mcp-draft" } }))).toMatchObject({
       name: "mcp-draft",
     });

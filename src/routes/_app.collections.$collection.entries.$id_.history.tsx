@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "../components/icons";
 import { useI18n } from "../i18n/context";
 import { api, signedIn } from "../lib/api";
 import { entryTitle } from "../lib/entry";
-import { useCollection } from "./_app";
+import { useCollection, useVersionControl } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/$collection/entries/$id_/history")({
   validateSearch: (search: Record<string, unknown>): { commit?: string } =>
@@ -23,6 +23,7 @@ function EntryHistory() {
   const { commit } = Route.useSearch();
   const { entry } = Route.useLoaderData();
   const collection = useCollection(slug);
+  if (!useVersionControl()) throw notFound();
   const navigate = useNavigate();
   const { t } = useI18n();
   if (!collection || entry.collection !== collection.slug) throw notFound();
