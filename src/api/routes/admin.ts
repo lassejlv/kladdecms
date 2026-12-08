@@ -1,7 +1,9 @@
 import { Effect, Schema } from "effect";
 import { Hono } from "hono";
 import { Slug } from "../../domain/fields";
+import { Auth } from "../../services/auth";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
+import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
 import { type AppEnv, handler } from "../handler";
 import { PageQuery } from "./query";
@@ -75,4 +77,22 @@ export const admin = new Hono<AppEnv>()
   .post(
     "/entries/:id/unpublish",
     handler({ params: EntryParams }, ({ params }) => Entries.use((entries) => entries.unpublish(params.id))),
+  )
+  .get(
+    "/connected-apps",
+    handler({}, () =>
+      Effect.gen(function* () {
+        const { user } = yield* Auth.use((auth) => auth.requireMember);
+        return { data: yield* ConnectedApps.use((apps) => apps.list(user.id)) };
+      }),
+    ),
+  )
+  .delete(
+    "/connected-apps/:clientId",
+    handler({ params: Schema.Struct({ clientId: Schema.String }) }, ({ params }) =>
+      Effect.gen(function* () {
+        const { user } = yield* Auth.use((auth) => auth.requireMember);
+        yield* ConnectedApps.use((apps) => apps.revoke(user.id, params.clientId));
+      }),
+    ),
   );

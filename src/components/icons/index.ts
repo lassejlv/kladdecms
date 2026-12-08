@@ -22,6 +22,7 @@ export { ListIcon } from "./ListIcon";
 export { ListOrderedIcon } from "./ListOrderedIcon";
 export { LogOutIcon } from "./LogOutIcon";
 export { MoreHorizontalIcon } from "./MoreHorizontalIcon";
+export { PlugIcon } from "./PlugIcon";
 export { PlusIcon } from "./PlusIcon";
 export { QuoteIcon } from "./QuoteIcon";
 export { SearchIcon } from "./SearchIcon";

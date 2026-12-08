@@ -1,14 +1,19 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type McpClient, McpSettings, mcpClients, mcpCopy } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api, publicApiBase } from "../lib/api";
+import { ApiError, api, publicApiBase, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { Route as AppRoute } from "./_app";
 
-type Tab = "account" | "api";
+type Tab = "account" | "api" | "mcp";
+interface Search {
+  readonly tab: Tab;
+  readonly client?: McpClient;
+}
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -16,10 +21,15 @@ const currentOrigin = createIsomorphicFn()
 
 export const Route = createFileRoute("/_app/settings")({
   head: () => ({ meta: [{ title: "Settings · kladdecms" }] }),
-  validateSearch: (search: Record<string, unknown>): { tab: Tab } => ({
-    tab: search.tab === "api" ? "api" : "account",
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    tab: search.tab === "api" || search.tab === "mcp" ? search.tab : "account",
+    ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
   }),
-  loader: async () => ({ origin: await currentOrigin() }),
+  loaderDeps: ({ search }) => ({ tab: search.tab }),
+  loader: async ({ deps }) => ({
+    origin: await currentOrigin(),
+    apps: deps.tab === "mcp" ? await signedIn(api.connectedApps()) : [],
+  }),
   component: Settings,
 });
 
@@ -37,6 +47,7 @@ function Settings() {
               [
                 ["account", "Account"],
                 ["api", "Public API"],
+                ["mcp", mcpCopy.tab],
               ] as const
             ).map(([value, label]) => (
               <Link
@@ -53,10 +64,24 @@ function Settings() {
               </Link>
             ))}
           </nav>
-          {tab === "api" ? <PublicApi /> : <Account />}
+          {tab === "api" ? <PublicApi /> : tab === "mcp" ? <Assistants /> : <Account />}
         </div>
       </div>
     </>
+  );
+}
+
+function Assistants() {
+  const { origin, apps } = Route.useLoaderData();
+  const { client } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <McpSettings
+      endpoint={`${origin}/mcp`}
+      apps={apps}
+      client={client ?? "claude-code"}
+      onClientChange={(next) => navigate({ search: { tab: "mcp", client: next }, replace: true, resetScroll: false })}
+    />
   );
 }
 

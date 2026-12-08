@@ -15,7 +15,7 @@ import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { createDb, Db } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
-import { isMember } from "../services/workspaces";
+import { hasClientAccess } from "../services/workspaces";
 
 /** Effect Schema as the Standard Schema + JSON Schema pair the MCP SDK takes for tool input. */
 const input = <S extends Schema.Decoder<unknown>>(schema: S) =>
@@ -236,15 +236,25 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
     async (req, claims) => {
       const workspaceId = claims[WORKSPACE_CLAIM];
       const userId = claims.sub;
-      if (typeof workspaceId !== "string" || !userId || !(await isMember(createDb(env.DB), userId, workspaceId))) {
+      const clientId = typeof claims.azp === "string" ? claims.azp : "";
+      // Access tokens are short-lived JWTs; this makes leaving a workspace or revoking the app take effect at once.
+      if (
+        typeof workspaceId !== "string" ||
+        !userId ||
+        !(await hasClientAccess(createDb(env.DB), userId, clientId, workspaceId))
+      ) {
+        const metadata = new URL("/.well-known/oauth-protected-resource/mcp", env.BETTER_AUTH_URL).href;
         return Response.json(
-          { error: "forbidden", error_description: "Workspace access was revoked" },
-          { status: 403 },
+          { error: "invalid_token", error_description: "Access to this workspace was revoked" },
+          {
+            status: 401,
+            headers: { "www-authenticate": `Bearer error="invalid_token", resource_metadata="${metadata}"` },
+          },
         );
       }
       const authInfo: AuthInfo = {
         token: req.headers.get("authorization")?.replace(/^(Bearer|DPoP)\s+/i, "") ?? "",
-        clientId: typeof claims.azp === "string" ? claims.azp : "",
+        clientId,
         scopes: typeof claims.scope === "string" ? claims.scope.split(" ").filter(Boolean) : [],
         ...(typeof claims.exp === "number" ? { expiresAt: claims.exp } : {}),
         resource: new URL(resource),

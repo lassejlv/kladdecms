@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Collections } from "../services/collections";
+import { ConnectedApps } from "../services/connected-apps";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
 import { Workspace } from "../services/workspace";
@@ -23,7 +24,9 @@ export interface AppEnv {
 type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
-export type ServicesFor<A extends Access> = A extends "member" | "workspace" ? Collections | Entries | Auth : Auth;
+export type ServicesFor<A extends Access> = A extends "member" | "workspace"
+  ? Collections | Entries | ConnectedApps | Auth
+  : Auth;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers. */
 const requestLayer = (env: Env, headers: Headers) =>
@@ -31,7 +34,7 @@ const requestLayer = (env: Env, headers: Headers) =>
 
 /** Content services bound to one workspace. */
 export const contentLayer = (workspaceId: string) =>
-  Entries.layer.pipe(
+  Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
     Layer.provideMerge(Collections.layer),
     Layer.provide(Layer.succeed(Workspace, { id: workspaceId })),
   );
@@ -110,7 +113,7 @@ export const handler =
       const run = program({ params, query, body } as RouteInput<Params, Query, Body>) as Effect.Effect<
         Out,
         ApiError,
-        Collections | Entries | Auth
+        Collections | Entries | ConnectedApps | Auth
       >;
       const result = yield* workspaceId === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth>)
