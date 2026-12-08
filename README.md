@@ -2,7 +2,7 @@
 
 A minimal, fast headless CMS on Cloudflare Workers.
 
-One Worker: a [Hono v5](https://hono.dev) API under `/api`, and a TanStack Start app shell (the future admin UI) for everything else. Services, errors and validation use [Effect](https://effect.website) v4; data lives in Cloudflare D1 through Drizzle ORM; admin users sign in with Better Auth (email + password).
+One Worker: a [Hono v5](https://hono.dev) API under `/api`, and a TanStack Start app shell (the future admin UI) for everything else. Services, errors and validation use [Effect](https://effect.website) v4; data lives in Cloudflare D1 through Drizzle ORM; users sign in with Better Auth (email + password), and each user gets their own workspace.
 
 ## Setup
 
@@ -58,21 +58,42 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
 4. `bun run db:migrate:remote`, then `bun run deploy`.
 
-Only `ADMIN_EMAIL` can sign up, and only while no admin exists; sign-up closes after that.
+## Instance modes and workspaces
+
+- **Self-hosted** (default, `IS_CLOUD_INSTANCE` unset or `false`): only `ADMIN_EMAIL` can sign up, and only while no user exists. Email verification is optional.
+- **Cloud** (`IS_CLOUD_INSTANCE=true`): anyone can sign up with email and password. They must verify their email before signing in. Set it with `wrangler secret put IS_CLOUD_INSTANCE` (value `true`). It isn't in `wrangler.jsonc`, so the repo default stays self-hosted, and a secret survives every deploy. The hosted instance at app.kladdecms.com runs in cloud mode.
+
+Every user, admins included, gets a personal workspace (a Better Auth organization) at sign-up, and owns it. The session carries the active workspace. Every collection and entry belongs to one workspace, and the services scope every query to it. `ADMIN_EMAIL`'s account is flagged `isInstanceAdmin`, which grants nothing extra yet. Sign-in, sign-up, password reset and verification requests are rate limited per client IP (`cf-connecting-ip`), with the counters stored in D1.
+
+Mail (verification, password reset) goes out through Cloudflare Email Sending (the `EMAIL` `send_email` binding) from `MAIL_FROM`. The zone needs Email Sending onboarded; the `cf-bounce` MX/SPF/DKIM and `_dmarc` records come from that. Set `MAIL_TRANSPORT=capture` (local dev, tests) to keep mail in memory instead.
+
+| Var                 | Default                     |                                                                              |
+| ------------------- | --------------------------- | ---------------------------------------------------------------------------- |
+| `IS_CLOUD_INSTANCE` | unset (self-hosted)         | Optional Worker secret; `true` opens sign-up and requires email verification |
+| `MAIL_FROM`         | `noreply@kladdecms.com`     | Sender address, must be on an onboarded domain                               |
+| `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
+| `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
+| `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
 
 ## API
 
-Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `not_found` (404), `conflict` (409) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
+Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
 
 ### Auth
 
-Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`. The session cookie authorizes the admin API.
+Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`. The session cookie authorizes the admin API. Other useful endpoints: `POST /api/auth/request-password-reset` `{ email, redirectTo }` and `POST /api/auth/reset-password` `{ token, newPassword }`, `POST /api/auth/send-verification-email`, and `POST /api/auth/organization/set-active` `{ organizationId }` to switch workspace.
 
-### Admin (session required): `/api/v1/admin`
+### Instance and account: `/api/v1`
+
+| Method | Path        |                                                                                                                      |
+| ------ | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/instance` | Public. `{ cloud, signupOpen }`                                                                                      |
+| GET    | `/me`       | Session. `{ user: { id, email, name, isInstanceAdmin }, workspaces: [{ id, name, slug, role }], activeWorkspaceId }` |
+
+### Admin (session required, acts in the active workspace): `/api/v1/admin`
 
 | Method | Path                               |                                                        |
 | ------ | ---------------------------------- | ------------------------------------------------------ |
-| GET    | `/me`                              | Signed-in admin                                        |
 | GET    | `/collections`                     | List collections                                       |
 | POST   | `/collections`                     | Create `{ slug, name, fields }`                        |
 | GET    | `/collections/:collection`         | Get by slug                                            |
@@ -88,7 +109,7 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 
 Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`. Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 
-### Public (published entries only, cacheable): `/api/v1`
+### Public (published entries of one workspace, cacheable): `/api/v1/w/:workspace`
 
 | Method | Path                                     |                                                                                 |
 | ------ | ---------------------------------------- | ------------------------------------------------------------------------------- |

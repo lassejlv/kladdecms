@@ -32,7 +32,7 @@ test("signed-out visitors are sent to sign-in, and only the admin email can crea
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("No collections yet.")).toBeVisible();
 
-  await page.getByRole("button", { name: /Lasse/ }).click();
+  await page.getByRole("button", { name: "L Lasse", exact: true }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to kladdecms" })).toBeVisible();
 

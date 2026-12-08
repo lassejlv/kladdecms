@@ -7,6 +7,7 @@ import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
 import { entryDataSchema, type FieldDefinition, referencesIn, Slug } from "../domain/fields";
 import { Collections } from "./collections";
 import { Db } from "./db";
+import { Workspace } from "./workspace";
 
 const Data = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -88,6 +89,8 @@ export class Entries extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const collectionsService = yield* Collections;
+      const workspace = yield* Workspace;
+      const inWorkspace = eq(entries.organizationId, workspace.id);
 
       const selectEntries = (where: SQL | undefined) =>
         db
@@ -96,7 +99,7 @@ export class Entries extends Context.Service<
               .select(entryColumns)
               .from(entries)
               .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(where)
+              .where(and(inWorkspace, where))
               .limit(1),
           )
           .pipe(Effect.orDie);
@@ -111,12 +114,15 @@ export class Entries extends Context.Service<
         db
           .run((d) =>
             d.batch([
-              d.update(entries).set(values).where(eq(entries.id, id)),
+              d
+                .update(entries)
+                .set(values)
+                .where(and(inWorkspace, eq(entries.id, id))),
               d
                 .select(entryColumns)
                 .from(entries)
                 .innerJoin(collections, eq(collections.id, entries.collectionId))
-                .where(eq(entries.id, id)),
+                .where(and(inWorkspace, eq(entries.id, id))),
             ]),
           )
           .pipe(Effect.map(([, [row]]) => row));
@@ -139,9 +145,12 @@ export class Entries extends Context.Service<
                 .from(entries)
                 .innerJoin(collections, eq(collections.id, entries.collectionId))
                 .where(
-                  inArray(
-                    entries.id,
-                    references.map((reference) => reference.id),
+                  and(
+                    inWorkspace,
+                    inArray(
+                      entries.id,
+                      references.map((reference) => reference.id),
+                    ),
                   ),
                 ),
             )
@@ -166,6 +175,7 @@ export class Entries extends Context.Service<
         const collection = yield* collectionsService.get(slug);
         const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
         const filter = and(
+          inWorkspace,
           eq(entries.collectionId, collection.id),
           query.status ? eq(entries.status, query.status) : undefined,
         );
@@ -201,7 +211,13 @@ export class Entries extends Context.Service<
           .run((d) =>
             d
               .insert(entries)
-              .values({ id: crypto.randomUUID(), collectionId: collection.id, slug: input.slug, data })
+              .values({
+                id: crypto.randomUUID(),
+                organizationId: workspace.id,
+                collectionId: collection.id,
+                slug: input.slug,
+                data,
+              })
               .returning(),
           )
           .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
@@ -226,7 +242,12 @@ export class Entries extends Context.Service<
 
       const remove = Effect.fn("Entries.remove")(function* (id: string) {
         const deleted = yield* db
-          .run((d) => d.delete(entries).where(eq(entries.id, id)).returning({ id: entries.id }))
+          .run((d) =>
+            d
+              .delete(entries)
+              .where(and(inWorkspace, eq(entries.id, id)))
+              .returning({ id: entries.id }),
+          )
           .pipe(Effect.orDie);
         if (deleted.length === 0) return yield* notFound(id);
       });
@@ -258,6 +279,7 @@ export class Entries extends Context.Service<
               .innerJoin(collections, eq(collections.id, entries.collectionId))
               .where(
                 and(
+                  inWorkspace,
                   eq(entries.status, "published"),
                   query.collection === undefined ? undefined : eq(collections.slug, query.collection),
                   after(cursor, entries.publishedAt),

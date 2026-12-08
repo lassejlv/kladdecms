@@ -1,30 +1,62 @@
+import { eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
 import type { Context } from "hono";
+import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Collections } from "../services/collections";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
-import { type ApiError, toErrorResponse, ValidationFailed, validationFailed } from "./errors";
+import { Workspace } from "../services/workspace";
+import { type ApiError, NotFound, toErrorResponse, ValidationFailed, validationFailed } from "./errors";
 
 export interface AppEnv {
   Bindings: Env;
 }
 
-export type ApiServices = Collections | Entries | Auth;
+/**
+ * Who may call a route and which workspace it acts in:
+ * - member: a signed-in user, in their active workspace (default)
+ * - workspace: anyone, in the workspace named by the `:workspace` path segment
+ * - user: a signed-in user, no workspace
+ * - public: anyone, no workspace
+ */
+type Access = "member" | "workspace" | "user" | "public";
 
-/** Builds the request's services: Db from the D1 binding, Auth from the request headers. */
-const requestLayer = (env: Env, headers: Headers): Layer.Layer<ApiServices> =>
-  Layer.mergeAll(
-    Entries.layer.pipe(Layer.provideMerge(Collections.layer), Layer.provide(Db.layer(env.DB))),
-    Auth.layer(env, headers),
+/** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
+export type ServicesFor<A extends Access> = A extends "member" | "workspace" ? Collections | Entries | Auth : Auth;
+
+/** Request-wide services: Db from the D1 binding, Auth from the request headers. */
+const requestLayer = (env: Env, headers: Headers) =>
+  Auth.layer(env, headers).pipe(Layer.provideMerge(Db.layer(env.DB)));
+
+/** Content services bound to one workspace. */
+export const contentLayer = (workspaceId: string) =>
+  Entries.layer.pipe(
+    Layer.provideMerge(Collections.layer),
+    Layer.provide(Layer.succeed(Workspace, { id: workspaceId })),
   );
 
-interface RouteSpec<Params, Query, Body> {
+const workspaceBySlug = (slug: string | undefined) =>
+  Db.use((db) =>
+    db.run((d) =>
+      d
+        .select({ id: organization.id })
+        .from(organization)
+        .where(eq(organization.slug, slug ?? ""))
+        .limit(1),
+    ),
+  ).pipe(
+    Effect.orDie,
+    Effect.flatMap(([row]) =>
+      row ? Effect.succeed(row.id) : Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` })),
+    ),
+  );
+
+interface RouteSpec<A extends Access, Params, Query, Body> {
+  readonly access?: A;
   readonly params?: Schema.Decoder<Params>;
   readonly query?: Schema.Decoder<Query>;
   readonly body?: Schema.Decoder<Body>;
-  /** Skip the admin session check. Routes are admin-only unless marked public. */
-  readonly public?: boolean;
   readonly status?: 200 | 201;
   readonly cacheControl?: string;
 }
@@ -51,29 +83,44 @@ const readJson = (c: Context<AppEnv>) =>
   });
 
 /**
- * The one adapter between Hono and Effect: decodes params, query and body with Effect Schema,
- * enforces the admin session, runs the program with the request's services, and turns the
- * result into JSON (or 204 when it returns nothing). Typed errors become the JSON error shape
- * here; defects reach Hono's onError as a 500.
+ * The one adapter between Hono and Effect: checks access and resolves the workspace, decodes params,
+ * query and body with Effect Schema, runs the program with the request's services, and turns the
+ * result into JSON (or 204 when it returns nothing). Typed errors become the JSON error shape here;
+ * defects reach Hono's onError as a 500.
  */
 export const handler =
-  <Params = undefined, Query = undefined, Body = undefined, A = unknown>(
-    spec: RouteSpec<Params, Query, Body>,
-    program: (input: RouteInput<Params, Query, Body>) => Effect.Effect<A, ApiError, ApiServices>,
+  <A extends Access = "member", Params = undefined, Query = undefined, Body = undefined, Out = unknown>(
+    spec: RouteSpec<A, Params, Query, Body>,
+    program: (input: RouteInput<Params, Query, Body>) => Effect.Effect<Out, ApiError, ServicesFor<A>>,
   ) =>
   (c: Context<AppEnv>): Promise<Response> =>
     Effect.gen(function* () {
-      if (!spec.public) yield* Auth.use((auth) => auth.requireUser);
-      const params = spec.params ? yield* decode(spec.params, "params", c.req.param()) : undefined;
+      const access: Access = spec.access ?? "member";
+      const { workspace: workspaceSlug, ...routeParams } = c.req.param() as Record<string, string>;
+      const workspaceId =
+        access === "member"
+          ? (yield* Auth.use((auth) => auth.requireMember)).workspaceId
+          : access === "workspace"
+            ? yield* workspaceBySlug(workspaceSlug)
+            : undefined;
+      if (access === "user") yield* Auth.use((auth) => auth.requireUser);
+      const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
       const query = spec.query ? yield* decode(spec.query, "query", c.req.query()) : undefined;
       const body = spec.body ? yield* decode(spec.body, "body", yield* readJson(c)) : undefined;
-      const result = yield* program({ params, query, body } as RouteInput<Params, Query, Body>);
+      const run = program({ params, query, body } as RouteInput<Params, Query, Body>) as Effect.Effect<
+        Out,
+        ApiError,
+        Collections | Entries | Auth
+      >;
+      const result = yield* workspaceId === undefined
+        ? (run as Effect.Effect<Out, ApiError, Auth>)
+        : run.pipe(Effect.provide(contentLayer(workspaceId)));
       if (spec.cacheControl) c.header("Cache-Control", spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);
     }).pipe(
       Effect.catch((error: ApiError) => {
         const { status, body } = toErrorResponse(error);
-        return Effect.succeed(c.json(body, status as 400 | 401 | 404 | 409, { "Cache-Control": "no-store" }));
+        return Effect.succeed(c.json(body, status as 400 | 401 | 403 | 404 | 409, { "Cache-Control": "no-store" }));
       }),
       Effect.provide(requestLayer(c.env, c.req.raw.headers)),
       Effect.runPromise,

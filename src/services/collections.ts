@@ -1,9 +1,10 @@
-import { asc, count, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound } from "../api/errors";
 import { collections, entries } from "../db/schema";
 import { FieldDefinitions, Slug } from "../domain/fields";
 import { Db } from "./db";
+import { Workspace } from "./workspace";
 
 const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
@@ -45,6 +46,9 @@ export class Collections extends Context.Service<
     Collections,
     Effect.gen(function* () {
       const db = yield* Db;
+      const workspace = yield* Workspace;
+      const inWorkspace = eq(collections.organizationId, workspace.id);
+      const bySlug = (slug: string) => and(inWorkspace, eq(collections.slug, slug));
       const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
 
       const list = db
@@ -53,6 +57,7 @@ export class Collections extends Context.Service<
             .select({ ...getTableColumns(collections), entryCount: count(entries.id) })
             .from(collections)
             .leftJoin(entries, eq(entries.collectionId, collections.id))
+            .where(inWorkspace)
             .groupBy(collections.id)
             .orderBy(asc(collections.name)),
         )
@@ -62,7 +67,7 @@ export class Collections extends Context.Service<
         );
 
       const get = Effect.fn("Collections.get")(function* (slug: string) {
-        const row = yield* orDie(db.run((d) => d.query.collections.findFirst({ where: eq(collections.slug, slug) })));
+        const row = yield* orDie(db.run((d) => d.query.collections.findFirst({ where: bySlug(slug) })));
         if (!row) return yield* notFound(slug);
         return toCollection(row);
       });
@@ -72,7 +77,7 @@ export class Collections extends Context.Service<
           .run((d) =>
             d
               .insert(collections)
-              .values({ id: crypto.randomUUID(), ...input })
+              .values({ id: crypto.randomUUID(), organizationId: workspace.id, ...input })
               .returning(),
           )
           .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
@@ -86,7 +91,7 @@ export class Collections extends Context.Service<
             d
               .update(collections)
               .set({ ...input, updatedAt: new Date() })
-              .where(eq(collections.slug, slug))
+              .where(bySlug(slug))
               .returning(),
           ),
         );
@@ -96,7 +101,7 @@ export class Collections extends Context.Service<
 
       const remove = Effect.fn("Collections.remove")(function* (slug: string) {
         const deleted = yield* orDie(
-          db.run((d) => d.delete(collections).where(eq(collections.slug, slug)).returning({ id: collections.id })),
+          db.run((d) => d.delete(collections).where(bySlug(slug)).returning({ id: collections.id })),
         );
         if (deleted.length === 0) return yield* notFound(slug);
       });

@@ -4,6 +4,8 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      CLOUD_DB: D1Database;
+      BACKFILL_DB: D1Database;
     }
   }
 }

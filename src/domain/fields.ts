@@ -84,13 +84,23 @@ const valueSchema = (field: FieldDefinition): Schema.Codec<unknown> => {
   }
 };
 
+const NotBlank = Schema.String.check(
+  Schema.makeFilter((value: string) => value.trim().length > 0 || "Required: enter a value"),
+);
+
+/** A required string field must hold more than whitespace. */
+const requiredSchema = (field: FieldDefinition): Schema.Codec<unknown> =>
+  field.type === "text" || field.type === "markdown" || field.type === "slug"
+    ? NotBlank.pipe(Schema.decodeTo(valueSchema(field) as Schema.Codec<string>))
+    : valueSchema(field);
+
 /** Builds the schema an entry's `data` must satisfy for the given collection fields. */
 export const entryDataSchema = (fields: ReadonlyArray<FieldDefinition>) =>
   Schema.Struct(
     Object.fromEntries(
       fields.map((field) => [
         field.name,
-        field.required ? valueSchema(field) : Schema.optionalKey(Schema.NullOr(valueSchema(field))),
+        field.required ? requiredSchema(field) : Schema.optionalKey(Schema.NullOr(valueSchema(field))),
       ]),
     ),
   );
