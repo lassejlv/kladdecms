@@ -1,0 +1,326 @@
+import { and, count, eq, lt, ne, or } from "drizzle-orm";
+import { Context, Effect, Layer } from "effect";
+import { Conflict, NotFound, ValidationFailed } from "../api/errors";
+import { customDomains, type DnsRecord, organization } from "../db/schema";
+import { type Database, Db } from "./db";
+import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
+import { Workspace } from "./workspace";
+
+/** Custom domains a workspace may connect. One for now; pricing tiers can raise it later. */
+export const MAX_CUSTOM_DOMAINS_PER_WORKSPACE = 1;
+
+/** Hosts that are ours (and every subdomain of them), so no workspace can claim them. */
+const RESERVED_DOMAINS = ["kladdecms.com", "workers.dev", "cloudflare.com", "localhost"];
+
+/**
+ * Two-label public suffixes where the registrable (apex) domain has three labels, e.g. example.co.uk.
+ * Not the full Public Suffix List: it covers the common ones so their apex domains get the clear error.
+ */
+const TWO_LABEL_SUFFIXES = new Set(
+  [
+    "co.uk org.uk me.uk ltd.uk plc.uk ac.uk gov.uk net.uk",
+    "com.au net.au org.au edu.au gov.au id.au",
+    "co.nz net.nz org.nz govt.nz ac.nz",
+    "co.jp ne.jp or.jp ac.jp go.jp",
+    "co.kr or.kr ne.kr",
+    "co.in net.in org.in firm.in gen.in ind.in",
+    "co.za org.za web.za",
+    "com.br net.br org.br",
+    "com.mx org.mx com.ar com.co com.pe com.uy com.ve com.ec",
+    "com.cn net.cn org.cn com.hk com.tw com.sg com.my com.ph com.vn",
+    "com.tr co.il org.il co.id or.id com.ua com.pl com.es com.pt co.at or.at",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+export type HostnameCheck = { readonly hostname: string } | { readonly error: string };
+
+/**
+ * Lowercases and punycodes a hostname a user typed (a pasted URL works too), then checks that it is
+ * a subdomain we may connect: apex domains need Enterprise apex proxying, and our own hosts are reserved.
+ */
+export const normalizeHostname = (input: string, appHost?: string): HostnameCheck => {
+  let raw = input.trim().toLowerCase();
+  if (!raw) return { error: "Enter a hostname, like content.example.com." };
+  if (!raw.includes("://")) raw = `https://${raw}`;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { error: "That isn't a valid hostname." };
+  }
+  if (
+    url.username ||
+    url.password ||
+    url.port ||
+    (url.pathname !== "/" && url.pathname !== "") ||
+    url.search ||
+    url.hash
+  ) {
+    return { error: "Enter only the hostname, without a port or path." };
+  }
+  const hostname = url.hostname.replace(/\.$/, "");
+  const labels = hostname.split(".");
+  if (
+    hostname.length > 253 ||
+    labels.length < 2 ||
+    labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
+    /^[0-9]+$/.test(labels.at(-1) ?? "")
+  ) {
+    return { error: "That isn't a valid hostname." };
+  }
+  if (
+    RESERVED_DOMAINS.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`)) ||
+    hostname === appHost
+  ) {
+    return { error: `${hostname} is reserved. Use a hostname on a domain you own.` };
+  }
+  const apexLabels = TWO_LABEL_SUFFIXES.has(labels.slice(-2).join(".")) ? 3 : 2;
+  if (labels.length <= apexLabels) {
+    return {
+      error: `${hostname} is an apex domain, which can't point to kladde with a CNAME. Use a subdomain, like content.${hostname}.`,
+    };
+  }
+  return { hostname };
+};
+
+type Row = typeof customDomains.$inferSelect;
+type State = Pick<Row, "status" | "sslStatus" | "records" | "errors">;
+
+const BLOCKED = new Set(["blocked", "moved", "deleted", "pending_blocked", "test_blocked", "test_failed"]);
+const SSL_FAILED = /(^expired$|^deleted$|^inactive$|_timed_out$)/;
+
+/** The CNAME every custom domain needs: hostname → the fallback origin. */
+const routingRecord = (hostname: string, target: string): DnsRecord => ({
+  type: "CNAME",
+  name: hostname,
+  value: target,
+  purpose: "routing",
+});
+
+/** Maps a Cloudflare custom hostname to the status, records and errors kladde stores and shows. */
+export const stateFrom = (hostname: CloudflareHostname, target: string): State => {
+  const sslStatus = hostname.ssl?.status ?? null;
+  const active = hostname.status === "active" && sslStatus === "active";
+  const failed = BLOCKED.has(hostname.status) || (sslStatus !== null && SSL_FAILED.test(sslStatus));
+  const records: Array<DnsRecord> = [routingRecord(hostname.hostname, target)];
+  if (!active) {
+    const ownership = hostname.ownership_verification;
+    if (ownership?.name && ownership.value) {
+      records.push({ type: "TXT", name: ownership.name, value: ownership.value, purpose: "ownership" });
+    }
+    for (const record of hostname.ssl?.validation_records ?? []) {
+      if (record.txt_name && record.txt_value) {
+        records.push({ type: "TXT", name: record.txt_name, value: record.txt_value, purpose: "certificate" });
+      } else if (record.http_url && record.http_body) {
+        records.push({ type: "HTTP", name: record.http_url, value: record.http_body, purpose: "certificate" });
+      }
+    }
+  }
+  const errors = active
+    ? []
+    : [
+        ...new Set([
+          ...(hostname.verification_errors ?? []),
+          ...(hostname.ssl?.validation_errors ?? []).flatMap((error) => (error.message ? [error.message] : [])),
+        ]),
+      ];
+  return { status: active ? "active" : failed ? "error" : "pending", sslStatus, records, errors };
+};
+
+const missingAtCloudflare: State = {
+  status: "error",
+  sslStatus: null,
+  records: [],
+  errors: ["Cloudflare has no record of this hostname. Remove it and add it again."],
+};
+
+export type CustomDomain = ReturnType<typeof toCustomDomain>;
+
+const toCustomDomain = (row: Row) => ({
+  id: row.id,
+  hostname: row.hostname,
+  status: row.status,
+  sslStatus: row.sslStatus,
+  records: row.records,
+  errors: row.errors,
+  checkedAt: row.checkedAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+});
+
+// Host → workspace lookups, kept briefly per isolate so the content API costs one D1 read per minute per host.
+const HOST_TTL_MS = 60_000;
+type HostWorkspace = { readonly id: string; readonly slug: string };
+const hostCache = new Map<string, { readonly workspace: HostWorkspace | null; readonly expires: number }>();
+
+export const forgetHost = (hostname: string) => {
+  hostCache.delete(hostname);
+};
+
+/** The workspace an active custom domain serves, or null. One indexed read, cached for a minute. */
+export const workspaceForHost = async (db: Database, hostname: string): Promise<HostWorkspace | null> => {
+  const now = Date.now();
+  const cached = hostCache.get(hostname);
+  if (cached && cached.expires > now) return cached.workspace;
+  const [row] = await db
+    .select({ id: organization.id, slug: organization.slug })
+    .from(customDomains)
+    .innerJoin(organization, eq(organization.id, customDomains.organizationId))
+    .where(and(eq(customDomains.hostname, hostname), eq(customDomains.status, "active")))
+    .limit(1);
+  if (hostCache.size >= 1000) hostCache.clear();
+  hostCache.set(hostname, { workspace: row ?? null, expires: now + HOST_TTL_MS });
+  return row ?? null;
+};
+
+/** Pulls one domain's status from Cloudflare and stores it. */
+const sync = Effect.fn("CustomDomains.sync")(function* (row: Row, target: string) {
+  const db = yield* Db;
+  const hostnames = yield* Hostnames;
+  const remote = row.cloudflareId ? yield* Effect.orDie(hostnames.get(row.cloudflareId)) : undefined;
+  const state = remote ? stateFrom(remote, target) : missingAtCloudflare;
+  const [updated] = yield* Effect.orDie(
+    db.run((d) =>
+      d
+        .update(customDomains)
+        .set({ ...state, checkedAt: new Date(), updatedAt: new Date() })
+        .where(eq(customDomains.id, row.id))
+        .returning(),
+    ),
+  );
+  if (state.status !== row.status) forgetHost(row.hostname);
+  return updated ?? row;
+});
+
+/** Re-checks domains that aren't active yet, and active ones not checked for an hour. For the Cron Trigger. */
+export const refreshDue = (env: Env) =>
+  Effect.gen(function* () {
+    const config = customDomainsConfig(env);
+    if (!config) return 0;
+    const db = yield* Db;
+    const due = yield* Effect.orDie(
+      db.run((d) =>
+        d
+          .select()
+          .from(customDomains)
+          .where(
+            or(ne(customDomains.status, "active"), lt(customDomains.checkedAt, new Date(Date.now() - 60 * 60_000))),
+          )
+          .limit(50),
+      ),
+    );
+    yield* Effect.forEach(due, (row) => sync(row, config.target), { concurrency: 5, discard: true });
+    return due.length;
+  });
+
+const validation = (message: string) => new ValidationFailed({ message, issues: [{ path: "body.hostname", message }] });
+
+/** The active workspace's custom domains: add, list, refresh from Cloudflare, remove. */
+export class CustomDomains extends Context.Service<
+  CustomDomains,
+  {
+    readonly list: Effect.Effect<ReadonlyArray<CustomDomain>>;
+    readonly add: (hostname: string) => Effect.Effect<CustomDomain, ValidationFailed | Conflict>;
+    readonly refresh: (id: string) => Effect.Effect<CustomDomain, NotFound>;
+    readonly remove: (id: string) => Effect.Effect<void, NotFound>;
+  }
+>()("kladde/CustomDomains") {
+  static readonly layer = (env: Env) =>
+    Layer.effect(
+      CustomDomains,
+      Effect.gen(function* () {
+        const db = yield* Db;
+        const hostnames = yield* Hostnames;
+        const workspace = yield* Workspace;
+        const target = customDomainsConfig(env)?.target ?? "";
+        const appHost = URL.canParse(env.BETTER_AUTH_URL) ? new URL(env.BETTER_AUTH_URL).hostname : undefined;
+        const inWorkspace = eq(customDomains.organizationId, workspace.id);
+        const services = Layer.mergeAll(Layer.succeed(Db, db), Layer.succeed(Hostnames, hostnames));
+
+        const find = (id: string) =>
+          Effect.orDie(
+            db.run((d) => d.query.customDomains.findFirst({ where: and(inWorkspace, eq(customDomains.id, id)) })),
+          ).pipe(
+            Effect.flatMap((row) =>
+              row ? Effect.succeed(row) : Effect.fail(new NotFound({ message: "Custom domain not found" })),
+            ),
+          );
+
+        const list = Effect.orDie(
+          db.run((d) => d.select().from(customDomains).where(inWorkspace).orderBy(customDomains.createdAt)),
+        ).pipe(Effect.map((rows) => rows.map(toCustomDomain)));
+
+        const add = Effect.fn("CustomDomains.add")(function* (input: string) {
+          const checked = normalizeHostname(input, appHost);
+          if ("error" in checked) return yield* validation(checked.error);
+          const { hostname } = checked;
+          const [{ total } = { total: 0 }] = yield* Effect.orDie(
+            db.run((d) => d.select({ total: count() }).from(customDomains).where(inWorkspace)),
+          );
+          if (total >= MAX_CUSTOM_DOMAINS_PER_WORKSPACE) {
+            return yield* new Conflict({
+              message: "This workspace already has a custom domain. Remove it before you add another.",
+            });
+          }
+          const id = crypto.randomUUID();
+          yield* db
+            .run((d) =>
+              d.insert(customDomains).values({
+                id,
+                organizationId: workspace.id,
+                hostname,
+                records: [routingRecord(hostname, target)],
+                errors: [],
+              }),
+            )
+            .pipe(
+              Effect.catchTag("UniqueViolation", () =>
+                Effect.fail(new Conflict({ message: `${hostname} is already connected to a kladde workspace.` })),
+              ),
+            );
+          const discard = Effect.orDie(db.run((d) => d.delete(customDomains).where(eq(customDomains.id, id))));
+          const remote = yield* hostnames.create(hostname).pipe(
+            Effect.tapError(() => discard),
+            Effect.catchTag("CloudflareRejected", (error): Effect.Effect<never, Conflict | ValidationFailed> => {
+              if (error.status === 409 || error.code === 1406) {
+                return Effect.fail(
+                  new Conflict({ message: `${hostname} is already connected to a kladde workspace.` }),
+                );
+              }
+              if (error.status === 400 || error.status === 422) {
+                return Effect.fail(validation(`Cloudflare rejected ${hostname}: ${error.message}`));
+              }
+              return Effect.die(error);
+            }),
+          );
+          const [row] = yield* Effect.orDie(
+            db.run((d) =>
+              d
+                .update(customDomains)
+                .set({ cloudflareId: remote.id, ...stateFrom(remote, target), checkedAt: new Date() })
+                .where(eq(customDomains.id, id))
+                .returning(),
+            ),
+          );
+          if (!row) return yield* Effect.die(new Error("Custom domain vanished after insert"));
+          forgetHost(hostname);
+          return toCustomDomain(row);
+        });
+
+        const refresh = Effect.fn("CustomDomains.refresh")(function* (id: string) {
+          const row = yield* find(id);
+          return toCustomDomain(yield* sync(row, target).pipe(Effect.provide(services)));
+        });
+
+        const remove = Effect.fn("CustomDomains.remove")(function* (id: string) {
+          const row = yield* find(id);
+          if (row.cloudflareId) yield* Effect.orDie(hostnames.remove(row.cloudflareId));
+          yield* Effect.orDie(db.run((d) => d.delete(customDomains).where(eq(customDomains.id, row.id))));
+          forgetHost(row.hostname);
+        });
+
+        return CustomDomains.of({ list, add, refresh, remove });
+      }),
+    );
+}

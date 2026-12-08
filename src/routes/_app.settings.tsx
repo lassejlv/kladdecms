@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { CustomDomainSettings } from "../components/custom-domain-settings";
 import { type McpClient, McpSettings, mcpClients, mcpCopy } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { Button } from "../components/ui/button";
@@ -9,7 +10,7 @@ import { ApiError, api, publicApiBase, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { Route as AppRoute } from "./_app";
 
-type Tab = "account" | "api" | "mcp";
+type Tab = "account" | "api" | "mcp" | "domain";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
@@ -22,19 +23,31 @@ const currentOrigin = createIsomorphicFn()
 export const Route = createFileRoute("/_app/settings")({
   head: () => ({ meta: [{ title: "Settings · kladdecms" }] }),
   validateSearch: (search: Record<string, unknown>): Search => ({
-    tab: search.tab === "api" || search.tab === "mcp" ? search.tab : "account",
+    tab: search.tab === "api" || search.tab === "mcp" || search.tab === "domain" ? search.tab : "account",
     ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
-  loader: async ({ deps }) => ({
-    origin: await currentOrigin(),
-    apps: deps.tab === "mcp" ? await signedIn(api.connectedApps()) : [],
-  }),
+  loader: async ({ deps }) => {
+    const [origin, apps, instance] = await Promise.all([
+      currentOrigin(),
+      deps.tab === "mcp" ? signedIn(api.connectedApps()) : [],
+      api.instance().catch(() => null),
+    ]);
+    return { origin, apps, cloud: instance?.cloud === true };
+  },
   component: Settings,
 });
 
 function Settings() {
-  const { tab } = Route.useSearch();
+  const { tab: requested } = Route.useSearch();
+  const { cloud } = Route.useLoaderData();
+  const tab = requested === "domain" && !cloud ? "account" : requested;
+  const tabs: ReadonlyArray<readonly [Tab, string]> = [
+    ["account", "Account"],
+    ["api", "Public API"],
+    ["mcp", mcpCopy.tab],
+    ...(cloud ? ([["domain", "Custom domain"]] as const) : []),
+  ];
   return (
     <>
       <PageBar>
@@ -43,13 +56,7 @@ function Settings() {
       <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
         <div className="mx-auto flex max-w-content flex-col gap-8">
           <nav className="flex gap-5 border-line border-b" aria-label="Settings sections">
-            {(
-              [
-                ["account", "Account"],
-                ["api", "Public API"],
-                ["mcp", mcpCopy.tab],
-              ] as const
-            ).map(([value, label]) => (
+            {tabs.map(([value, label]) => (
               <Link
                 key={value}
                 to="/settings"
@@ -64,7 +71,15 @@ function Settings() {
               </Link>
             ))}
           </nav>
-          {tab === "api" ? <PublicApi /> : tab === "mcp" ? <Assistants /> : <Account />}
+          {tab === "api" ? (
+            <PublicApi />
+          ) : tab === "mcp" ? (
+            <Assistants />
+          ) : tab === "domain" ? (
+            <CustomDomainSettings />
+          ) : (
+            <Account />
+          )}
         </div>
       </div>
     </>

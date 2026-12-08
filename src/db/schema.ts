@@ -390,3 +390,39 @@ export const oauthClientAssertion = sqliteTable("oauth_client_assertion", {
   id: text("id").primaryKey(),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+/** One DNS record a customer adds for their custom domain. */
+export interface DnsRecord {
+  readonly type: "CNAME" | "TXT" | "HTTP";
+  readonly name: string;
+  readonly value: string;
+  /** Routing records are needed to serve traffic; the others pre-validate before the CNAME switches. */
+  readonly purpose: "routing" | "ownership" | "certificate";
+}
+
+// Custom domains (Cloudflare for SaaS custom hostnames) that serve a workspace's public content API.
+export const customDomains = sqliteTable(
+  "custom_domains",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    hostname: text("hostname").notNull(),
+    cloudflareId: text("cloudflare_id"),
+    status: text("status", { enum: ["pending", "active", "error"] })
+      .notNull()
+      .default("pending"),
+    sslStatus: text("ssl_status"),
+    records: text("records", { mode: "json" }).notNull().$type<ReadonlyArray<DnsRecord>>(),
+    errors: text("errors", { mode: "json" }).notNull().$type<ReadonlyArray<string>>(),
+    checkedAt: integer("checked_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("custom_domains_hostname_idx").on(t.hostname),
+    index("custom_domains_organization_idx").on(t.organizationId),
+    index("custom_domains_status_checked_idx").on(t.status, t.checkedAt),
+  ],
+);

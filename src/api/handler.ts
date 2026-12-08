@@ -5,8 +5,10 @@ import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Collections } from "../services/collections";
 import { ConnectedApps } from "../services/connected-apps";
+import { CustomDomains } from "../services/custom-domains";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
+import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
 import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
@@ -14,6 +16,10 @@ import { type ApiError, NotFound, toErrorResponse, ValidationFailed, validationF
 
 export interface AppEnv {
   Bindings: Env;
+  Variables: {
+    /** Set on a custom domain: the workspace its Host serves, used instead of a `:workspace` path segment. */
+    hostWorkspace?: { readonly id: string; readonly slug: string };
+  };
 }
 
 /**
@@ -27,7 +33,7 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | Media | ConnectedApps | Auth | Storage
+  ? Collections | Entries | Media | ConnectedApps | CustomDomains | Auth | Storage
   : Auth | Storage;
 
 /** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
@@ -39,6 +45,16 @@ export const contentLayer = (workspaceId: string, workspaceSlug?: string) =>
   Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
+  );
+
+/** Everything a workspace-scoped route may use: content plus its custom domains. */
+const workspaceLayer = (env: Env, workspaceId: string, workspaceSlug?: string) =>
+  Layer.mergeAll(
+    contentLayer(workspaceId, workspaceSlug),
+    CustomDomains.layer(env).pipe(
+      Layer.provide(Hostnames.layer(env)),
+      Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
+    ),
   );
 
 const workspaceBySlug = (slug: string | undefined) =>
@@ -108,7 +124,7 @@ export const handler =
         access === "member"
           ? { id: (yield* Auth.use((auth) => auth.requireMember)).workspaceId, slug: undefined }
           : access === "workspace"
-            ? yield* workspaceBySlug(workspaceSlug)
+            ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
             : undefined;
       if (access === "user") yield* Auth.use((auth) => auth.requireUser);
       const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
@@ -118,10 +134,14 @@ export const handler =
         Params,
         Query,
         Body
-      >) as Effect.Effect<Out, ApiError, Collections | Entries | Media | ConnectedApps | Auth | Storage>;
+      >) as Effect.Effect<
+        Out,
+        ApiError,
+        Collections | Entries | Media | ConnectedApps | CustomDomains | Auth | Storage
+      >;
       const result = yield* workspace === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
-        : run.pipe(Effect.provide(contentLayer(workspace.id, workspace.slug)));
+        : run.pipe(Effect.provide(workspaceLayer(c.env, workspace.id, workspace.slug)));
       if (result instanceof Response) return result;
       if (spec.cacheControl) c.header("Cache-Control", spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);

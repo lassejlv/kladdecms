@@ -74,6 +74,40 @@ Mail (verification, password reset) goes out through Cloudflare Email Sending (t
 | `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
 | `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
 | `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
+| `CF_SAAS_TOKEN`     | unset                       | Optional Worker secret; turns on custom domains in cloud mode                |
+
+## Custom domains (cloud)
+
+On the hosted instance, each workspace can serve its public content API from a subdomain it owns, such as `content.example.com`:
+
+1. Go to Settings → Custom domain, enter the hostname and choose Add domain.
+2. At your DNS provider, add the record it shows: `CNAME content.example.com → customers.kladdecms.com`. If the domain is on Cloudflare, set the record to DNS only (grey cloud).
+3. Cloudflare checks the record and issues a certificate, usually within a few minutes. kladde re-checks every 5 minutes, or choose Refresh. The status moves from Pending to Active.
+
+The custom domain then serves the published entries at its root, with the same responses and cache headers as `/api/v1/w/:workspace`:
+
+```sh
+curl https://content.example.com/entries?collection=posts&limit=2
+curl https://content.example.com/collections/posts/entries/hello-world
+```
+
+Only the public read API answers there. The admin, auth and MCP routes don't, and any other path returns 404.
+
+Limits:
+
+- Use a subdomain. Apex domains (`example.com`) can't take a CNAME, and proxying an apex needs Cloudflare Enterprise.
+- One domain per workspace for now.
+- `*.kladdecms.com` and other kladde hosts are reserved.
+- If the hostname already serves traffic elsewhere, the settings page also lists optional TXT/HTTP records. Add those first so the certificate is ready before you move the CNAME.
+
+Removing the domain deletes it from Cloudflare, and the API stops answering there within a minute.
+
+Self-hosted instances don't have this feature. It is built on Cloudflare for SaaS and needs the following:
+
+- The zone's fallback origin, as an originless proxied record (`customers AAAA 100::`).
+- Workers routes: `*/*` and `customers.<zone>/*` go to this Worker; `<zone>/*` and `*.<zone>/*` have no Worker, so the zone's own hosts keep their Workers.
+- `CF_ZONE_ID` and `CUSTOM_DOMAIN_TARGET` vars.
+- `CF_SAAS_TOKEN`, a zone-scoped token with SSL and Certificates Write and Zone Read, set with `wrangler secret put CF_SAAS_TOKEN`.
 
 ## MCP server
 
@@ -150,6 +184,10 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 | GET    | `/media/:id`                       | One file plus `usage`: the entries whose media fields point at it                                                                                                            |
 | PATCH  | `/media/:id`                       | Update `{ alt }` (`null` clears it)                                                                                                                                          |
 | DELETE | `/media/:id`                       | Delete; 409 while entries use it, unless `?force=true`, which also clears it from them                                                                                       |
+| GET    | `/custom-domains`                  | Cloud only: `{ data, limit }`                                                                                                                                                |
+| POST   | `/custom-domains`                  | Cloud only: add `{ hostname }`                                                                                                                                               |
+| POST   | `/custom-domains/:id/refresh`      | Cloud only: pull the status from Cloudflare                                                                                                                                  |
+| DELETE | `/custom-domains/:id`              | Cloud only: remove here and in Cloudflare                                                                                                                                    |
 
 Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`, `media` (`accept?`: `image`, `video`, `audio` or `document`; the id of a file in the workspace's library). Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 
