@@ -29,6 +29,7 @@ export default defineConfig(async () => {
             CR_DB: "kladdecms-test-change-requests",
             VC_DB: "kladdecms-test-version-control",
             VC_MIGRATION_DB: "kladdecms-test-version-control-migration",
+            HEADERS_DB: "kladdecms-test-headers",
           },
         },
       }),

@@ -13,6 +13,7 @@ declare global {
       CR_DB: D1Database;
       VC_DB: D1Database;
       VC_MIGRATION_DB: D1Database;
+      HEADERS_DB: D1Database;
     }
   }
 }

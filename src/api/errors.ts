@@ -1,4 +1,5 @@
 import { Schema, SchemaIssue } from "effect";
+import { currentRequest } from "../services/request-context";
 
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   message: Schema.String,
@@ -96,22 +97,25 @@ export interface ErrorBody {
     readonly code: string;
     readonly message: string;
     readonly issues?: ReadonlyArray<{ readonly path: string; readonly message: string }>;
+    /** The X-Kladde-RequestId of the response, for support questions. */
+    readonly requestId?: string;
   };
 }
 
 /** The single place where typed API errors become HTTP status codes and the JSON error shape. */
-export const toErrorResponse = (error: ApiError) => {
+export const toErrorResponse = (error: ApiError, requestId = currentRequest()?.id) => {
   const [status, code] = errorCodes[error._tag];
   const body: ErrorBody = {
     error: {
       code,
       message: error.message,
       ...(error._tag === "ValidationFailed" ? { issues: error.issues } : {}),
+      ...(requestId ? { requestId } : {}),
     },
   };
   return { status, body };
 };
 
-export const internalErrorBody: ErrorBody = {
-  error: { code: "internal", message: "Internal server error" },
-};
+export const internalErrorBody = (requestId = currentRequest()?.id): ErrorBody => ({
+  error: { code: "internal", message: "Internal server error", ...(requestId ? { requestId } : {}) },
+});

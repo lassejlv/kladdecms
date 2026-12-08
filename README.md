@@ -53,7 +53,7 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 
 ### Fresh install in another account
 
-1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`).
+1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`). Set `D1_REGION` and `R2_REGION` in its `vars` to where they were created (`wrangler d1 info kladdecms`, `wrangler r2 bucket info kladdecms-media`).
 2. Set `BETTER_AUTH_URL` in `wrangler.jsonc` to the production origin.
 3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
 4. `bun run db:migrate:remote`, then `bun run deploy`.
@@ -152,7 +152,7 @@ Choose Streamable HTTP, enter `https://app.kladdecms.com/mcp` and connect. It ru
 
 ## API
 
-Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `too_large` or `quota_exceeded` (413), `unsupported_type` (415) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
+Errors always have the shape `{ "error": { "code", "message", "issues"?, "requestId"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `too_large` or `quota_exceeded` (413), `unsupported_type` (415) or `internal` (500). `issues` lists `{ path, message }` for validation failures. `requestId` repeats the response's `X-Kladde-RequestId`.
 
 ### Auth
 
@@ -211,6 +211,15 @@ Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<work
 - **Limits.** `MEDIA_MAX_FILE_MB` per file (default 25 → 413 `too_large`) and `MEDIA_QUOTA_MB` per workspace (default 1024 → 413 `quota_exceeded`), both vars in `wrangler.jsonc`. A type outside the allowlist is 415 `unsupported_type`.
 - **Delivery.** Every file is public at `<BETTER_AUTH_URL>/media/<workspace slug>/<media id>/<safe-filename>`; the random id makes it unguessable. Responses carry `Cache-Control: public, max-age=31536000, immutable`, an `ETag` (`If-None-Match` → 304) and `Accept-Ranges` (`Range` → 206, for video). The Worker answers repeat requests from the Cache API, so they touch neither D1 nor R2; the edge copy lives a day, which bounds how long a deleted file keeps resolving in other locations. Every file except PDFs is served with a sandboxing `Content-Security-Policy` and `nosniff`, because uploads share the app's origin. Query strings are ignored (and kept out of the cache key), which leaves `?w=…` free for image transforms later.
 - **Delete.** Removes the row, then the R2 object and the local cache entry. Without `force`, a file that entries use is refused.
+
+## Response headers
+
+Every response from the Worker (API, public API on custom domains, media, `/mcp`, auth and pages) carries:
+
+- **`X-Kladde-RequestId`**: unique per request. It is Cloudflare's `cf-ray` when present, otherwise a UUID. Error JSON repeats it as `error.requestId`, and the Worker logs one JSON line per request with it (`requestId`, `method`, `host`, `path`, `status`, `storageRegion`, `ms`), so `npx wrangler tail --search <id>` finds the request. An incoming `X-Kladde-RequestId` is never reused as the id; when it is a short token (`[A-Za-z0-9_.:-]`, up to 128 characters) it is logged as `parentId`.
+- **`X-Kladde-StorageRegion`**: where the response's data was read from, as a Cloudflare region code: `WNAM`, `ENAM`, `WEUR`, `EEUR`, `APAC` or `OC`. Media files report the R2 bucket's location (`R2_REGION`, `WEUR` here), including edge-cache hits. Everything else reports D1's `meta.served_by_region` when a query returns it, otherwise the D1 primary's region (`D1_REGION`, `ENAM` here). D1 read replication isn't used (no Sessions API), so every query runs on the primary. `UNKNOWN` means the var is unset. Set both vars in `wrangler.jsonc` to your database's and bucket's locations.
+
+Both headers are set after any Cache API lookup, so a cached file never replays an old id and the cached copy holds neither. The public API (`Access-Control-Allow-Origin: *`) and media list both in `Access-Control-Expose-Headers`, so browser clients can read them.
 
 ## Languages
 

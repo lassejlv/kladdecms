@@ -15,6 +15,7 @@ import { History } from "../services/history";
 import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
 import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
+import { currentRequest, RequestContext } from "../services/request-context";
 import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
 import { WorkspaceSettings } from "../services/workspace-settings";
@@ -62,9 +63,16 @@ export type ServicesFor<A extends Access> = A extends "member" | "workspace"
       | Storage
   : Auth | Storage;
 
-/** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
+/**
+ * Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding,
+ * and the request id, read once when the route is called.
+ */
 const requestLayer = (env: Env, headers: Headers) =>
-  Layer.mergeAll(Auth.layer(env, headers), Storage.layer(env)).pipe(Layer.provideMerge(Db.layer(env.DB)));
+  Layer.mergeAll(
+    Auth.layer(env, headers),
+    Storage.layer(env),
+    Layer.succeed(RequestContext, { id: currentRequest()?.id }),
+  ).pipe(Layer.provideMerge(Db.layer(env.DB)));
 
 /** Content services bound to one workspace and branch, acting as `workspace.userId` when someone is signed in. */
 export const contentLayer = (workspace: Workspace["Service"]) =>
@@ -242,12 +250,14 @@ export const handler =
       if (spec.cacheControl) c.header("Cache-Control", preview ? "private, no-store" : spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);
     }).pipe(
-      Effect.catch((error: ApiError) => {
-        const { status, body } = toErrorResponse(error);
-        return Effect.succeed(
-          c.json(body, status as 400 | 401 | 403 | 404 | 409 | 413 | 415, { "Cache-Control": "no-store" }),
-        );
-      }),
+      Effect.catch((error: ApiError) =>
+        RequestContext.use(({ id }) => {
+          const { status, body } = toErrorResponse(error, id);
+          return Effect.succeed(
+            c.json(body, status as 400 | 401 | 403 | 404 | 409 | 413 | 415, { "Cache-Control": "no-store" }),
+          );
+        }),
+      ),
       Effect.provide(requestLayer(c.env, c.req.raw.headers)),
       Effect.runPromise,
     );
