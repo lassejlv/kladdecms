@@ -1,0 +1,71 @@
+import { Schema, SchemaIssue } from "effect";
+
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
+  message: Schema.String,
+}) {}
+
+export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", {
+  message: Schema.String,
+}) {}
+
+export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {
+  message: Schema.String,
+}) {}
+
+const Issue = Schema.Struct({ path: Schema.String, message: Schema.String });
+
+export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
+  message: Schema.String,
+  issues: Schema.Array(Issue),
+}) {}
+
+export type ApiError = NotFound | Conflict | Unauthorized | ValidationFailed;
+
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
+
+/** Converts a schema decoding failure into a ValidationFailed with one issue per invalid path. */
+export const validationFailed =
+  (target: string) =>
+  (error: Schema.SchemaError): ValidationFailed =>
+    new ValidationFailed({
+      message: `Invalid ${target}`,
+      issues: formatIssues(error.issue).issues.map((issue) => ({
+        path: [
+          target,
+          ...(issue.path ?? []).map((segment) => String(typeof segment === "object" ? segment.key : segment)),
+        ].join("."),
+        message: issue.message,
+      })),
+    });
+
+const errorCodes = {
+  NotFound: [404, "not_found"],
+  Conflict: [409, "conflict"],
+  Unauthorized: [401, "unauthorized"],
+  ValidationFailed: [400, "validation_failed"],
+} as const satisfies Record<ApiError["_tag"], readonly [number, string]>;
+
+export interface ErrorBody {
+  readonly error: {
+    readonly code: string;
+    readonly message: string;
+    readonly issues?: ReadonlyArray<{ readonly path: string; readonly message: string }>;
+  };
+}
+
+/** The single place where typed API errors become HTTP status codes and the JSON error shape. */
+export const toErrorResponse = (error: ApiError) => {
+  const [status, code] = errorCodes[error._tag];
+  const body: ErrorBody = {
+    error: {
+      code,
+      message: error.message,
+      ...(error._tag === "ValidationFailed" ? { issues: error.issues } : {}),
+    },
+  };
+  return { status, body };
+};
+
+export const internalErrorBody: ErrorBody = {
+  error: { code: "internal", message: "Internal server error" },
+};

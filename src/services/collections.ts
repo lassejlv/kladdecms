@@ -1,0 +1,100 @@
+import { asc, eq } from "drizzle-orm";
+import { Context, Effect, Layer, Schema } from "effect";
+import { Conflict, NotFound } from "../api/errors";
+import { collections } from "../db/schema";
+import { FieldDefinitions, Slug } from "../domain/fields";
+import { Db } from "./db";
+
+const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
+
+export const CreateCollection = Schema.Struct({ slug: Slug, name: Name, fields: FieldDefinitions });
+export type CreateCollection = typeof CreateCollection.Type;
+
+export const UpdateCollection = Schema.Struct({
+  name: Schema.optionalKey(Name),
+  fields: Schema.optionalKey(FieldDefinitions),
+});
+export type UpdateCollection = typeof UpdateCollection.Type;
+
+type CollectionRow = typeof collections.$inferSelect;
+export type Collection = ReturnType<typeof toCollection>;
+
+const toCollection = (row: CollectionRow) => ({
+  id: row.id,
+  slug: row.slug,
+  name: row.name,
+  fields: row.fields,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+const notFound = (slug: string) => new NotFound({ message: `Collection "${slug}" not found` });
+const slugTaken = (slug: string) => () => Effect.fail(new Conflict({ message: `Collection "${slug}" already exists` }));
+
+export class Collections extends Context.Service<
+  Collections,
+  {
+    readonly list: Effect.Effect<ReadonlyArray<Collection>>;
+    readonly get: (slug: string) => Effect.Effect<Collection, NotFound>;
+    readonly create: (input: CreateCollection) => Effect.Effect<Collection, Conflict>;
+    readonly update: (slug: string, input: UpdateCollection) => Effect.Effect<Collection, NotFound>;
+    readonly remove: (slug: string) => Effect.Effect<void, NotFound>;
+  }
+>()("kladde/Collections") {
+  static readonly layer = Layer.effect(
+    Collections,
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
+
+      const list = db
+        .run((d) => d.select().from(collections).orderBy(asc(collections.name)))
+        .pipe(
+          orDie,
+          Effect.map((rows) => rows.map(toCollection)),
+        );
+
+      const get = Effect.fn("Collections.get")(function* (slug: string) {
+        const row = yield* orDie(db.run((d) => d.query.collections.findFirst({ where: eq(collections.slug, slug) })));
+        if (!row) return yield* notFound(slug);
+        return toCollection(row);
+      });
+
+      const create = Effect.fn("Collections.create")(function* (input: CreateCollection) {
+        const [row] = yield* db
+          .run((d) =>
+            d
+              .insert(collections)
+              .values({ id: crypto.randomUUID(), ...input })
+              .returning(),
+          )
+          .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
+        if (!row) return yield* Effect.die(new Error("Insert returned no row"));
+        return toCollection(row);
+      });
+
+      const update = Effect.fn("Collections.update")(function* (slug: string, input: UpdateCollection) {
+        const [row] = yield* orDie(
+          db.run((d) =>
+            d
+              .update(collections)
+              .set({ ...input, updatedAt: new Date() })
+              .where(eq(collections.slug, slug))
+              .returning(),
+          ),
+        );
+        if (!row) return yield* notFound(slug);
+        return toCollection(row);
+      });
+
+      const remove = Effect.fn("Collections.remove")(function* (slug: string) {
+        const deleted = yield* orDie(
+          db.run((d) => d.delete(collections).where(eq(collections.slug, slug)).returning({ id: collections.id })),
+        );
+        if (deleted.length === 0) return yield* notFound(slug);
+      });
+
+      return Collections.of({ list, get, create, update, remove });
+    }),
+  );
+}

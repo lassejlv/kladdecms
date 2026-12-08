@@ -1,0 +1,20 @@
+import { Hono } from "hono";
+import { createAuth } from "../services/auth";
+import { internalErrorBody, NotFound, toErrorResponse } from "./errors";
+import type { AppEnv } from "./handler";
+import { admin } from "./routes/admin";
+import { publicApi } from "./routes/public";
+
+export const api = new Hono<AppEnv>()
+  .basePath("/api")
+  .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
+  .route("/v1/admin", admin)
+  .route("/v1", publicApi)
+  .notFound((c) => {
+    const { status, body } = toErrorResponse(new NotFound({ message: `No route for ${c.req.method} ${c.req.path}` }));
+    return c.json(body, status);
+  })
+  .onError((error, c) => {
+    console.error(error);
+    return c.json(internalErrorBody, 500);
+  });
