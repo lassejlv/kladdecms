@@ -1,3 +1,83 @@
 # kladdecms
 
 A minimal, fast headless CMS on Cloudflare Workers.
+
+One Worker: a [Hono v5](https://hono.dev) API under `/api`, and a TanStack Start app shell (the future admin UI) for everything else. Services, errors and validation use [Effect](https://effect.website) v4; data lives in Cloudflare D1 through Drizzle ORM; admin users sign in with Better Auth (email + password).
+
+## Setup
+
+Requires [Bun](https://bun.sh).
+
+```sh
+bun install
+cp .dev.vars.example .dev.vars    # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
+bun run db:migrate:local           # apply drizzle/ migrations to the local D1
+```
+
+## Develop
+
+```sh
+bun run dev         # http://localhost:5173, runs in the Workers runtime via the Cloudflare Vite plugin
+bun run typecheck   # wrangler types --check + tsc
+bun run lint        # biome
+bun run test        # vitest inside workerd against a local D1
+```
+
+After changing `wrangler.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
+
+## Database
+
+The schema is in `src/db/schema.ts`. To change it:
+
+```sh
+bun run db:generate        # writes a new SQL migration to drizzle/
+bun run db:migrate:local   # applies it locally
+```
+
+Review the generated SQL before applying it remotely with `bun run db:migrate:remote`.
+
+## Deploy
+
+1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`.
+2. Set `BETTER_AUTH_URL` in `wrangler.jsonc` to the production origin.
+3. `wrangler secret put BETTER_AUTH_SECRET`
+4. `bun run db:migrate:remote`
+5. `bun run deploy`
+
+The first account to sign up becomes the admin; sign-up closes after that.
+
+## API
+
+Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `not_found` (404), `conflict` (409) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
+
+### Auth
+
+Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`. The session cookie authorizes the admin API.
+
+### Admin (session required): `/api/v1/admin`
+
+| Method | Path                               |                                                        |
+| ------ | ---------------------------------- | ------------------------------------------------------ |
+| GET    | `/me`                              | Signed-in admin                                        |
+| GET    | `/collections`                     | List collections                                       |
+| POST   | `/collections`                     | Create `{ slug, name, fields }`                        |
+| GET    | `/collections/:collection`         | Get by slug                                            |
+| PATCH  | `/collections/:collection`         | Update `{ name?, fields? }`                            |
+| DELETE | `/collections/:collection`         | Delete with its entries                                |
+| GET    | `/collections/:collection/entries` | List entries (`?status=draft\|published&limit&cursor`) |
+| POST   | `/collections/:collection/entries` | Create a draft `{ slug, data }`                        |
+| GET    | `/entries/:id`                     | Get an entry                                           |
+| PATCH  | `/entries/:id`                     | Update `{ slug?, data? }` (`data` is replaced whole)   |
+| DELETE | `/entries/:id`                     | Delete                                                 |
+| POST   | `/entries/:id/publish`             | Publish                                                |
+| POST   | `/entries/:id/unpublish`           | Back to draft                                          |
+
+Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`. Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
+
+### Public (published entries only, cacheable): `/api/v1`
+
+| Method | Path                                     |                                                                                 |
+| ------ | ---------------------------------------- | ------------------------------------------------------------------------------- |
+| GET    | `/entries`                               | Newest first, `?collection=<slug>&limit=1..100&cursor` → `{ data, nextCursor }` |
+| GET    | `/entries/:id`                           | One entry by id                                                                 |
+| GET    | `/collections/:collection/entries/:slug` | One entry by slug                                                               |

@@ -1,0 +1,33 @@
+import { Schema } from "effect";
+import { Hono } from "hono";
+import { Slug } from "../../domain/fields";
+import { Entries } from "../../services/entries";
+import { type AppEnv, handler } from "../handler";
+import { PageQuery } from "./query";
+
+const cacheControl = "public, max-age=60, stale-while-revalidate=300";
+
+const EntryListQuery = Schema.Struct({ ...PageQuery.fields, collection: Schema.optionalKey(Slug) });
+
+/** Public read API: published entries only, cacheable. */
+export const publicApi = new Hono<AppEnv>()
+  .get(
+    "/entries",
+    handler({ public: true, cacheControl, query: EntryListQuery }, ({ query }) =>
+      Entries.use((entries) =>
+        entries.listPublished({ limit: query.limit ?? 20, cursor: query.cursor, collection: query.collection }),
+      ),
+    ),
+  )
+  .get(
+    "/entries/:id",
+    handler({ public: true, cacheControl, params: Schema.Struct({ id: Schema.String }) }, ({ params }) =>
+      Entries.use((entries) => entries.getPublished(params.id)),
+    ),
+  )
+  .get(
+    "/collections/:collection/entries/:slug",
+    handler({ public: true, cacheControl, params: Schema.Struct({ collection: Slug, slug: Slug }) }, ({ params }) =>
+      Entries.use((entries) => entries.getPublishedBySlug(params.collection, params.slug)),
+    ),
+  );

@@ -1,0 +1,294 @@
+import { and, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql } from "drizzle-orm";
+import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
+import { Context, Effect, Layer, Schema } from "effect";
+import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
+import { collections, entries } from "../db/schema";
+import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
+import { entryDataSchema, type FieldDefinition, referencesIn, Slug } from "../domain/fields";
+import { Collections } from "./collections";
+import { Db } from "./db";
+
+const Data = Schema.Record(Schema.String, Schema.Unknown);
+
+export const CreateEntry = Schema.Struct({ slug: Slug, data: Data });
+export type CreateEntry = typeof CreateEntry.Type;
+
+export const UpdateEntry = Schema.Struct({ slug: Schema.optionalKey(Slug), data: Schema.optionalKey(Data) });
+export type UpdateEntry = typeof UpdateEntry.Type;
+
+export const Status = Schema.Literals(["draft", "published"]);
+export type Status = typeof Status.Type;
+
+export interface PageQuery {
+  readonly limit: number;
+  readonly cursor?: string | undefined;
+}
+
+const entryColumns = { ...getTableColumns(entries), collection: collections.slug };
+type EntryRow = typeof entries.$inferSelect & { readonly collection: string };
+export type Entry = ReturnType<typeof toEntry>;
+
+const toEntry = (row: EntryRow) => ({
+  id: row.id,
+  collection: row.collection,
+  slug: row.slug,
+  status: row.status,
+  data: row.data,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+  publishedAt: row.publishedAt?.toISOString() ?? null,
+});
+
+export interface Page<T> {
+  readonly data: ReadonlyArray<T>;
+  readonly nextCursor: string | null;
+}
+
+const notFound = (what: string) => new NotFound({ message: `Entry ${what} not found` });
+const slugTaken = (slug: string) => () =>
+  Effect.fail(new Conflict({ message: `An entry with slug "${slug}" already exists in this collection` }));
+
+/** Rows strictly after the cursor in (timestamp desc, id desc) order. */
+const after = (
+  cursor: Cursor | undefined,
+  at: typeof entries.updatedAt | typeof entries.publishedAt,
+): SQL | undefined =>
+  cursor ? or(lt(at, new Date(cursor.at)), and(eq(at, new Date(cursor.at)), lt(entries.id, cursor.id))) : undefined;
+
+const cursorOf = (at: (row: EntryRow) => Date | null) => (row: EntryRow) => ({
+  at: at(row)?.getTime() ?? 0,
+  id: row.id,
+});
+
+export class Entries extends Context.Service<
+  Entries,
+  {
+    readonly list: (
+      collection: string,
+      query: PageQuery & { readonly status?: Status | undefined },
+    ) => Effect.Effect<Page<Entry>, NotFound | ValidationFailed>;
+    readonly get: (id: string) => Effect.Effect<Entry, NotFound>;
+    readonly create: (
+      collection: string,
+      input: CreateEntry,
+    ) => Effect.Effect<Entry, NotFound | Conflict | ValidationFailed>;
+    readonly update: (id: string, input: UpdateEntry) => Effect.Effect<Entry, NotFound | Conflict | ValidationFailed>;
+    readonly remove: (id: string) => Effect.Effect<void, NotFound>;
+    readonly publish: (id: string) => Effect.Effect<Entry, NotFound>;
+    readonly unpublish: (id: string) => Effect.Effect<Entry, NotFound>;
+    readonly listPublished: (
+      query: PageQuery & { readonly collection?: string | undefined },
+    ) => Effect.Effect<Page<Entry>, ValidationFailed>;
+    readonly getPublished: (id: string) => Effect.Effect<Entry, NotFound>;
+    readonly getPublishedBySlug: (collection: string, slug: string) => Effect.Effect<Entry, NotFound>;
+  }
+>()("kladde/Entries") {
+  static readonly layer = Layer.effect(
+    Entries,
+    Effect.gen(function* () {
+      const db = yield* Db;
+      const collectionsService = yield* Collections;
+
+      const selectEntries = (where: SQL | undefined) =>
+        db
+          .run((d) =>
+            d
+              .select(entryColumns)
+              .from(entries)
+              .innerJoin(collections, eq(collections.id, entries.collectionId))
+              .where(where)
+              .limit(1),
+          )
+          .pipe(Effect.orDie);
+
+      const findOne = (where: SQL | undefined, what: string) =>
+        selectEntries(where).pipe(
+          Effect.flatMap(([row]) => (row ? Effect.succeed(toEntry(row)) : Effect.fail(notFound(what)))),
+        );
+
+      /** Applies a write to one entry and reads it back with its collection slug in a single round trip. */
+      const writeAndRead = (id: string, values: SQLiteUpdateSetSource<typeof entries>) =>
+        db
+          .run((d) =>
+            d.batch([
+              d.update(entries).set(values).where(eq(entries.id, id)),
+              d
+                .select(entryColumns)
+                .from(entries)
+                .innerJoin(collections, eq(collections.id, entries.collectionId))
+                .where(eq(entries.id, id)),
+            ]),
+          )
+          .pipe(Effect.map(([, [row]]) => row));
+
+      /** Validates data against the collection's fields and checks that references point at existing entries. */
+      const validateData = Effect.fn("Entries.validateData")(function* (
+        fields: ReadonlyArray<FieldDefinition>,
+        input: Record<string, unknown>,
+      ) {
+        const data = yield* Schema.decodeUnknownEffect(entryDataSchema(fields))(input, {
+          errors: "all",
+          onExcessProperty: "error",
+        }).pipe(Effect.mapError(validationFailed("data")));
+        const references = referencesIn(fields, data);
+        if (references.length > 0) {
+          const found = yield* db
+            .run((d) =>
+              d
+                .select({ id: entries.id, collection: collections.slug })
+                .from(entries)
+                .innerJoin(collections, eq(collections.id, entries.collectionId))
+                .where(
+                  inArray(
+                    entries.id,
+                    references.map((reference) => reference.id),
+                  ),
+                ),
+            )
+            .pipe(Effect.orDie);
+          const issues = references
+            .filter(
+              (reference) => !found.some((row) => row.id === reference.id && row.collection === reference.collection),
+            )
+            .map((reference) => ({
+              path: `data.${reference.field}`,
+              message: `Expected the id of an entry in collection "${reference.collection}"`,
+            }));
+          if (issues.length > 0) return yield* new ValidationFailed({ message: "Invalid data", issues });
+        }
+        return data;
+      });
+
+      const list = Effect.fn("Entries.list")(function* (
+        slug: string,
+        query: PageQuery & { readonly status?: Status | undefined },
+      ) {
+        const collection = yield* collectionsService.get(slug);
+        const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
+        const rows = yield* db
+          .run((d) =>
+            d
+              .select(entryColumns)
+              .from(entries)
+              .innerJoin(collections, eq(collections.id, entries.collectionId))
+              .where(
+                and(
+                  eq(entries.collectionId, collection.id),
+                  query.status ? eq(entries.status, query.status) : undefined,
+                  after(cursor, entries.updatedAt),
+                ),
+              )
+              .orderBy(desc(entries.updatedAt), desc(entries.id))
+              .limit(query.limit + 1),
+          )
+          .pipe(Effect.orDie);
+        const page = toPage(
+          rows,
+          query.limit,
+          cursorOf((row) => row.updatedAt),
+        );
+        return { data: page.data.map(toEntry), nextCursor: page.nextCursor };
+      });
+
+      const get = (id: string) => findOne(eq(entries.id, id), id);
+
+      const create = Effect.fn("Entries.create")(function* (slug: string, input: CreateEntry) {
+        const collection = yield* collectionsService.get(slug);
+        const data = yield* validateData(collection.fields, input.data);
+        const [row] = yield* db
+          .run((d) =>
+            d
+              .insert(entries)
+              .values({ id: crypto.randomUUID(), collectionId: collection.id, slug: input.slug, data })
+              .returning(),
+          )
+          .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
+        if (!row) return yield* Effect.die(new Error("Insert returned no row"));
+        return toEntry({ ...row, collection: collection.slug });
+      });
+
+      const update = Effect.fn("Entries.update")(function* (id: string, input: UpdateEntry) {
+        const current = yield* get(id);
+        const data =
+          input.data === undefined
+            ? undefined
+            : yield* validateData((yield* collectionsService.get(current.collection)).fields, input.data);
+        const row = yield* writeAndRead(id, {
+          ...(input.slug === undefined ? {} : { slug: input.slug }),
+          ...(data === undefined ? {} : { data }),
+          updatedAt: new Date(),
+        }).pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug ?? current.slug)));
+        if (!row) return yield* notFound(id);
+        return toEntry(row);
+      });
+
+      const remove = Effect.fn("Entries.remove")(function* (id: string) {
+        const deleted = yield* db
+          .run((d) => d.delete(entries).where(eq(entries.id, id)).returning({ id: entries.id }))
+          .pipe(Effect.orDie);
+        if (deleted.length === 0) return yield* notFound(id);
+      });
+
+      const setStatus = (status: Status) =>
+        Effect.fn(`Entries.${status === "published" ? "publish" : "unpublish"}`)(function* (id: string) {
+          const now = Date.now();
+          const row = yield* writeAndRead(id, {
+            status,
+            publishedAt:
+              status === "published"
+                ? sql`case when ${entries.status} = 'published' then ${entries.publishedAt} else ${now} end`
+                : null,
+            updatedAt: new Date(now),
+          }).pipe(Effect.orDie);
+          if (!row) return yield* notFound(id);
+          return toEntry(row);
+        });
+
+      const listPublished = Effect.fn("Entries.listPublished")(function* (
+        query: PageQuery & { readonly collection?: string | undefined },
+      ) {
+        const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
+        const rows = yield* db
+          .run((d) =>
+            d
+              .select(entryColumns)
+              .from(entries)
+              .innerJoin(collections, eq(collections.id, entries.collectionId))
+              .where(
+                and(
+                  eq(entries.status, "published"),
+                  query.collection === undefined ? undefined : eq(collections.slug, query.collection),
+                  after(cursor, entries.publishedAt),
+                ),
+              )
+              .orderBy(desc(entries.publishedAt), desc(entries.id))
+              .limit(query.limit + 1),
+          )
+          .pipe(Effect.orDie);
+        const page = toPage(
+          rows,
+          query.limit,
+          cursorOf((row) => row.publishedAt),
+        );
+        return { data: page.data.map(toEntry), nextCursor: page.nextCursor };
+      });
+
+      return Entries.of({
+        list,
+        get,
+        create,
+        update,
+        remove,
+        publish: setStatus("published"),
+        unpublish: setStatus("draft"),
+        listPublished,
+        getPublished: (id) => findOne(and(eq(entries.id, id), eq(entries.status, "published")), id),
+        getPublishedBySlug: (collection, slug) =>
+          findOne(
+            and(eq(collections.slug, collection), eq(entries.slug, slug), eq(entries.status, "published")),
+            `"${slug}" in collection "${collection}"`,
+          ),
+      });
+    }),
+  );
+}
