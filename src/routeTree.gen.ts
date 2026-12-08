@@ -9,50 +9,210 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppCollectionsNewRouteImport } from './routes/_app.collections.new'
+import { Route as AppCollectionsCollectionIndexRouteImport } from './routes/_app.collections.$collection.index'
+import { Route as AppCollectionsCollectionSchemaRouteImport } from './routes/_app.collections.$collection.schema'
+import { Route as AppCollectionsCollectionEntriesIdRouteImport } from './routes/_app.collections.$collection.entries.$id'
+import { Route as AppCollectionsCollectionEntriesNewRouteImport } from './routes/_app.collections.$collection.entries.new'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCollectionsNewRoute = AppCollectionsNewRouteImport.update({
+  id: '/collections/new',
+  path: '/collections/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCollectionsCollectionIndexRoute =
+  AppCollectionsCollectionIndexRouteImport.update({
+    id: '/collections/$collection/',
+    path: '/collections/$collection/',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCollectionsCollectionSchemaRoute =
+  AppCollectionsCollectionSchemaRouteImport.update({
+    id: '/collections/$collection/schema',
+    path: '/collections/$collection/schema',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCollectionsCollectionEntriesIdRoute =
+  AppCollectionsCollectionEntriesIdRouteImport.update({
+    id: '/collections/$collection/entries/$id',
+    path: '/collections/$collection/entries/$id',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCollectionsCollectionEntriesNewRoute =
+  AppCollectionsCollectionEntriesNewRouteImport.update({
+    id: '/collections/$collection/entries/new',
+    path: '/collections/$collection/entries/new',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AppIndexRoute
+  '/sign-in': typeof SignInRoute
+  '/collections/new': typeof AppCollectionsNewRoute
+  '/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
+  '/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
+  '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
+  '/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
+  '/': typeof AppIndexRoute
+  '/collections/new': typeof AppCollectionsNewRoute
+  '/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
+  '/collections/$collection': typeof AppCollectionsCollectionIndexRoute
+  '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
+  '/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/sign-in': typeof SignInRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/collections/new': typeof AppCollectionsNewRoute
+  '/_app/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
+  '/_app/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
+  '/_app/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
+  '/_app/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/sign-in'
+    | '/collections/new'
+    | '/collections/$collection/schema'
+    | '/collections/$collection/'
+    | '/collections/$collection/entries/$id'
+    | '/collections/$collection/entries/new'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/sign-in'
+    | '/'
+    | '/collections/new'
+    | '/collections/$collection/schema'
+    | '/collections/$collection'
+    | '/collections/$collection/entries/$id'
+    | '/collections/$collection/entries/new'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/sign-in'
+    | '/_app/'
+    | '/_app/collections/new'
+    | '/_app/collections/$collection/schema'
+    | '/_app/collections/$collection/'
+    | '/_app/collections/$collection/entries/$id'
+    | '/_app/collections/$collection/entries/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  SignInRoute: typeof SignInRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/new': {
+      id: '/_app/collections/new'
+      path: '/collections/new'
+      fullPath: '/collections/new'
+      preLoaderRoute: typeof AppCollectionsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/$collection/': {
+      id: '/_app/collections/$collection/'
+      path: '/collections/$collection'
+      fullPath: '/collections/$collection/'
+      preLoaderRoute: typeof AppCollectionsCollectionIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/$collection/schema': {
+      id: '/_app/collections/$collection/schema'
+      path: '/collections/$collection/schema'
+      fullPath: '/collections/$collection/schema'
+      preLoaderRoute: typeof AppCollectionsCollectionSchemaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/$collection/entries/$id': {
+      id: '/_app/collections/$collection/entries/$id'
+      path: '/collections/$collection/entries/$id'
+      fullPath: '/collections/$collection/entries/$id'
+      preLoaderRoute: typeof AppCollectionsCollectionEntriesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/$collection/entries/new': {
+      id: '/_app/collections/$collection/entries/new'
+      path: '/collections/$collection/entries/new'
+      fullPath: '/collections/$collection/entries/new'
+      preLoaderRoute: typeof AppCollectionsCollectionEntriesNewRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppIndexRoute: typeof AppIndexRoute
+  AppCollectionsNewRoute: typeof AppCollectionsNewRoute
+  AppCollectionsCollectionSchemaRoute: typeof AppCollectionsCollectionSchemaRoute
+  AppCollectionsCollectionIndexRoute: typeof AppCollectionsCollectionIndexRoute
+  AppCollectionsCollectionEntriesIdRoute: typeof AppCollectionsCollectionEntriesIdRoute
+  AppCollectionsCollectionEntriesNewRoute: typeof AppCollectionsCollectionEntriesNewRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppIndexRoute: AppIndexRoute,
+  AppCollectionsNewRoute: AppCollectionsNewRoute,
+  AppCollectionsCollectionSchemaRoute: AppCollectionsCollectionSchemaRoute,
+  AppCollectionsCollectionIndexRoute: AppCollectionsCollectionIndexRoute,
+  AppCollectionsCollectionEntriesIdRoute:
+    AppCollectionsCollectionEntriesIdRoute,
+  AppCollectionsCollectionEntriesNewRoute:
+    AppCollectionsCollectionEntriesNewRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  SignInRoute: SignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

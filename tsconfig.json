@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": ["./worker-configuration.d.ts", "vite/client", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src", "test", "*.ts", "worker-configuration.d.ts"]
+  "include": ["src", "test", "e2e", "*.ts", "worker-configuration.d.ts"]
 }

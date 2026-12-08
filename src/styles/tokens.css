@@ -1,0 +1,293 @@
+/*
+ * kladdecms design tokens — dark only.
+ * Notra UI kit anatomy (Paper file 01M7SGPKB0TXS7VS3EJQBRQWBF + ui.usenotra.com registry)
+ * in Cursor Dark colours (Cursor 3.33.23, extensions/theme-cursor/themes/cursor-dark-color-theme.json).
+ *
+ * Usage (Tailwind v4):
+ *   @import "tailwindcss";
+ *   @import "./tokens.css";
+ *
+ * Plain CSS custom properties live on :root (the source of truth, usable without Tailwind).
+ * The @theme block maps them to Tailwind utilities (bg-panel, text-fg-muted, rounded-control, …)
+ * and removes Tailwind's default colour palette so only these tokens exist.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- Grounds (Cursor Dark backgrounds) ---------- */
+  --ground: #141414; /* window, sidebar, chrome — Cursor sideBar/activityBar/titleBar */
+  --panel: #191919; /* inset work panel, fields — Cursor editor.background */
+  --raised: #1f1f1f; /* inner card of a dualtone shell, table cells — Notra table-card */
+  --overlay: #141414; /* menus, popovers, toasts, command — Cursor menu/widget/notifications */
+  --dialog: #191919; /* dialogs and sheets */
+  --backdrop: rgb(0 0 0 / 0.4);
+
+  /* ---------- Ink: one neutral, alpha steps (TASTE ladder on Cursor's #F5F5F5) ---------- */
+  --ink-rgb: 245 245 245;
+  --fg: rgb(var(--ink-rgb)); /* 100% primary text, titles */
+  --fg-secondary: rgb(var(--ink-rgb) / 0.82); /* nav rows, body in dense lists */
+  --fg-muted: rgb(var(--ink-rgb) / 0.62); /* meta, descriptions, table headers */
+  --fg-icon: rgb(var(--ink-rgb) / 0.54); /* idle icons (Cursor icon.foreground is 50%) */
+  --fg-subtle: rgb(var(--ink-rgb) / 0.48); /* placeholders, shortcuts, counts */
+  --fg-faint: rgb(var(--ink-rgb) / 0.34); /* disabled text, separators-as-text */
+
+  --line: rgb(var(--ink-rgb) / 0.08); /* hairlines, row borders — Cursor sideBar.border #F5F5F514 */
+  --line-strong: rgb(var(--ink-rgb) / 0.14); /* field and popover edges */
+  --line-hover: rgb(var(--ink-rgb) / 0.2); /* field hover — Cursor input.border #F5F5F533 */
+  --line-focus: rgb(var(--ink-rgb) / 0.34); /* field border while focused */
+
+  --fill: rgb(var(--ink-rgb) / 0.05); /* hover step, muted fill, user bubbles */
+  --fill-selected: rgb(var(--ink-rgb) / 0.08); /* selected row/nav item — Cursor list.activeSelectionBackground */
+  --fill-strong: rgb(var(--ink-rgb) / 0.14); /* neutral button — Cursor button.secondaryBackground */
+  --fill-strong-hover: rgb(var(--ink-rgb) / 0.2);
+
+  --ring: rgb(var(--ink-rgb) / 0.2); /* 3px focus ring — Cursor focusBorder #F5F5F533 */
+  --selection: rgb(var(--ink-rgb) / 0.14);
+
+  /* ---------- Accent (Cursor Dark button/link hue) ---------- */
+  --accent: #1372da; /* Cursor button.background */
+  --accent-hover: #257cdc; /* accent + 8% ink (Cursor's own hover #288AFC drops contrast to 3.1:1) */
+  --accent-fg: #ffffff; /* 4.7:1 on --accent */
+  --link: #8fbfff; /* Cursor textLink.foreground */
+  --highlight: #5bc6b3; /* matched characters in search — Cursor list.highlightForeground */
+
+  /* ---------- Status (Cursor Dark) ---------- */
+  --success: #73d697; /* gitDecoration.added / ansiGreen */
+  --success-strong: #41cb7e; /* charts.green */
+  --warning: #f9b25a; /* inputValidation.warningForeground / ansiYellow */
+  --warning-strong: #f69f16; /* charts.yellow / inputValidation.warningBorder */
+  --danger: #ff7f7a; /* errorForeground */
+  --danger-strong: #ff6161; /* charts.red / inputValidation.errorBorder */
+  --danger-solid: #b24444; /* #FF6161 + 30% black: solid destructive fill, 5.1:1 with --fg */
+  --danger-solid-hover: #bb5050;
+  --info: #8fbfff; /* ansiBlue / textLink */
+  --info-strong: #71aeff; /* charts.blue */
+  --tint: 12%; /* status tint: color-mix(in oklab, <tone> var(--tint), transparent) */
+
+  /* ---------- Type ---------- */
+  --font-ui:
+    "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* self-host InterVariable.woff2 */
+  --font-code: "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* ---------- Radius: round fallback (≈62% of the squircle value, as Paper renders it); Notra's squircle values below ---------- */
+  --r-kbd: 2.5px;
+  --r-check: 4px;
+  --r-item: 6px; /* menu / select / command / sidebar rows */
+  --r-control: 8px; /* buttons, inputs, selects, segmented tabs */
+  --r-popover: 9px; /* menus, select popups, toasts, command palette */
+  --r-tooltip: 6px;
+  --r-card: 9px; /* inner card of a dualtone shell */
+  --r-shell: 10px; /* card shells, table shell, inset app panel */
+  --r-dialog: 12px; /* dialogs, sheets */
+
+  /* ---------- Elevation (flat controls; depth only on surfaces) ---------- */
+  --elev-control: 0 1px 2px rgb(0 0 0 / 0.4);
+  --elev-field: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  --elev-card:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.015),
+    inset 0 12px 18px -16px rgb(255 255 255 / 0.035);
+  --elev-panel: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.4);
+  --elev-popover: 0 0 0 1px rgb(var(--ink-rgb) / 0.12), 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 32px -8px rgb(0 0 0 / 0.6);
+  --elev-dialog: 0 0 0 1px rgb(var(--ink-rgb) / 0.12), 0 24px 64px -16px rgb(0 0 0 / 0.7);
+
+  /* ---------- Motion (Notra) ---------- */
+  --motion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-swap-out: cubic-bezier(0.45, 0, 0.25, 1);
+  --motion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-sidebar: cubic-bezier(0.25, 0.5, 0.15, 1);
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 300ms;
+
+  /* ---------- Layout ---------- */
+  --sidebar-width: 256px;
+  --sidebar-width-icon: 48px;
+  --inspector-width: 320px;
+  --bar-height: 48px;
+  --content-width: 672px;
+  --shell-inset: 8px;
+}
+
+/* Squircle corners where the browser supports them (Chrome 139+): Notra's real values.
+   Only elements that opt in get corner-shape (the rounded-<token> utilities below, or .squircle);
+   circles and pills (rounded-full) stay round. */
+@supports (corner-shape: squircle) {
+  :root {
+    --r-kbd: 4px;
+    --r-check: 6px;
+    --r-item: 10px;
+    --r-control: 12px;
+    --r-popover: 14px;
+    --r-tooltip: 10px;
+    --r-card: 14px;
+    --r-shell: 16px;
+    --r-dialog: 20px;
+  }
+}
+
+::selection {
+  background: var(--selection);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-black: #000;
+  --color-white: #fff;
+
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-overlay: var(--overlay);
+  --color-dialog: var(--dialog);
+  --color-backdrop: var(--backdrop);
+
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-icon: var(--fg-icon);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-faint: var(--fg-faint);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-hover: var(--line-hover);
+  --color-line-focus: var(--line-focus);
+
+  --color-fill: var(--fill);
+  --color-fill-selected: var(--fill-selected);
+  --color-fill-strong: var(--fill-strong);
+  --color-fill-strong-hover: var(--fill-strong-hover);
+  --color-ring: var(--ring);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-link: var(--link);
+  --color-highlight: var(--highlight);
+
+  --color-success: var(--success);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
+  --color-danger: var(--danger);
+  --color-danger-strong: var(--danger-strong);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-info: var(--info);
+  --color-info-strong: var(--info-strong);
+
+  /* shadcn / Notra registry aliases, so registry components drop in */
+  --color-background: var(--panel);
+  --color-foreground: var(--fg);
+  --color-muted: var(--fill);
+  --color-muted-foreground: var(--fg-muted);
+  --color-subtle-foreground: var(--fg-subtle);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--fill-strong);
+  --color-secondary-foreground: var(--fg);
+  --color-popover: var(--overlay);
+  --color-popover-foreground: var(--fg);
+  --color-card: var(--raised);
+  --color-card-foreground: var(--fg);
+  --color-destructive: var(--danger-solid);
+  --color-destructive-foreground: var(--fg);
+  --color-sidebar: var(--ground);
+  --color-sidebar-foreground: var(--fg-secondary);
+  --color-sidebar-accent: var(--fill-selected);
+  --color-sidebar-accent-foreground: var(--fg);
+  --color-sidebar-border: var(--line);
+  --color-shell: var(--ground);
+  --color-shell-border: var(--line);
+  --color-table-shell: var(--ground);
+  --color-table-shell-border: var(--line);
+  --color-table-card: var(--raised);
+  --color-table-card-border: var(--line);
+  --color-table-row-border: var(--line);
+
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+
+  /* Type scale (Notra): size / line-height */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-compact: 12.8px;
+  --text-compact--line-height: 19.2px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --tracking-tight: -0.01em;
+
+  --shadow-control: var(--elev-control);
+  --shadow-field: var(--elev-field);
+  --shadow-card: var(--elev-card);
+  --shadow-panel: var(--elev-panel);
+  --shadow-popover: var(--elev-popover);
+  --shadow-dialog: var(--elev-dialog);
+
+  --ease-out: var(--motion-ease-out);
+  --ease-standard: var(--motion-ease-standard);
+  --ease-glide: var(--motion-ease-glide);
+
+  --width-sidebar: var(--sidebar-width);
+  --width-inspector: var(--inspector-width);
+  --container-content: var(--content-width);
+}
+
+/* Semantic radius utilities: border-radius from the token plus squircle smoothing. */
+@utility rounded-kbd {
+  border-radius: var(--r-kbd);
+  corner-shape: squircle;
+}
+@utility rounded-check {
+  border-radius: var(--r-check);
+  corner-shape: squircle;
+}
+@utility rounded-item {
+  border-radius: var(--r-item);
+  corner-shape: squircle;
+}
+@utility rounded-control {
+  border-radius: var(--r-control);
+  corner-shape: squircle;
+}
+@utility rounded-popover {
+  border-radius: var(--r-popover);
+  corner-shape: squircle;
+}
+@utility rounded-tooltip {
+  border-radius: var(--r-tooltip);
+  corner-shape: squircle;
+}
+@utility rounded-card {
+  border-radius: var(--r-card);
+  corner-shape: squircle;
+}
+@utility rounded-shell {
+  border-radius: var(--r-shell);
+  corner-shape: squircle;
+}
+@utility rounded-dialog {
+  border-radius: var(--r-dialog);
+  corner-shape: squircle;
+}
+@utility squircle {
+  corner-shape: squircle;
+}

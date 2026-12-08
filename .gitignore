@@ -11,3 +11,5 @@ dist/
 .tanstack/
 .output/
 coverage/
+test-results/
+playwright-report/
