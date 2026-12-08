@@ -60,13 +60,13 @@ describe("response headers", () => {
     expect(idOf(first)).toMatch(uuid);
     expect(idOf(second)).toMatch(uuid);
     expect(idOf(second)).not.toBe(idOf(first));
-    expect(regionOf(first)).toBe("ENAM");
+    expect(regionOf(first)).toBe(env.D1_REGION);
     expect(first.headers.get("access-control-allow-origin")).toBe("*");
     expect(first.headers.get("access-control-expose-headers")).toBe("X-Kladde-RequestId,X-Kladde-StorageRegion");
   });
 
   it("takes the region from D1's result meta when a query reports one", async () => {
-    const replica = { served_by_region: "weur", served_by_primary: false };
+    const replica = { served_by_region: "apac", served_by_primary: false };
     const statement = {
       bind: () => statement,
       all: async () => ({ success: true, results: [], meta: replica }),
@@ -78,7 +78,7 @@ describe("response headers", () => {
       await createDb(d1).run(sql`select 1`);
       return new Response("ok");
     });
-    expect(regionOf(response)).toBe("WEUR");
+    expect(regionOf(response)).toBe("APAC");
   });
 
   it("uses cf-ray as the id when Cloudflare sends one, and never a caller's own id", async () => {
@@ -100,7 +100,7 @@ describe("response headers", () => {
     const missing = await serve("/api/v1/nothing-here");
     expect(missing.status).toBe(404);
     expect((await json(missing)).error.requestId).toBe(idOf(missing));
-    expect(regionOf(missing)).toBe("ENAM");
+    expect(regionOf(missing)).toBe(env.D1_REGION);
   });
 
   it("sets both on the /mcp OAuth challenge", async () => {
@@ -111,7 +111,7 @@ describe("response headers", () => {
     });
     expect(challenge.status).toBe(401);
     expect(idOf(challenge)).toMatch(uuid);
-    expect(regionOf(challenge)).toBe("ENAM");
+    expect(regionOf(challenge)).toBe(env.D1_REGION);
   });
 
   it("reports the media bucket's region on files, ranges and edge-cache hits, and keeps both out of the cache", async () => {
@@ -138,11 +138,11 @@ describe("response headers", () => {
 
     const full = await serve(path);
     expect(full.status).toBe(200);
-    expect(regionOf(full)).toBe("WEUR");
+    expect(regionOf(full)).toBe(env.R2_REGION);
     expect(full.headers.get("access-control-expose-headers")).toBe("X-Kladde-RequestId, X-Kladde-StorageRegion");
     const ranged = await serve(path, { headers: { range: "bytes=0-7" } });
     expect(ranged.status).toBe(206);
-    expect(regionOf(ranged)).toBe("WEUR");
+    expect(regionOf(ranged)).toBe(env.R2_REGION);
     expect(idOf(ranged)).not.toBe(idOf(full));
 
     const key = new Request(new URL(path, origin));
@@ -154,7 +154,7 @@ describe("response headers", () => {
     const hits = [await serve(path), await serve(path)];
     for (const hit of hits) {
       expect(hit.status).toBe(200);
-      expect(regionOf(hit)).toBe("WEUR");
+      expect(regionOf(hit)).toBe(env.R2_REGION);
       expect(idOf(hit)).toMatch(uuid);
     }
     expect(new Set([idOf(full), idOf(ranged), ...hits.map(idOf)]).size).toBe(4);
