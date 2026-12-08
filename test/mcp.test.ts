@@ -232,6 +232,7 @@ describe("MCP over OAuth", () => {
         "list_branches",
         "list_collections",
         "list_entries",
+        "open_change_request",
         "publish_entry",
         "unpublish_entry",
         "update_collection",
@@ -331,6 +332,14 @@ describe("MCP over OAuth", () => {
     expect(structured(await mcp.callTool({ name: "list_branches", arguments: {} })).data).toEqual([
       expect.objectContaining({ name: "mcp-draft", changes: 1 }),
     ]);
+    expect(
+      structured(
+        await mcp.callTool({
+          name: "open_change_request",
+          arguments: { branch: "mcp-draft", title: "Retitle the first note", description: "From MCP" },
+        }),
+      ),
+    ).toMatchObject({ number: 1, status: "open", branch: "mcp-draft" });
     const unknown = await mcp.callTool({ name: "list_entries", arguments: { collection: "notes", ref: "nope" } });
     expect(unknown.content).toEqual([{ type: "text", text: 'Branch "nope" not found' }]);
     await mcp.close();

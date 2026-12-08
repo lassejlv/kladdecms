@@ -15,14 +15,21 @@ export const Route = createFileRoute("/_app")({
         api.collections(),
         api.customDomains().catch(() => []),
         api.branches().catch(() => ({ data: [], current: null })),
-      ]).then(([session, collections, customDomains, branches]) => ({ session, collections, customDomains, branches })),
+        api.changeRequests("open").catch(() => []),
+      ]).then(([session, collections, customDomains, branches, requests]) => ({
+        session,
+        collections,
+        customDomains,
+        branches,
+        requests,
+      })),
     ),
   staleTime: 30_000,
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { session, collections, branches } = Route.useLoaderData();
+  const { session, collections, branches, requests } = Route.useLoaderData();
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
   const location = useRouterState({ select: (state) => state.location.href });
@@ -50,6 +57,7 @@ function AppLayout() {
           session={session}
           collections={collections}
           branches={branches}
+          openRequests={requests.length}
           onSearch={() => {
             setNav(false);
             setPalette(true);
@@ -63,6 +71,7 @@ function AppLayout() {
           session={session}
           collections={collections}
           branches={branches}
+          openRequests={requests.length}
           onSearch={() => setPalette(true)}
           className="max-md:hidden"
         />
@@ -70,7 +79,12 @@ function AppLayout() {
           data-branch={branches.current ? "" : undefined}
           className="group/main m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel max-md:m-0 max-md:rounded-none max-md:shadow-none"
         >
-          {branches.current ? <BranchBanner branch={branches.current} /> : null}
+          {branches.current ? (
+            <BranchBanner
+              branch={branches.current}
+              request={requests.find((request) => request.branch === branches.current?.name)?.number}
+            />
+          ) : null}
           <Fragment key={branches.current?.id ?? "main"}>
             <Outlet />
           </Fragment>

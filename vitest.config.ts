@@ -26,6 +26,7 @@ export default defineConfig(async () => {
             HISTORY_DB: "kladdecms-test-history",
             HISTORY_BACKFILL_DB: "kladdecms-test-history-backfill",
             BRANCH_DB: "kladdecms-test-branch",
+            CR_DB: "kladdecms-test-change-requests",
           },
         },
       }),

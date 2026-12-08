@@ -1,11 +1,12 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { ApiError, api, type Branch, type BranchSummary } from "../lib/api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { BranchIcon, CheckIcon, ChevronUpDownIcon, PlusIcon, TrashIcon } from "./icons";
-import { Button } from "./ui/button";
+import { OpenRequestDialog } from "./change-requests";
+import { BranchIcon, CheckIcon, ChevronUpDownIcon, PlusIcon, PullRequestIcon, TrashIcon } from "./icons";
+import { Button, buttonClass } from "./ui/button";
 import { ConfirmDialog, Dialog } from "./ui/dialog";
 import { Field, Input } from "./ui/field";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
@@ -190,9 +191,10 @@ function DeleteBranchDialog({
 }
 
 /** The strip across the top of the panel while the admin works on a branch. */
-export function BranchBanner({ branch }: { readonly branch: Branch }) {
+export function BranchBanner({ branch, request }: { readonly branch: Branch; readonly request?: number | undefined }) {
   const { t, rich } = useI18n();
   const switchTo = useSwitchBranch();
+  const [opening, setOpening] = useState(false);
   return (
     <div
       role="status"
@@ -206,6 +208,22 @@ export function BranchBanner({ branch }: { readonly branch: Branch }) {
       <Button size="sm" variant="ghost-muted" onClick={() => void switchTo(null)}>
         {t("branch.switchToMain")}
       </Button>
+      {request ? (
+        <Link
+          to="/change-requests/$number"
+          params={{ number: String(request) }}
+          className={buttonClass({ size: "sm" }, "no-underline")}
+        >
+          <PullRequestIcon />
+          {t("request.view", { number: request })}
+        </Link>
+      ) : (
+        <Button size="sm" onClick={() => setOpening(true)}>
+          <PullRequestIcon />
+          {t("request.open")}
+        </Button>
+      )}
+      <OpenRequestDialog branch={branch.name} open={opening} onOpenChange={setOpening} />
     </div>
   );
 }

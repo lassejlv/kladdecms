@@ -4,6 +4,7 @@ import { MediaKind, Slug } from "../../domain/fields";
 import { mimeOf } from "../../domain/media";
 import { Auth } from "../../services/auth";
 import { Branches, BranchName, CreateBranch } from "../../services/branches";
+import { ChangeRequests, Comment, MergeInput, OpenChangeRequest } from "../../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
 import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
@@ -22,6 +23,10 @@ const Restore = Schema.Struct({ commit: Schema.String });
 const BranchParams = Schema.Struct({ name: BranchName });
 const SwitchBranch = Schema.Struct({ name: Schema.NullOr(Schema.String) });
 const TokenParams = Schema.Struct({ id: Schema.String });
+const RequestParams = Schema.Struct({
+  number: Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThan(0)),
+});
+const RequestListQuery = Schema.Struct({ status: Schema.optionalKey(Schema.Literals(["open", "merged", "closed"])) });
 
 /** Sets (or, for main, clears) the cookie that picks the branch the admin works on. */
 const branchResponse = (request: Request, current: { readonly id: string; readonly name: string } | null) => {
@@ -165,6 +170,52 @@ export const admin = new Hono<AppEnv>()
         : Branches.use((branches) => branches.byName(body.name ?? "")).pipe(
             Effect.map((branch) => branchResponse(request, branch)),
           ),
+    ),
+  )
+  .get(
+    "/change-requests",
+    handler({ query: RequestListQuery }, ({ query }) =>
+      ChangeRequests.use((requests) => requests.list(query.status ?? "open")).pipe(Effect.map((data) => ({ data }))),
+    ),
+  )
+  .post(
+    "/change-requests",
+    handler({ body: OpenChangeRequest, status: 201 }, ({ body }) =>
+      ChangeRequests.use((requests) => requests.open(body)),
+    ),
+  )
+  .get(
+    "/change-requests/:number",
+    handler({ params: RequestParams }, ({ params }) => ChangeRequests.use((requests) => requests.get(params.number))),
+  )
+  .post(
+    "/change-requests/:number/comments",
+    handler({ params: RequestParams, body: Comment }, ({ params, body }) =>
+      ChangeRequests.use((requests) => requests.comment(params.number, body.body)),
+    ),
+  )
+  .post(
+    "/change-requests/:number/approve",
+    handler({ params: RequestParams }, ({ params }) =>
+      ChangeRequests.use((requests) => requests.approve(params.number)),
+    ),
+  )
+  .post(
+    "/change-requests/:number/close",
+    handler({ params: RequestParams }, ({ params }) =>
+      ChangeRequests.use((requests) => requests.setOpen(params.number, false)),
+    ),
+  )
+  .post(
+    "/change-requests/:number/reopen",
+    handler({ params: RequestParams }, ({ params }) =>
+      ChangeRequests.use((requests) => requests.setOpen(params.number, true)),
+    ),
+  )
+  .post(
+    "/change-requests/:number/merge",
+    handler({ params: RequestParams, body: MergeInput }, ({ params, body }) =>
+      ChangeRequests.use((requests) => requests.merge(params.number, body.resolutions ?? {})),
     ),
   )
   .get(

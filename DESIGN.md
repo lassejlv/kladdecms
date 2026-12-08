@@ -411,6 +411,13 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 3. New branch: a 400px dialog with one mono input (lowercase, spaces become dashes); creating it switches to it. Deleting asks with the danger confirm and returns to main.
 4. Settings → Public API → Branch previews: a name input + neutral "Create token", the new token shown once in a code line with a warning line above it, then the token list (name, "Last used …" 12px subtle, red ghost "Revoke" per row).
 
+### Change requests (/change-requests, /change-requests/:number)
+
+1. Sidebar: a "Change requests" row under Media with the open count (12px subtle). The branch strip gets a neutral sm "Open change request" (or "View #3" when one is open).
+2. List: a segmented Open / Merged / Closed, then the dualtone shell with one row per request: "#3 Title" weight 500, a 12px subtle line "branch · author · time", approvals count, and a status badge (Open info, Merged success, Closed neutral).
+3. Detail: bar "Change requests › #3", right: "…" (Close request), neutral Approve, primary Merge (disabled until every conflict is settled; it confirms with the number of documents and that the public API serves them at once). Content column: title 18/28, status line, description, a warning line while conflicts remain, one card per document (dualtone shell: name, collection, Added/Changed/Deleted/Conflict badge; inner card with the History diff of main → merged result), then the conversation and a comment box. Inspector (320, stacks under the content below `lg`): branch, author, opened, approvals.
+4. Conflicts: a `bg-warning/8` block per field with two choice cards, "Keep main's version" and "Use the branch's version" (each previews its value; selected = `bg-fill-selected` with an ink ring and a check), plus "Write a different value", which swaps in a textarea. A delete-versus-change conflict is the same two choices for the whole document.
+
 ### Settings pages (Schema, API keys, Webhooks, Members)
 
 Same shell. Bar title 14/20 weight 500. Content in the 672px column with 20/28 weight 500 section titles and dualtone cards for lists (API keys, webhooks, fields). Revoke and delete per row are danger-ghost; "Delete collection" at the end of the schema page is solid danger.

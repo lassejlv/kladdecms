@@ -13,6 +13,7 @@ import { contentLayer } from "../api/handler";
 import { Slug } from "../domain/fields";
 import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
 import { Branches, CreateBranch, findBranch } from "../services/branches";
+import { ChangeRequests, OpenChangeRequest } from "../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { createDb, Db } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
@@ -62,7 +63,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
   /** Runs a tool's program on main, or on the branch `ref` names. */
   const run = <A>(
-    program: Effect.Effect<A, ApiError, Collections | Entries | Branches>,
+    program: Effect.Effect<A, ApiError, Collections | Entries | Branches | ChangeRequests>,
     ref?: string | undefined,
   ): Promise<CallToolResult> =>
     Effect.gen(function* () {
@@ -298,6 +299,19 @@ const buildServer = (env: Env, workspaceId: string, userId: string) => {
       scopeChallenge: writeScope,
     },
     (branch) => run(Branches.use((branches) => branches.create(branch))),
+  );
+
+  server.registerTool(
+    "open_change_request",
+    {
+      title: "Open change request",
+      description:
+        "Proposes merging a branch into main so a person can review the per-field diff, comment, approve and merge it in the admin. Merging is not possible through MCP.",
+      inputSchema: input(OpenChangeRequest),
+      annotations: write,
+      scopeChallenge: writeScope,
+    },
+    (request) => run(ChangeRequests.use((requests) => requests.open(request))),
   );
 
   return server;
