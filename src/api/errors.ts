@@ -12,6 +12,10 @@ export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthoriz
   message: Schema.String,
 }) {}
 
+export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {
+  message: Schema.String,
+}) {}
+
 const Issue = Schema.Struct({ path: Schema.String, message: Schema.String });
 
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
@@ -19,7 +23,7 @@ export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("Va
   issues: Schema.Array(Issue),
 }) {}
 
-export type ApiError = NotFound | Conflict | Unauthorized | ValidationFailed;
+export type ApiError = NotFound | Conflict | Unauthorized | Forbidden | ValidationFailed;
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
@@ -42,6 +46,7 @@ const errorCodes = {
   NotFound: [404, "not_found"],
   Conflict: [409, "conflict"],
   Unauthorized: [401, "unauthorized"],
+  Forbidden: [403, "forbidden"],
   ValidationFailed: [400, "validation_failed"],
 } as const satisfies Record<ApiError["_tag"], readonly [number, string]>;
 

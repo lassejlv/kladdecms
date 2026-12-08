@@ -9,11 +9,11 @@ const cacheControl = "public, max-age=60, stale-while-revalidate=300";
 
 const EntryListQuery = Schema.Struct({ ...PageQuery.fields, collection: Schema.optionalKey(Slug) });
 
-/** Public read API: published entries only, cacheable. */
+/** Public read API for one workspace (mounted at /w/:workspace): published entries only, cacheable. */
 export const publicApi = new Hono<AppEnv>()
   .get(
     "/entries",
-    handler({ public: true, cacheControl, query: EntryListQuery }, ({ query }) =>
+    handler({ access: "workspace", cacheControl, query: EntryListQuery }, ({ query }) =>
       Entries.use((entries) =>
         entries.listPublished({ limit: query.limit ?? 20, cursor: query.cursor, collection: query.collection }),
       ),
@@ -21,13 +21,14 @@ export const publicApi = new Hono<AppEnv>()
   )
   .get(
     "/entries/:id",
-    handler({ public: true, cacheControl, params: Schema.Struct({ id: Schema.String }) }, ({ params }) =>
+    handler({ access: "workspace", cacheControl, params: Schema.Struct({ id: Schema.String }) }, ({ params }) =>
       Entries.use((entries) => entries.getPublished(params.id)),
     ),
   )
   .get(
     "/collections/:collection/entries/:slug",
-    handler({ public: true, cacheControl, params: Schema.Struct({ collection: Slug, slug: Slug }) }, ({ params }) =>
-      Entries.use((entries) => entries.getPublishedBySlug(params.collection, params.slug)),
+    handler(
+      { access: "workspace", cacheControl, params: Schema.Struct({ collection: Slug, slug: Slug }) },
+      ({ params }) => Entries.use((entries) => entries.getPublishedBySlug(params.collection, params.slug)),
     ),
   );

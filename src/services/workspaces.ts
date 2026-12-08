@@ -1,0 +1,60 @@
+import { and, asc, eq } from "drizzle-orm";
+import { member, organization } from "../db/schema";
+import type { Database } from "./db";
+
+/** Lowercase ASCII slug from a display name: "Lasse Vestergaard" -> "lasse-vestergaard". */
+export const slugify = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[æ]/g, "ae")
+    .replace(/[ø]/g, "o")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "") || "workspace";
+
+const randomSuffix = () => crypto.randomUUID().slice(0, 6);
+
+/**
+ * Returns the user's workspace, creating a personal one they own when they have none.
+ * Idempotent: called at sign-up and again on every new session, which covers users who existed
+ * before workspaces did.
+ */
+export const ensurePersonalWorkspace = async (
+  db: Database,
+  user: { readonly id: string; readonly name: string; readonly email: string },
+): Promise<string> => {
+  const [existing] = await db
+    .select({ organizationId: member.organizationId })
+    .from(member)
+    .where(eq(member.userId, user.id))
+    .orderBy(asc(member.createdAt))
+    .limit(1);
+  if (existing) return existing.organizationId;
+
+  const name = user.name.trim() || user.email.split("@")[0] || "Workspace";
+  const base = slugify(name);
+  const taken = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, base)).limit(1);
+  const slug = taken.length === 0 ? base : `${base}-${randomSuffix()}`;
+  const id = crypto.randomUUID();
+  const now = new Date();
+  await db.batch([
+    db.insert(organization).values({ id, name, slug, createdAt: now }),
+    db
+      .insert(member)
+      .values({ id: crypto.randomUUID(), organizationId: id, userId: user.id, role: "owner", createdAt: now }),
+  ]);
+  return id;
+};
+
+/** True when the user belongs to the workspace. */
+export const isMember = async (db: Database, userId: string, organizationId: string) =>
+  (
+    await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
+      .limit(1)
+  ).length > 0;

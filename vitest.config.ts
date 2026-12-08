@@ -15,10 +15,17 @@ export default defineConfig(async () => {
             BETTER_AUTH_URL: "http://localhost:5173",
             TRUSTED_ORIGINS: "",
             ADMIN_EMAIL: "Admin@Example.com",
+            IS_CLOUD_INSTANCE: "false",
+            MAIL_TRANSPORT: "capture",
+          },
+          d1Databases: {
+            DB: "kladdecms-test",
+            CLOUD_DB: "kladdecms-test-cloud",
+            BACKFILL_DB: "kladdecms-test-backfill",
           },
         },
       }),
     ],
-    test: { setupFiles: ["./test/setup.ts"] },
+    test: { setupFiles: ["./test/setup.ts"], fsModuleCache: false },
   };
 });

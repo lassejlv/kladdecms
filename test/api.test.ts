@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { api } from "../src/api/app";
+import { lastMailTo } from "./helpers";
 
 const origin = "http://localhost:5173";
 let cookie = "";
@@ -23,6 +24,8 @@ const request = (path: string, init: { method?: string; body?: unknown; auth?: b
 const json = async (response: Response) => (await response.json()) as Record<string, any>;
 
 const admin = "/api/v1/admin";
+let workspaceSlug = "";
+const pub = () => `/api/v1/w/${workspaceSlug}`;
 const signUp = (email: string) =>
   request("/api/auth/sign-up/email", {
     method: "POST",
@@ -30,6 +33,10 @@ const signUp = (email: string) =>
   });
 
 describe("sign-up", () => {
+  it("reports a self-hosted instance with sign-up open until the admin exists", async () => {
+    expect(await json(await request("/api/v1/instance"))).toEqual({ cloud: false, signupOpen: true });
+  });
+
   it("only lets ADMIN_EMAIL sign up", async () => {
     const intruder = await signUp("intruder@example.com");
     expect(intruder.status).toBe(403);
@@ -44,6 +51,7 @@ describe("sign-up", () => {
   it("closes sign-up once the admin exists", async () => {
     expect((await signUp("intruder@example.com")).status).toBe(403);
     expect((await signUp("admin@example.com")).status).not.toBe(200);
+    expect(await json(await request("/api/v1/instance"))).toEqual({ cloud: false, signupOpen: false });
   });
 });
 
@@ -57,9 +65,16 @@ describe("auth", () => {
   });
 
   it("returns the signed-in admin", async () => {
-    const response = await request(`${admin}/me`);
+    const response = await request("/api/v1/me");
     expect(response.status).toBe(200);
-    expect(await json(response)).toMatchObject({ email: "admin@example.com" });
+    const me = await json(response);
+    expect(me).toMatchObject({
+      user: { email: "admin@example.com", isInstanceAdmin: true },
+      workspaces: [{ role: "owner" }],
+    });
+    expect(me.activeWorkspaceId).toBe(me.workspaces[0].id);
+    workspaceSlug = me.workspaces[0].slug;
+    expect(workspaceSlug).toMatch(/^admin/);
   });
 
   it("rejects a wrong password", async () => {
@@ -181,6 +196,37 @@ describe("collections and entries", () => {
     );
   });
 
+  it("rejects blank required text, markdown and slug fields", async () => {
+    expect(
+      (
+        await request(`${admin}/collections`, {
+          method: "POST",
+          body: {
+            slug: "notes",
+            name: "Notes",
+            fields: [
+              { name: "title", type: "text", required: true },
+              { name: "body", type: "markdown", required: true },
+              { name: "handle", type: "slug", required: true },
+              { name: "subtitle", type: "text" },
+            ],
+          },
+        })
+      ).status,
+    ).toBe(201);
+    const response = await request(`${admin}/collections/notes/entries`, {
+      method: "POST",
+      body: { slug: "blank", data: { title: "", body: "  \n ", handle: " ", subtitle: "" } },
+    });
+    expect(response.status).toBe(400);
+    expect((await json(response)).error.issues).toEqual([
+      { path: "data.title", message: "Required: enter a value" },
+      { path: "data.body", message: "Required: enter a value" },
+      { path: "data.handle", message: "Required: enter a value" },
+    ]);
+    expect((await request(`${admin}/collections/notes`, { method: "DELETE" })).status).toBe(204);
+  });
+
   it("rejects a reference to a missing entry", async () => {
     const response = await request(`${admin}/collections/posts/entries`, {
       method: "POST",
@@ -211,8 +257,8 @@ describe("collections and entries", () => {
     expect(entry).toMatchObject({ collection: "posts", slug: "hello-world", status: "draft", publishedAt: null });
     postId = entry.id;
 
-    expect((await request(`/api/v1/entries/${postId}`, { auth: false })).status).toBe(404);
-    expect((await request("/api/v1/collections/posts/entries/hello-world", { auth: false })).status).toBe(404);
+    expect((await request(`${pub()}/entries/${postId}`, { auth: false })).status).toBe(404);
+    expect((await request(`${pub()}/collections/posts/entries/hello-world`, { auth: false })).status).toBe(404);
   });
 
   it("rejects a duplicate entry slug in the same collection", async () => {
@@ -233,17 +279,17 @@ describe("collections and entries", () => {
     const again = await json(await request(`${admin}/entries/${postId}/publish`, { method: "POST" }));
     expect(again.publishedAt).toBe(entry.publishedAt);
 
-    const byId = await request(`/api/v1/entries/${postId}`, { auth: false });
+    const byId = await request(`${pub()}/entries/${postId}`, { auth: false });
     expect(byId.status).toBe(200);
     expect(byId.headers.get("cache-control")).toContain("public");
     expect((await json(byId)).data.title).toBe("Hello");
 
-    const bySlug = await request("/api/v1/collections/posts/entries/hello-world", { auth: false });
+    const bySlug = await request(`${pub()}/collections/posts/entries/hello-world`, { auth: false });
     expect((await json(bySlug)).id).toBe(postId);
 
     const unpublished = await json(await request(`${admin}/entries/${postId}/unpublish`, { method: "POST" }));
     expect(unpublished).toMatchObject({ status: "draft", publishedAt: null });
-    expect((await request(`/api/v1/entries/${postId}`, { auth: false })).status).toBe(404);
+    expect((await request(`${pub()}/entries/${postId}`, { auth: false })).status).toBe(404);
   });
 
   it("updates an entry and keeps validating", async () => {
@@ -266,21 +312,21 @@ describe("collections and entries", () => {
       await request(`${admin}/entries/${entry.id}/publish`, { method: "POST" });
     }
 
-    const first = await json(await request("/api/v1/entries?collection=posts&limit=2", { auth: false }));
+    const first = await json(await request(`${pub()}/entries?collection=posts&limit=2`, { auth: false }));
     expect(first.data.map((entry: { slug: string }) => entry.slug)).toEqual(["three", "two"]);
     expect(first.nextCursor).toEqual(expect.any(String));
 
     const second = await json(
-      await request(`/api/v1/entries?collection=posts&limit=2&cursor=${first.nextCursor}`, { auth: false }),
+      await request(`${pub()}/entries?collection=posts&limit=2&cursor=${first.nextCursor}`, { auth: false }),
     );
     expect(second.data.map((entry: { slug: string }) => entry.slug)).toEqual(["one"]);
     expect(second.nextCursor).toBeNull();
 
-    const authors = await json(await request("/api/v1/entries?collection=authors", { auth: false }));
+    const authors = await json(await request(`${pub()}/entries?collection=authors`, { auth: false }));
     expect(authors.data).toEqual([]);
 
-    expect((await request("/api/v1/entries?limit=0", { auth: false })).status).toBe(400);
-    expect((await request("/api/v1/entries?cursor=!!", { auth: false })).status).toBe(400);
+    expect((await request(`${pub()}/entries?limit=0`, { auth: false })).status).toBe(400);
+    expect((await request(`${pub()}/entries?cursor=!!`, { auth: false })).status).toBe(400);
   });
 
   it("lists entries for admins including drafts", async () => {
@@ -296,7 +342,35 @@ describe("collections and entries", () => {
     expect((await request(`${admin}/entries/${postId}`)).status).toBe(404);
 
     expect((await request(`${admin}/collections/posts`, { method: "DELETE" })).status).toBe(204);
-    const remaining = await json(await request("/api/v1/entries?collection=posts", { auth: false }));
+    const remaining = await json(await request(`${pub()}/entries?collection=posts`, { auth: false }));
     expect(remaining.data).toEqual([]);
+  });
+});
+
+describe("password reset (self-hosted)", () => {
+  it("emails a reset link and accepts the new password", async () => {
+    const requested = await request("/api/auth/request-password-reset", {
+      method: "POST",
+      auth: false,
+      body: { email: "admin@example.com", redirectTo: "/reset-password" },
+    });
+    expect(requested.status).toBe(200);
+    const mail = lastMailTo("admin@example.com");
+    expect(mail.subject).toBe("Reset your kladde password");
+    expect(mail.link.startsWith("http://localhost:5173/api/auth/reset-password/")).toBe(true);
+
+    const token = new URL(mail.link).pathname.split("/").at(-1);
+    const reset = await request("/api/auth/reset-password", {
+      method: "POST",
+      auth: false,
+      body: { token, newPassword: "another-long-password" },
+    });
+    expect(reset.status).toBe(200);
+    const signIn = await request("/api/auth/sign-in/email", {
+      method: "POST",
+      auth: false,
+      body: { email: "admin@example.com", password: "another-long-password" },
+    });
+    expect(signIn.status).toBe(200);
   });
 });

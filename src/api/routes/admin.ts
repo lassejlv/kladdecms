@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Hono } from "hono";
 import { Slug } from "../../domain/fields";
-import { Auth } from "../../services/auth";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
 import { type AppEnv, handler } from "../handler";
@@ -76,8 +75,4 @@ export const admin = new Hono<AppEnv>()
   .post(
     "/entries/:id/unpublish",
     handler({ params: EntryParams }, ({ params }) => Entries.use((entries) => entries.unpublish(params.id))),
-  )
-  .get(
-    "/me",
-    handler({}, () => Auth.use((auth) => auth.requireUser)),
   );
