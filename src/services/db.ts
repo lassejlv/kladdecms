@@ -2,21 +2,32 @@ import { drizzle } from "drizzle-orm/d1";
 import { Context, Effect, Layer, Schema } from "effect";
 import * as schema from "../db/schema";
 import { isDurableWrite, ReadOnlyMode } from "./maintenance";
-import { noteD1Meta, readOnlyRequest } from "./request-context";
+import { d1For, noteD1Meta, probeD1Region, readOnlyRequest } from "./request-context";
+
+type D1Client = D1Database | D1DatabaseSession;
 
 const unwrapped = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
 
-/** A statement that reports the region its `all()` and `run()` results were served from. */
-const observeStatement = (statement: D1PreparedStatement): D1PreparedStatement => {
+/**
+ * A statement that reports the region its results were served from: `all()` and `run()` carry it in
+ * their meta; `raw()` (drizzle's typed selects) carries none, so it starts the request's region probe.
+ */
+const observeStatement = (statement: D1PreparedStatement, client: D1Client): D1PreparedStatement => {
   const observed = new Proxy(statement, {
     get(target, key) {
-      if (key === "bind") return (...values: Array<unknown>) => observeStatement(target.bind(...values));
+      if (key === "bind") return (...values: Array<unknown>) => observeStatement(target.bind(...values), client);
       if (key === "all" || key === "run") {
         return () =>
           target[key]().then((result) => {
             noteD1Meta(result.meta);
             return result;
           });
+      }
+      if (key === "raw") {
+        return (options?: { columnNames?: false }) => {
+          probeD1Region(client);
+          return target.raw(options);
+        };
       }
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
@@ -27,16 +38,16 @@ const observeStatement = (statement: D1PreparedStatement): D1PreparedStatement =
 };
 
 /**
- * D1 with its result meta observed, for X-Kladde-StorageRegion. `raw()` (drizzle's typed selects)
- * returns no meta; without the Sessions API every query runs on the primary anyway.
+ * The request's D1 session (see `d1SessionFor`) with its result meta observed for X-Kladde-StorageRegion,
+ * and durable writes refused during read-only maintenance.
  */
-const observeRegion = (d1: D1Database): D1Database =>
-  new Proxy(d1, {
+const observeRegion = (client: D1Client): D1Database =>
+  new Proxy(client, {
     get(target, key) {
       if (key === "prepare") {
         return (query: string) => {
           if (readOnlyRequest() && isDurableWrite(query)) throw new ReadOnlyMode();
-          return observeStatement(target.prepare(query));
+          return observeStatement(target.prepare(query), target);
         };
       }
       if (key === "batch") {
@@ -49,9 +60,9 @@ const observeRegion = (d1: D1Database): D1Database =>
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     },
-  });
+  }) as D1Database;
 
-export const createDb = (d1: D1Database) => drizzle(observeRegion(d1), { schema });
+export const createDb = (d1: D1Database) => drizzle(observeRegion(d1For(d1)), { schema });
 export type Database = ReturnType<typeof createDb>;
 
 /** A unique constraint rejected a write. */

@@ -223,12 +223,23 @@ Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<work
 
 As a backstop, the D1 wrapper refuses any statement that would change durable data during the freeze. Session expiry refreshes and auth rate-limit counters are the exception: they may be dropped, so signed-in admins keep reading. `npx wrangler secret delete MAINTENANCE_READONLY` ends the freeze.
 
+## Read replication
+
+The production database has D1 read replication on. Every request reads through one D1 session (the Sessions API), chosen in `d1SessionFor` (`src/services/request-context.ts`):
+
+- **Public reads** without a bookmark (the public API, custom domains, media) start on the nearest replica (`first-unconstrained`).
+- **The admin** reads its own writes. Each response hands the browser the bookmark of its session in an HttpOnly `kladde_d1` cookie, and the next request continues from it, so any replica it hits has seen those writes. A browser that has a bookmark uses it for media and public API previews too.
+- **MCP, auth, OAuth and discovery** start on the primary (`first-primary`). Their clients carry no cookie, and an OAuth code a consent just wrote must exist for the token request that follows.
+- Writes always go to the primary. Cron jobs and code outside a request use the binding directly, which is the primary.
+
+A self-hosted instance without replication behaves exactly as before: every session is served by the primary.
+
 ## Response headers
 
 Every response from the Worker (API, public API on custom domains, media, `/mcp`, auth and pages) carries:
 
 - **`X-Kladde-RequestId`**: unique per request. It is Cloudflare's `cf-ray` when present, otherwise a UUID. Error JSON repeats it as `error.requestId`, and the Worker logs one JSON line per request with it (`requestId`, `method`, `host`, `path`, `status`, `storageRegion`, `ms`), so `npx wrangler tail --search <id>` finds the request. An incoming `X-Kladde-RequestId` is never reused as the id; when it is a short token (`[A-Za-z0-9_.:-]`, up to 128 characters) it is logged as `parentId`.
-- **`X-Kladde-StorageRegion`**: where the response's data was read from, as a Cloudflare region code: `WNAM`, `ENAM`, `WEUR`, `EEUR`, `APAC` or `OC`. Media files report the R2 bucket's location (`R2_REGION`, `WEUR` here), including edge-cache hits. Everything else reports D1's `meta.served_by_region` when a query returns it, otherwise the D1 primary's region (`D1_REGION`, `WEUR` here). D1 read replication isn't used (no Sessions API), so every query runs on the primary. `UNKNOWN` means the var is unset. Set both vars in `wrangler.jsonc` to your database's and bucket's locations.
+- **`X-Kladde-StorageRegion`**: where the response's data was read from, as a Cloudflare region code: `WNAM`, `ENAM`, `WEUR`, `EEUR`, `APAC` or `OC`. Media files report the R2 bucket's location (`R2_REGION`, `WEUR` here), including edge-cache hits. Everything else reports the region of the D1 instance that served the request's queries (`meta.served_by_region`; for drizzle's typed selects, which return no meta, a `select 1` on the same session started alongside them), otherwise the D1 primary's region (`D1_REGION`, `WEUR` here). `UNKNOWN` means the var is unset. Set both vars in `wrangler.jsonc` to your database's and bucket's locations.
 
 Both headers are set after any Cache API lookup, so a cached file never replays an old id and the cached copy holds neither. The public API (`Access-Control-Allow-Origin: *`) and media list both in `Access-Control-Expose-Headers`, so browser clients can read them.
 
