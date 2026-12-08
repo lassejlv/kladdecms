@@ -51,7 +51,7 @@ const page = async (title: string, body: HtmlEscapedString | Promise<HtmlEscaped
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="referrer" content="no-referrer" />
+    <meta name="referrer" content="same-origin" />
     <title>${title} · kladde</title>
     <style>${styles}</style>
   </head>
@@ -125,7 +125,7 @@ const failure = (title: string, detail: string, status: number) =>
 export const oauthPages = new Hono<AppEnv>()
   .get("/sign-in", (c) => page("Sign in", signInForm(signedQuery(new URL(c.req.url)))))
   .post("/sign-in", async (c) => {
-    if (!sameOrigin(c.req.raw, c.env)) return c.text("Forbidden", 403);
+    if (!sameOrigin(c.req.raw, c.env)) return failure("Not allowed", "Open the sign-in page from the app again.", 403);
     const form = await c.req.formData();
     const email = String(form.get("email") ?? "");
     const query = String(form.get("oauth_query") ?? "");
@@ -200,7 +200,7 @@ export const oauthPages = new Hono<AppEnv>()
     );
   })
   .post("/consent", async (c) => {
-    if (!sameOrigin(c.req.raw, c.env)) return c.text("Forbidden", 403);
+    if (!sameOrigin(c.req.raw, c.env)) return failure("Not allowed", "Open the consent page from the app again.", 403);
     const form = await c.req.formData();
     const query = String(form.get("oauth_query") ?? "");
     const accept = form.get("decision") === "approve";

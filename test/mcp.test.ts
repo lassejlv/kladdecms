@@ -172,6 +172,8 @@ describe("MCP over OAuth", () => {
     const signInUrl = new URL(unauthenticated.headers.get("location") ?? "", origin);
     expect(signInUrl.pathname).toBe("/oauth/sign-in");
     const signInPage = await (await app.request(`${signInUrl.pathname}${signInUrl.search}`, {}, env)).text();
+    // "no-referrer" would make browsers send `Origin: null` on the form post, which the origin check refuses.
+    expect(signInPage).toContain('<meta name="referrer" content="same-origin" />');
     const signedQuery = signInPage.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
     const signInForm = (password: string) =>
       app.request(
