@@ -1,16 +1,11 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ComponentType, type FormEvent, type ReactNode, type SVGProps, useRef, useState } from "react";
-import { kindLabels } from "../domain/media";
-import {
-  ApiError,
-  api,
-  type Collection,
-  type FieldDefinition,
-  type FieldType,
-  issuesByPath,
-  type MediaKind,
-} from "../lib/api";
+import { kindLabels, onlyLabels } from "../domain/media";
+import { useI18n } from "../i18n/context";
+import type { MessageKey, Translate } from "../i18n/translate";
+import { ApiError, api, type Collection, type FieldDefinition, type FieldType, type MediaKind } from "../lib/api";
 import { cn } from "../lib/cn";
+import { errorText, issueText, translatedIssues } from "../lib/errors";
 import { fieldNameOf, slugify } from "../lib/text";
 import { useHydrated } from "../lib/use-hydrated";
 import {
@@ -40,22 +35,26 @@ import { Switch } from "./ui/switch";
 
 const types: Record<
   FieldType,
-  { readonly label: string; readonly description: string; readonly icon: ComponentType<SVGProps<SVGSVGElement>> }
+  {
+    readonly label: MessageKey;
+    readonly description: MessageKey;
+    readonly icon: ComponentType<SVGProps<SVGSVGElement>>;
+  }
 > = {
-  text: { label: "Text", description: "A single line, like a title or a name", icon: TypeIcon },
-  markdown: { label: "Markdown", description: "Long-form text with headings, lists and links", icon: FileTextIcon },
-  number: { label: "Number", description: "A price, a count or a reading time", icon: HashtagIcon },
-  boolean: { label: "Boolean", description: "A yes or no switch", icon: ToggleOnIcon },
-  date: { label: "Date", description: "A calendar date", icon: CalendarIcon },
-  reference: { label: "Reference", description: "Points to an entry in another collection", icon: LinkIcon },
-  slug: { label: "Slug", description: "A URL-safe identifier", icon: TypeIcon },
-  media: { label: "Media", description: "An image, video or file from the media library", icon: ImageIcon },
+  text: { label: "types.text", description: "types.textHelp", icon: TypeIcon },
+  markdown: { label: "types.markdown", description: "types.markdownHelp", icon: FileTextIcon },
+  number: { label: "types.number", description: "types.numberHelp", icon: HashtagIcon },
+  boolean: { label: "types.boolean", description: "types.booleanHelp", icon: ToggleOnIcon },
+  date: { label: "types.date", description: "types.dateHelp", icon: CalendarIcon },
+  reference: { label: "types.reference", description: "types.referenceHelp", icon: LinkIcon },
+  slug: { label: "types.slug", description: "types.slugHelp", icon: TypeIcon },
+  media: { label: "types.media", description: "types.mediaHelp", icon: ImageIcon },
 };
 
-const acceptOptions = [
-  { value: "any", label: "Any file" },
-  ...(Object.keys(kindLabels) as Array<MediaKind>).map((kind) => ({ value: kind, label: kindLabels[kind] })),
-] as const;
+const acceptOptions = (t: Translate) => [
+  { value: "any" as const, label: t("media.anyFile") },
+  ...(Object.keys(kindLabels) as Array<MediaKind>).map((kind) => ({ value: kind, label: t(kindLabels[kind]) })),
+];
 
 interface Draft {
   readonly key: string;
@@ -135,15 +134,18 @@ const toField = (draft: Draft): FieldDefinition => {
   }
 };
 
-const summary = (draft: Draft, collections: ReadonlyArray<Collection>) => {
-  if (draft.type === "text" && draft.maxLength) return `Max ${draft.maxLength}`;
+const summary = (draft: Draft, collections: ReadonlyArray<Collection>, t: Translate) => {
+  if (draft.type === "text" && draft.maxLength) return t("field.max", { max: Number(draft.maxLength) });
   if (draft.type === "number") {
-    return [draft.integer ? "Integer" : undefined, draft.min && `min ${draft.min}`, draft.max && `max ${draft.max}`]
+    return [
+      draft.integer ? t("field.wholeNumber") : undefined,
+      draft.min ? t("field.min", { min: Number(draft.min) }) : undefined,
+      draft.max ? t("field.max", { max: Number(draft.max) }) : undefined,
+    ]
       .filter(Boolean)
-      .join(", ")
-      .replace(/^./, (first) => first.toUpperCase());
+      .join(" · ");
   }
-  if (draft.type === "media" && draft.accept !== "any") return `${kindLabels[draft.accept]} only`;
+  if (draft.type === "media" && draft.accept !== "any") return t(onlyLabels[draft.accept]);
   if (draft.type === "reference" && draft.collection) {
     return `→ ${collections.find((other) => other.slug === draft.collection)?.name ?? draft.collection}`;
   }
@@ -161,11 +163,12 @@ export function SchemaEditor({
   const router = useRouter();
   const navigate = useNavigate();
   const hydrated = useHydrated();
+  const { t } = useI18n();
   const creating = collection === undefined;
   const initialFields = (): ReadonlyArray<Draft> =>
     collection
       ? collection.fields.map(toDraft)
-      : [{ ...blank("f0", "text"), label: "Title", name: "title", nameEdited: true, required: true }];
+      : [{ ...blank("f0", "text"), label: t("schema.titleField"), name: "title", nameEdited: true, required: true }];
   const [name, setName] = useState(collection?.name ?? "");
   const [slug, setSlug] = useState(collection?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(!creating);
@@ -229,15 +232,15 @@ export function SchemaEditor({
       }
     } catch (error) {
       setState("failed");
-      const byPath = issuesByPath(error);
-      if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = error.message;
+      const byPath = translatedIssues(error, t);
+      if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = issueText(error.message, t);
       setIssues(byPath);
       const firstBadField = fields.find((_, index) =>
         Object.keys(byPath).some((path) => path === `body.fields.${index}` || path.startsWith(`body.fields.${index}.`)),
       );
       if (firstBadField) setOpen(firstBadField.key);
       if (Object.keys(byPath).length === 0) {
-        setFormError(error instanceof ApiError ? error.message : "Couldn't save. Try again.");
+        setFormError(error instanceof ApiError ? errorText(error, t) : t("schema.saveOffline"));
       } else if (byPath["body.fields"]) {
         setFormError(byPath["body.fields"]);
       }
@@ -254,7 +257,7 @@ export function SchemaEditor({
     } catch (error) {
       setDeleting(false);
       setConfirmDelete(false);
-      setFormError(error instanceof ApiError ? error.message : "Couldn't delete the collection.");
+      setFormError(error instanceof ApiError ? errorText(error, t) : t("schema.deleteFailed"));
     }
   };
 
@@ -268,7 +271,7 @@ export function SchemaEditor({
           <>
             {!creating && dirty ? (
               <Button variant="ghost-muted" onClick={discard}>
-                Discard
+                {t("editor.discard")}
               </Button>
             ) : null}
             <Button
@@ -277,7 +280,7 @@ export function SchemaEditor({
               loading={state === "saving"}
               disabled={!hydrated || (!creating && !dirty)}
             >
-              {creating ? "Create collection" : "Save schema"}
+              {creating ? t("schema.create") : t("schema.save")}
             </Button>
           </>
         }
@@ -292,22 +295,20 @@ export function SchemaEditor({
               {collection.name}
             </Link>
             <ChevronRightIcon className="size-3.5 shrink-0 text-fg-icon" />
-            <BarTitle>Schema</BarTitle>
+            <BarTitle>{t("schema.title")}</BarTitle>
           </>
         ) : (
-          <BarTitle>New collection</BarTitle>
+          <BarTitle>{t("nav.newCollection")}</BarTitle>
         )}
-        <SaveStateLine line={lineFor(state === "dirty" && creating ? "idle" : state)} />
+        <SaveStateLine line={lineFor(state === "dirty" && creating ? "idle" : state, t)} />
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
         <div className="mx-auto flex max-w-content flex-col gap-6">
           <div>
-            <h2 className="m-0 font-medium text-lg tracking-tight">{creating ? "New collection" : "Schema"}</h2>
-            <p className="m-0 mt-1 text-fg-muted">
-              {creating
-                ? "A collection is a type of content, like articles or authors. Its fields shape every entry."
-                : "Changing fields doesn't touch existing entries. They're checked the next time they're saved."}
-            </p>
+            <h2 className="m-0 font-medium text-lg tracking-tight">
+              {creating ? t("nav.newCollection") : t("schema.title")}
+            </h2>
+            <p className="m-0 mt-1 text-fg-muted">{creating ? t("schema.createLede") : t("schema.editLede")}</p>
           </div>
           {formError ? (
             <p
@@ -318,11 +319,11 @@ export function SchemaEditor({
             </p>
           ) : null}
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Name" htmlFor="collection-name" error={issues["body.name"]}>
+            <Field label={t("schema.name")} htmlFor="collection-name" error={issues["body.name"]}>
               <Input
                 id="collection-name"
                 value={name}
-                placeholder="Articles"
+                placeholder={t("schema.namePlaceholder")}
                 aria-invalid={issues["body.name"] ? true : undefined}
                 onChange={(event) => {
                   setName(event.target.value);
@@ -332,10 +333,10 @@ export function SchemaEditor({
               />
             </Field>
             <Field
-              label="API slug"
+              label={t("schema.apiSlug")}
               htmlFor="collection-slug"
               error={issues["body.slug"]}
-              help={creating ? "Used in API paths. It can't change later." : "Set when the collection was created."}
+              help={creating ? t("schema.apiSlugHelp") : t("schema.apiSlugFixed")}
             >
               <InputGroup
                 id="collection-slug"
@@ -359,26 +360,27 @@ export function SchemaEditor({
           >
             <div className="flex h-12 items-center justify-between pr-1.5 pl-3.5">
               <h3 id="fields-title" className="m-0 font-medium text-sm">
-                Fields <span className="ml-1 font-normal text-fg-subtle tabular-nums">{fields.length}</span>
+                {t("schema.fields")}{" "}
+                <span className="ml-1 font-normal text-fg-subtle tabular-nums">{fields.length}</span>
               </h3>
               <Menu
                 width="w-[300px]"
                 trigger={
                   <Button variant="ghost" size="sm" disabled={fields.length >= 100}>
                     <PlusIcon />
-                    Add field
+                    {t("schema.addField")}
                   </Button>
                 }
               >
-                <MenuLabel>Field type</MenuLabel>
+                <MenuLabel>{t("schema.fieldType")}</MenuLabel>
                 {(Object.keys(types) as Array<FieldType>).map((type) => {
                   const { label, description, icon: Icon } = types[type];
                   return (
                     <MenuItem key={type} onClick={() => add(type)} className="items-start py-2">
                       <Icon className="mt-0.5" />
                       <span className="flex min-w-0 flex-col">
-                        <span>{label}</span>
-                        <span className="text-fg-muted text-xs">{description}</span>
+                        <span>{t(label)}</span>
+                        <span className="text-fg-muted text-xs">{t(description)}</span>
                       </span>
                     </MenuItem>
                   );
@@ -387,7 +389,7 @@ export function SchemaEditor({
             </div>
             <ol className="m-0 list-none overflow-hidden rounded-[calc(var(--r-shell)-3px)] bg-raised p-0 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)] [corner-shape:squircle]">
               {fields.length === 0 ? (
-                <li className="px-4 py-8 text-center text-fg-muted">No fields yet. Add one to shape the entries.</li>
+                <li className="px-4 py-8 text-center text-fg-muted">{t("schema.noFields")}</li>
               ) : null}
               {fields.map((field, index) => {
                 const at = (key: string) => issues[`body.fields.${index}${key ? `.${key}` : ""}`];
@@ -402,13 +404,14 @@ export function SchemaEditor({
                   at("accept"),
                 ].filter((message): message is string => Boolean(message));
                 const expanded = open === field.key;
-                const { label: typeLabel, icon: Icon } = types[field.type];
+                const { label: typeKey, icon: Icon } = types[field.type];
+                const typeLabel = t(typeKey);
                 const id = (part: string) => `${field.key}-${part}`;
                 return (
                   <li
                     key={field.key}
                     className="border-line border-t first:border-t-0"
-                    aria-label={`Field ${index + 1}`}
+                    aria-label={t("schema.fieldNumber", { number: index + 1 })}
                   >
                     <button
                       type="button"
@@ -420,16 +423,18 @@ export function SchemaEditor({
                       )}
                     >
                       <Icon className="text-fg-icon" />
-                      <span className="min-w-0 truncate font-medium text-fg">{field.label || "Untitled field"}</span>
+                      <span className="min-w-0 truncate font-medium text-fg">
+                        {field.label || t("schema.untitledField")}
+                      </span>
                       <span className="min-w-0 shrink truncate font-mono text-fg-subtle text-xs">{field.name}</span>
-                      <span className="ml-auto shrink-0 text-fg-muted text-xs">{summary(field, collections)}</span>
+                      <span className="ml-auto shrink-0 text-fg-muted text-xs">{summary(field, collections, t)}</span>
                       {field.required ? (
                         <Badge tone="faint" className="shrink-0">
-                          Required
+                          {t("schema.required")}
                         </Badge>
                       ) : null}
                       <span className={cn("w-20 shrink-0", errors.length ? "text-danger" : "text-fg-secondary")}>
-                        {errors.length ? "Fix field" : typeLabel}
+                        {errors.length ? t("schema.fixField") : typeLabel}
                       </span>
                       {expanded ? (
                         <ChevronDownIcon className="text-fg-icon" />
@@ -440,7 +445,7 @@ export function SchemaEditor({
                     {expanded ? (
                       <div className="flex flex-col gap-4 bg-fill px-4 pt-2 pb-4 pl-[42px]">
                         <div className="grid grid-cols-2 gap-4">
-                          <Field label="Label" htmlFor={id("label")}>
+                          <Field label={t("schema.label")} htmlFor={id("label")}>
                             <Input
                               id={id("label")}
                               value={field.label}
@@ -454,9 +459,9 @@ export function SchemaEditor({
                             />
                           </Field>
                           <Field
-                            label="API name"
+                            label={t("schema.apiName")}
                             htmlFor={id("name")}
-                            help="Used as the key in entry data."
+                            help={t("schema.apiNameHelp")}
                             error={at("name")}
                           >
                             <Input
@@ -469,10 +474,10 @@ export function SchemaEditor({
                           </Field>
                           {field.type === "text" ? (
                             <Field
-                              label="Max length"
+                              label={t("schema.maxLength")}
                               htmlFor={id("max-length")}
                               error={at("maxLength")}
-                              help="Leave empty for no limit."
+                              help={t("schema.maxLengthHelp")}
                             >
                               <Input
                                 id={id("max-length")}
@@ -480,7 +485,7 @@ export function SchemaEditor({
                                 inputMode="numeric"
                                 min={1}
                                 value={field.maxLength}
-                                placeholder="No limit"
+                                placeholder={t("schema.noLimit")}
                                 aria-invalid={at("maxLength") ? true : undefined}
                                 onChange={(event) => update(field.key, { maxLength: event.target.value })}
                               />
@@ -489,54 +494,56 @@ export function SchemaEditor({
                           {field.type === "number" ? (
                             <>
                               <div className="grid grid-cols-2 gap-3">
-                                <Field label="Min" htmlFor={id("min")} error={at("min")}>
+                                <Field label={t("schema.min")} htmlFor={id("min")} error={at("min")}>
                                   <Input
                                     id={id("min")}
                                     type="number"
                                     value={field.min}
-                                    placeholder="None"
+                                    placeholder={t("field.none")}
                                     onChange={(event) => update(field.key, { min: event.target.value })}
                                   />
                                 </Field>
-                                <Field label="Max" htmlFor={id("max")} error={at("max")}>
+                                <Field label={t("schema.max")} htmlFor={id("max")} error={at("max")}>
                                   <Input
                                     id={id("max")}
                                     type="number"
                                     value={field.max}
-                                    placeholder="None"
+                                    placeholder={t("field.none")}
                                     onChange={(event) => update(field.key, { max: event.target.value })}
                                   />
                                 </Field>
                               </div>
                               <Toggle
                                 id={id("integer")}
-                                label="Whole numbers"
-                                hint={field.integer ? "Decimals are rejected" : "Decimals are allowed"}
+                                label={t("schema.wholeNumbers")}
+                                hint={field.integer ? t("schema.decimalsRejected") : t("schema.decimalsAllowed")}
                                 checked={field.integer}
                                 onChange={(integer) => update(field.key, { integer })}
                               />
                             </>
                           ) : null}
                           {field.type === "media" ? (
-                            <Field label="Accepts" htmlFor={id("accept")} error={at("accept")}>
+                            <Field label={t("media.accepts")} htmlFor={id("accept")} error={at("accept")}>
                               <Select
                                 id={id("accept")}
-                                aria-label="Accepts"
+                                aria-label={t("media.accepts")}
                                 className="w-full"
                                 value={field.accept}
-                                options={acceptOptions}
+                                options={acceptOptions(t)}
                                 onChange={(accept) => update(field.key, { accept })}
                               />
                             </Field>
                           ) : null}
                           {field.type === "reference" ? (
-                            <Field label="Collection" htmlFor={id("collection")} error={at("collection")}>
+                            <Field label={t("editor.collection")} htmlFor={id("collection")} error={at("collection")}>
                               <Select
                                 id={id("collection")}
-                                aria-label="Collection"
+                                aria-label={t("editor.collection")}
                                 className="w-full"
                                 value={field.collection || null}
-                                placeholder={referenceOptions.length ? "Choose…" : "No other collections"}
+                                placeholder={
+                                  referenceOptions.length ? t("schema.choose") : t("schema.noOtherCollections")
+                                }
                                 options={referenceOptions}
                                 invalid={Boolean(at("collection"))}
                                 onChange={(target) => update(field.key, { collection: target })}
@@ -545,8 +552,8 @@ export function SchemaEditor({
                           ) : null}
                           <Toggle
                             id={id("required")}
-                            label="Required"
-                            hint={field.required ? "Entries need a value" : "Entries can be saved without it"}
+                            label={t("schema.required")}
+                            hint={field.required ? t("schema.requiredOn") : t("schema.requiredOff")}
                             checked={field.required}
                             onChange={(required) => update(field.key, { required })}
                           />
@@ -566,14 +573,14 @@ export function SchemaEditor({
                             }}
                           >
                             <TrashIcon />
-                            Remove field
+                            {t("schema.removeField")}
                           </Button>
                           <span className="flex-1" />
                           <Button
                             variant="ghost-muted"
                             size="sm"
                             icon
-                            aria-label="Move up"
+                            aria-label={t("schema.moveUp")}
                             disabled={index === 0}
                             onClick={() => move(index, -1)}
                           >
@@ -583,7 +590,7 @@ export function SchemaEditor({
                             variant="ghost-muted"
                             size="sm"
                             icon
-                            aria-label="Move down"
+                            aria-label={t("schema.moveDown")}
                             disabled={index === fields.length - 1}
                             onClick={() => move(index, 1)}
                           >
@@ -601,17 +608,15 @@ export function SchemaEditor({
           {collection ? (
             <section className="mt-4 flex items-center justify-between gap-4 border-line border-t pt-6">
               <div className="min-w-0">
-                <h2 className="m-0 font-medium text-sm">Delete collection</h2>
+                <h2 className="m-0 font-medium text-sm">{t("schema.delete")}</h2>
                 <p className="m-0 mt-1 text-fg-muted [overflow-wrap:anywhere]">
-                  Deletes {collection.name}
                   {entryCount === undefined
-                    ? " and its entries"
-                    : ` and its ${entryCount} ${entryCount === 1 ? "entry" : "entries"}`}
-                  . They leave the public API right away.
+                    ? t("schema.deleteLede", { name: collection.name })
+                    : t("schema.deleteLedeCount", { name: collection.name, count: entryCount })}
                 </p>
               </div>
               <Button variant="danger" onClick={() => setConfirmDelete(true)}>
-                Delete collection
+                {t("schema.delete")}
               </Button>
             </section>
           ) : null}
@@ -621,9 +626,9 @@ export function SchemaEditor({
         <ConfirmDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title="Delete this collection?"
-          description={`"${collection.name}" and all of its entries are removed. Published entries stop resolving.`}
-          confirmLabel="Delete collection"
+          title={t("schema.deleteTitle")}
+          description={t("schema.deleteBody", { name: collection.name })}
+          confirmLabel={t("schema.delete")}
           pending={deleting}
           onConfirm={remove}
         />

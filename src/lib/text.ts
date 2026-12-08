@@ -18,19 +18,43 @@ export const fieldNameOf = (label: string) => {
   return /^[a-z]/.test(name) ? name.slice(0, 64) : `field${name}`.slice(0, 64);
 };
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-const short = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
-const long = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
+const formatters = new Map<string, ReturnType<typeof makeFormatters>>();
 
-/** "4 min ago", "Yesterday", "Dec 3", "Dec 3, 2025". */
-export const timeAgo = (iso: string, now = Date.now()) => {
+const makeFormatters = (locale: string) => ({
+  relative: new Intl.RelativeTimeFormat(locale, { numeric: "auto" }),
+  short: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }),
+  long: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric" }),
+  dateTime: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
+});
+
+const formattersFor = (locale: string) => {
+  let found = formatters.get(locale);
+  if (!found) {
+    found = makeFormatters(locale);
+    formatters.set(locale, found);
+  }
+  return found;
+};
+
+/** "now", "4 minutes ago", "yesterday", "3 Dec", "3 Dec 2025", in the given locale, for use mid-sentence. */
+export const relativeTime = (iso: string, locale: string, now = Date.now()) => {
+  const { relative, short, long } = formattersFor(locale);
   const date = new Date(iso);
   const seconds = Math.round((date.getTime() - now) / 1000);
-  if (Math.abs(seconds) < 45) return "Just now";
+  if (Math.abs(seconds) < 45) return relative.format(0, "second");
   if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), "minute");
   if (Math.abs(seconds) < 86_400) return relative.format(Math.round(seconds / 3600), "hour");
-  if (Math.abs(seconds) < 172_800) return "Yesterday";
+  if (Math.abs(seconds) < 172_800) return relative.format(-1, "day");
   return date.getFullYear() === new Date(now).getFullYear() ? short.format(date) : long.format(date);
 };
+
+/** relativeTime with a capital first letter, for a value standing on its own: "Now", "Yesterday". */
+export const timeAgo = (iso: string, locale: string, now = Date.now()) => {
+  const text = relativeTime(iso, locale, now);
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+};
+
+/** Date and time, e.g. "8 Dec 2026, 14:17", in the given locale. */
+export const formatDateTime = (iso: string, locale: string) => formattersFor(locale).dateTime.format(new Date(iso));
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;

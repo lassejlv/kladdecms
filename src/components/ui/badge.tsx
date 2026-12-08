@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n/context";
 import type { EntryStatus } from "../../lib/api";
 import { cn } from "../../lib/cn";
 
@@ -37,13 +38,14 @@ export function Badge({
 }
 
 export function StatusBadge({ status, size }: { readonly status: EntryStatus; readonly size?: "sm" | "md" }) {
+  const { t } = useI18n();
   return status === "published" ? (
     <Badge tone="success" size={size}>
       <span className="size-1.5 rounded-full bg-current" />
-      Published
+      {t("status.published")}
     </Badge>
   ) : (
-    <Badge size={size}>Draft</Badge>
+    <Badge size={size}>{t("status.draft")}</Badge>
   );
 }
 

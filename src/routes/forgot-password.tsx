@@ -3,16 +3,20 @@ import { type FormEvent, useState } from "react";
 import { AuthShell, authLink, FormError } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
 import { ApiError, api } from "../lib/api";
+import { errorText } from "../lib/errors";
 import { useHydrated } from "../lib/use-hydrated";
 
 export const Route = createFileRoute("/forgot-password")({
-  head: () => ({ meta: [{ title: "Reset your password · kladdecms" }] }),
+  head: pageTitle("auth.resetTitle"),
   component: ForgotPassword,
 });
 
 function ForgotPassword() {
   const hydrated = useHydrated();
+  const { t, rich } = useI18n();
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,13 +30,7 @@ function ForgotPassword() {
       await api.requestPasswordReset(email, `${window.location.origin}/reset-password`);
       setSentTo(email);
     } catch (cause) {
-      setError(
-        cause instanceof ApiError && cause.status === 404
-          ? "Password reset isn't set up on this instance. Ask your admin."
-          : cause instanceof ApiError
-            ? cause.message
-            : "Couldn't reach the server. Try again.",
-      );
+      setError(cause instanceof ApiError && cause.status === 404 ? t("auth.resetUnavailable") : errorText(cause, t));
     } finally {
       setPending(false);
     }
@@ -40,30 +38,26 @@ function ForgotPassword() {
 
   const back = (
     <Link to="/sign-in" className={authLink}>
-      Back to sign in
+      {t("auth.backToSignIn")}
     </Link>
   );
 
   if (sentTo) {
     return (
       <AuthShell
-        title="Check your email"
-        lede={
-          <>
-            If <span className="text-fg">{sentTo}</span> has an account, a link to reset its password is on its way.
-          </>
-        }
+        title={t("auth.checkEmail")}
+        lede={rich("auth.resetSent", { email: <span className="text-fg">{sentTo}</span> })}
         footer={back}
       >
-        <p className="m-0 text-fg-muted">The link works once and expires after an hour.</p>
+        <p className="m-0 text-fg-muted">{t("auth.resetExpiry")}</p>
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Reset your password" lede="We'll email you a link to choose a new one." footer={back}>
+    <AuthShell title={t("auth.resetTitle")} lede={t("auth.resetLede")} footer={back}>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <Field label="Email" htmlFor="email">
+        <Field label={t("auth.email")} htmlFor="email">
           <Input
             id="email"
             name="email"
@@ -75,7 +69,7 @@ function ForgotPassword() {
         </Field>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" className="mt-1 w-full" loading={pending} disabled={!hydrated}>
-          Send reset link
+          {t("auth.sendResetLink")}
         </Button>
       </form>
     </AuthShell>

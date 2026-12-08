@@ -9,6 +9,8 @@ import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { EmailNotVerified, Forbidden, Unauthorized } from "../api/errors";
 import * as schema from "../db/schema";
+import { isLocale } from "../i18n/locales";
+import { requestTranslator } from "../i18n/server";
 import { createDb, Db } from "./db";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
 import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
@@ -55,6 +57,10 @@ const sendMail = (env: Env, mail: Mail) =>
     ),
   );
 
+/** Mail goes out in the recipient's saved language, else the one the request that sent it was in. */
+const translatorFor = async (user: { readonly email: string; readonly language?: unknown }, request?: Request) =>
+  (await requestTranslator(request, user.language)).t;
+
 const build = (env: Env) => {
   const db = createDb(env.DB);
   const cloud = isCloudInstance(env);
@@ -67,17 +73,24 @@ const build = (env: Env) => {
     basePath: "/api/auth",
     disabledPaths: ["/token"],
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
-    user: { additionalFields: { isInstanceAdmin: { type: "boolean", defaultValue: false, input: false } } },
+    user: {
+      additionalFields: {
+        isInstanceAdmin: { type: "boolean", defaultValue: false, input: false },
+        language: { type: "string", required: false, input: true },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: cloud,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) => sendMail(env, resetPasswordMail(user.email, url)),
+      sendResetPassword: async ({ user, url }, request) =>
+        sendMail(env, resetPasswordMail(user.email, url, await translatorFor(user, request))),
     },
     emailVerification: {
       sendOnSignUp: cloud,
       autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url }) => sendMail(env, verifyEmailMail(user.email, url)),
+      sendVerificationEmail: async ({ user, url }, request) =>
+        sendMail(env, verifyEmailMail(user.email, url, await translatorFor(user, request))),
     },
     rateLimit: {
       enabled: true,
@@ -115,6 +128,13 @@ const build = (env: Env) => {
           },
           after: async (user) => {
             await ensurePersonalWorkspace(db, user);
+          },
+        },
+        update: {
+          before: async (user) => {
+            if (user.language !== undefined && user.language !== null && !isLocale(user.language)) {
+              throw new APIError("BAD_REQUEST", { message: "Unsupported language" });
+            }
           },
         },
       },

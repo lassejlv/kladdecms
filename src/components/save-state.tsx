@@ -1,3 +1,4 @@
+import type { Translate } from "../i18n/translate";
 import { cn } from "../lib/cn";
 
 export type SaveState = "idle" | "dirty" | "saving" | "saved" | "failed";
@@ -28,13 +29,13 @@ export function SaveStateLine({ line }: { readonly line: StatusLine | null }) {
 }
 
 /** The status line for a form with an explicit save (the schema builder). */
-export const lineFor = (state: SaveState): StatusLine | null =>
+export const lineFor = (state: SaveState, t: Translate): StatusLine | null =>
   state === "saving"
-    ? { text: "Saving…", shimmer: true }
+    ? { text: t("save.saving"), shimmer: true }
     : state === "failed"
-      ? { text: "Not saved", tone: "danger" }
+      ? { text: t("save.failed"), tone: "danger" }
       : state === "dirty"
-        ? { text: "Unsaved changes", tone: "warning" }
+        ? { text: t("save.unsaved"), tone: "warning" }
         : state === "saved"
-          ? { text: "Saved" }
+          ? { text: t("save.saved") }
           : null;

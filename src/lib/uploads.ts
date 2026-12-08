@@ -1,6 +1,8 @@
 import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
-import { formatBytes, kindLabels, kindOf, mimeOf } from "../domain/media";
+import { formatBytes, kindOf, mimeOf, onlyLabels } from "../domain/media";
+import { useI18n } from "../i18n/context";
 import { ApiError, api, type MediaItem, type MediaKind } from "./api";
+import { errorText, translatedIssues } from "./errors";
 
 /** One file on its way to the library: a local preview, its progress, or why it failed. */
 export interface UploadTask {
@@ -26,6 +28,7 @@ export function useUploads({
   readonly maxFileBytes?: number | undefined;
   readonly onUploaded: (item: MediaItem) => void;
 }) {
+  const { t, locale } = useI18n();
   const [tasks, setTasks] = useState<ReadonlyArray<UploadTask>>([]);
   const uploaded = useRef(onUploaded);
   uploaded.current = onUploaded;
@@ -57,13 +60,13 @@ export function useUploads({
       const key = crypto.randomUUID();
       const kind = kindOf(mimeOf(file.name, file.type));
       const error = !kind
-        ? "This file type can't be uploaded"
+        ? t("errors.unsupportedType")
         : accept && kind !== accept
-          ? `Only ${kindLabels[accept].toLowerCase()} can go here`
+          ? t(onlyLabels[accept])
           : maxFileBytes !== undefined && file.size > maxFileBytes
-            ? `Larger than the ${formatBytes(maxFileBytes)} limit`
+            ? t("media.overLimit", { limit: formatBytes(maxFileBytes, locale) })
             : file.size === 0
-              ? "The file is empty"
+              ? t("media.emptyFile")
               : null;
       const preview = kind === "image" && !error ? URL.createObjectURL(file) : null;
       if (preview) previews.current.add(preview);
@@ -77,7 +80,12 @@ export function useUploads({
             uploaded.current(item);
           },
           (reason: unknown) =>
-            patch(key, { error: reason instanceof ApiError ? reason.message : "Upload failed. Try again." }),
+            patch(key, {
+              error:
+                reason instanceof ApiError
+                  ? (translatedIssues(reason, t).body ?? errorText(reason, t))
+                  : t("media.uploadFailed"),
+            }),
         );
     }
   };

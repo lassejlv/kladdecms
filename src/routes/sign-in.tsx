@@ -1,16 +1,19 @@
-import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, rootRouteId, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AuthShell, authLink, FormError } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api, isUnverified } from "../lib/api";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
+import { api, isUnverified } from "../lib/api";
+import { errorText } from "../lib/errors";
 import { useHydrated } from "../lib/use-hydrated";
 import { getSignInState } from "../server/session";
 
 type Mode = "sign-in" | "sign-up";
 
 export const Route = createFileRoute("/sign-in")({
-  head: () => ({ meta: [{ title: "Sign in · kladdecms" }] }),
+  head: pageTitle("auth.signIn"),
   validateSearch: (search: Record<string, unknown>): { mode?: Mode; reset?: boolean } => ({
     ...(search.mode === "sign-up" || search.mode === "sign-in" ? { mode: search.mode } : {}),
     ...(search.reset === true || search.reset === "true" ? { reset: true } : {}),
@@ -34,6 +37,7 @@ function SignIn() {
   const { reset } = Route.useSearch();
   const router = useRouter();
   const hydrated = useHydrated();
+  const { t } = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signingUp = mode === "sign-up";
@@ -56,24 +60,29 @@ function SignIn() {
         await api.signIn(email, password);
       }
       await router.navigate({ to: "/" });
+      await router.invalidate({ filter: (match) => match.routeId === rootRouteId, sync: true });
     } catch (cause) {
       if (isUnverified(cause)) {
         await router.navigate({ to: "/verify-email", search: { email } });
         return;
       }
-      setError(cause instanceof ApiError ? cause.message : "Couldn't reach the server. Try again.");
+      setError(errorText(cause, t));
       setPending(false);
     }
   };
 
-  const title = signingUp ? (firstAdmin ? "Create the admin account" : "Create your account") : "Sign in to kladdecms";
+  const title = signingUp
+    ? firstAdmin
+      ? t("auth.createAdminTitle")
+      : t("auth.createAccountTitle")
+    : t("auth.signInTitle");
   const lede = signingUp
     ? firstAdmin
-      ? "The first account becomes the admin. Sign-up closes after it."
-      : "You get your own workspace to start in."
+      ? t("auth.createAdminLede")
+      : t("auth.createAccountLede")
     : reset
-      ? "Your password is changed. Sign in with the new one."
-      : "Use your email and password.";
+      ? t("auth.passwordChangedLede")
+      : t("auth.signInLede");
 
   return (
     <AuthShell
@@ -82,9 +91,9 @@ function SignIn() {
       footer={
         signupOpen && !firstAdmin ? (
           <>
-            {signingUp ? "Already have an account? " : "New to kladdecms? "}
+            {signingUp ? t("auth.haveAccount") : t("auth.newHere")}{" "}
             <Link to="/sign-in" search={signingUp ? {} : { mode: "sign-up" }} className={authLink}>
-              {signingUp ? "Sign in" : "Create an account"}
+              {signingUp ? t("auth.signIn") : t("auth.createAnAccount")}
             </Link>
           </>
         ) : undefined
@@ -92,11 +101,11 @@ function SignIn() {
     >
       <form key={mode} onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {signingUp ? (
-          <Field label="Name" htmlFor="name">
+          <Field label={t("auth.name")} htmlFor="name">
             <Input id="name" name="name" autoComplete="name" required />
           </Field>
         ) : null}
-        <Field label="Email" htmlFor="email">
+        <Field label={t("auth.email")} htmlFor="email">
           <Input
             id="email"
             name="email"
@@ -106,7 +115,7 @@ function SignIn() {
             aria-invalid={error ? true : undefined}
           />
         </Field>
-        <Field label="Password" htmlFor="password" help={signingUp ? "At least 8 characters." : undefined}>
+        <Field label={t("auth.password")} htmlFor="password" help={signingUp ? t("auth.passwordHelp") : undefined}>
           <Input
             id="password"
             name="password"
@@ -118,12 +127,12 @@ function SignIn() {
         </Field>
         {signingUp ? null : (
           <Link to="/forgot-password" className={`${authLink} -mt-2 self-start text-xs`}>
-            Forgot password?
+            {t("auth.forgotPassword")}
           </Link>
         )}
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" className="mt-1 w-full" loading={pending} disabled={!hydrated}>
-          {signingUp ? "Create account" : "Sign in"}
+          {signingUp ? t("auth.createAccount") : t("auth.signIn")}
         </Button>
       </form>
     </AuthShell>

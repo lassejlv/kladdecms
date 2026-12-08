@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../i18n/context";
 import { api, type Collection, type Entry } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle } from "../lib/entry";
@@ -17,6 +18,12 @@ interface Command {
   readonly icon: ReactNode;
   readonly run: () => void;
 }
+
+const groupLabels = {
+  Collections: "nav.collections",
+  Entries: "palette.entries",
+  Actions: "palette.actions",
+} as const;
 
 const highlight = (label: string, query: string) => {
   const at = query ? label.toLowerCase().indexOf(query.toLowerCase()) : -1;
@@ -41,6 +48,7 @@ export function CommandPalette({
   readonly collections: ReadonlyArray<Collection>;
 }) {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [entries, setEntries] = useState<ReadonlyArray<Entry> | null>(null);
@@ -94,7 +102,7 @@ export function CommandPalette({
       ...collections.map((collection) => ({
         id: `n:${collection.slug}`,
         group: "Actions" as const,
-        label: `New entry in ${collection.name}`,
+        label: t("palette.newEntryIn", { collection: collection.name }),
         icon: <PlusIcon />,
         run: go(() =>
           navigate({ to: "/collections/$collection/entries/new", params: { collection: collection.slug } }),
@@ -103,14 +111,14 @@ export function CommandPalette({
       {
         id: "new-collection",
         group: "Actions",
-        label: "New collection",
+        label: t("nav.newCollection"),
         icon: <PlusIcon />,
         run: go(() => navigate({ to: "/collections/new" })),
       },
     ];
     const needle = query.trim().toLowerCase();
     return needle ? all.filter((command) => command.label.toLowerCase().includes(needle)) : all;
-  }, [collections, entries, query, navigate, onOpenChange]);
+  }, [collections, entries, query, navigate, onOpenChange, t]);
 
   useEffect(() => {
     list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
@@ -134,7 +142,7 @@ export function CommandPalette({
         <Dialog.Backdrop className={backdropClass} />
         <Dialog.Popup
           initialFocus={input}
-          aria-label="Command palette"
+          aria-label={t("palette.label")}
           className={cn(
             "fixed top-[min(15vh,8rem)] left-1/2 z-50 flex max-h-[calc(100dvh-min(15vh,8rem)-1rem)] w-[560px] max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-popover bg-overlay shadow-popover outline-none",
             dialogMotion,
@@ -150,8 +158,8 @@ export function CommandPalette({
                 setActive(0);
               }}
               onKeyDown={onKeyDown}
-              placeholder="Jump to a collection or entry"
-              aria-label="Search collections and entries"
+              placeholder={t("palette.placeholder")}
+              aria-label={t("palette.searchLabel")}
               role="combobox"
               aria-expanded
               aria-controls="command-list"
@@ -163,7 +171,7 @@ export function CommandPalette({
           <div ref={list} id="command-list" role="listbox" className="max-h-80 overflow-y-auto p-1">
             {commands.length === 0 ? (
               <p className="m-0 px-2.5 py-6 text-center text-fg-muted">
-                {entries === null ? "Loading entries…" : "Nothing matches that."}
+                {entries === null ? t("palette.loading") : t("palette.noMatches")}
               </p>
             ) : (
               commands.map((command, index) => {
@@ -171,7 +179,7 @@ export function CommandPalette({
                 lastGroup = command.group;
                 return (
                   <div key={command.id}>
-                    {header ? <div className={groupLabelClass}>{header}</div> : null}
+                    {header ? <div className={groupLabelClass}>{t(groupLabels[header])}</div> : null}
                     <div
                       id={`cmd-${command.id}`}
                       role="option"
@@ -197,11 +205,11 @@ export function CommandPalette({
           </div>
           <div className="flex h-9 shrink-0 items-center gap-3.5 border-line border-t px-3.5 text-fg-subtle text-xs">
             <span className="flex items-center gap-1">
-              <Kbd>↵</Kbd> Open
+              <Kbd>↵</Kbd> {t("palette.open")}
             </span>
             <span className="flex items-center gap-1">
               <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd> Move
+              <Kbd>↓</Kbd> {t("palette.move")}
             </span>
           </div>
         </Dialog.Popup>

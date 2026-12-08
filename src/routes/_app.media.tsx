@@ -10,8 +10,12 @@ import { Dialog } from "../components/ui/dialog";
 import { Field, Textarea } from "../components/ui/field";
 import { Select } from "../components/ui/select";
 import { formatBytes, kindLabels, kindOf, typeLabel } from "../domain/media";
-import { ApiError, api, type MediaItem, type MediaKind, type MediaUsage, signedIn } from "../lib/api";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
+import { api, type MediaItem, type MediaKind, type MediaUsage, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
+import { errorText } from "../lib/errors";
+import { formatDateTime } from "../lib/text";
 import { useFileDrop, useUploads } from "../lib/uploads";
 
 interface MediaSearch {
@@ -20,10 +24,9 @@ interface MediaSearch {
 }
 
 const kinds = Object.keys(kindLabels) as Array<MediaKind>;
-const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 export const Route = createFileRoute("/_app/media")({
-  head: () => ({ meta: [{ title: "Media · kladdecms" }] }),
+  head: pageTitle("nav.media"),
   validateSearch: (search: Record<string, unknown>): MediaSearch => ({
     ...(typeof search.q === "string" && search.q ? { q: search.q } : {}),
     ...(kinds.includes(search.kind as MediaKind) ? { kind: search.kind as MediaKind } : {}),
@@ -37,6 +40,7 @@ function MediaLibrary() {
   const page = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const { t, locale } = useI18n();
   const [query, setQuery] = useState(search.q ?? "");
   const [items, setItems] = useState(page.data);
   const [cursor, setCursor] = useState(page.nextCursor);
@@ -89,45 +93,48 @@ function MediaLibrary() {
         actions={
           <Button variant="primary" onClick={picker.open}>
             <UploadIcon />
-            Upload
+            {t("media.upload")}
           </Button>
         }
       >
-        <BarTitle>Media</BarTitle>
+        <BarTitle>{t("nav.media")}</BarTitle>
         <span className="shrink-0 text-fg-subtle tabular-nums">{total}</span>
       </PageBar>
       {picker.element}
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col" {...drop.handlers}>
           <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-            <SearchInput label="Search by filename" value={query} onChange={setQuery} className="w-[260px]" />
+            <SearchInput label={t("media.searchByFilename")} value={query} onChange={setQuery} className="w-[260px]" />
             <Select
-              aria-label="Filter by type"
+              aria-label={t("media.filterByType")}
               className="w-40"
               value={search.kind ?? "all"}
               options={[
-                { value: "all", label: "Type: All" },
-                ...kinds.map((kind) => ({ value: kind, label: `Type: ${kindLabels[kind]}` })),
+                { value: "all", label: t("media.typeAll") },
+                ...kinds.map((kind) => ({ value: kind, label: t("media.typeIs", { kind: t(kindLabels[kind]) }) })),
               ]}
               onChange={(kind) =>
                 navigate({ search: (previous) => ({ ...previous, kind: kind === "all" ? undefined : kind }) })
               }
             />
             <span className="ml-auto whitespace-nowrap text-fg-muted text-xs tabular-nums">
-              {formatBytes(usedBytes)} of {formatBytes(page.storage.quotaBytes)} used
+              {t("media.storageUsed", {
+                used: formatBytes(usedBytes, locale),
+                quota: formatBytes(page.storage.quotaBytes, locale),
+              })}
             </span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {empty && filtered ? (
-              <Empty>No files match these filters.</Empty>
+              <Empty>{t("media.noFilterMatch")}</Empty>
             ) : empty ? (
               <EmptyState
                 page
                 icon={ImageIcon}
-                title="No files yet"
-                action={<Button onClick={picker.open}>Choose files</Button>}
+                title={t("media.emptyTitle")}
+                action={<Button onClick={picker.open}>{t("media.chooseFiles")}</Button>}
               >
-                Drop files anywhere on this page to upload them. {formatsHint(undefined, page.storage.maxFileBytes)}.
+                {t("media.emptyBody", { formats: formatsHint(undefined, page.storage.maxFileBytes, t, locale) })}
               </EmptyState>
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-x-4 gap-y-5">
@@ -147,7 +154,7 @@ function MediaLibrary() {
             {cursor ? (
               <div className="flex justify-center pt-6">
                 <Button variant="ghost-muted" onClick={more}>
-                  Load more
+                  {t("media.loadMore")}
                 </Button>
               </div>
             ) : null}
@@ -156,7 +163,7 @@ function MediaLibrary() {
             <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-card border border-line-focus border-dashed bg-panel/85">
               <span className="flex items-center gap-2 text-fg">
                 <UploadIcon className="size-4 text-fg-icon" />
-                Drop to upload
+                {t("media.dropToUpload")}
               </span>
             </div>
           ) : null}
@@ -190,6 +197,7 @@ function Property({ label, children }: { readonly label: string; readonly childr
 }
 
 function CopyUrl({ value }: { readonly value: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -202,12 +210,13 @@ function CopyUrl({ value }: { readonly value: string }) {
       onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
       className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
     >
-      {copied ? "Copied" : "Copy URL"}
+      {copied ? t("editor.copied") : t("media.copyUrl")}
     </button>
   );
 }
 
 function Preview({ item }: { readonly item: MediaItem }) {
+  const { t } = useI18n();
   const kind = kindOf(item.mime);
   if (kind === "video") {
     return (
@@ -222,7 +231,13 @@ function Preview({ item }: { readonly item: MediaItem }) {
     );
   }
   return (
-    <a href={item.url} target="_blank" rel="noreferrer" className="block" aria-label={`Open ${item.filename}`}>
+    <a
+      href={item.url}
+      target="_blank"
+      rel="noreferrer"
+      className="block"
+      aria-label={t("media.openFile", { name: item.filename })}
+    >
       {kind === "image" ? (
         <div className="grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-card bg-raised shadow-[inset_0_0_0_1px_var(--line)]">
           <img src={item.url} alt={item.alt ?? ""} className="max-h-full max-w-full object-contain" />
@@ -247,6 +262,7 @@ function Inspector({
   readonly onDeleted: () => void;
 }) {
   const router = useRouter();
+  const { t, locale } = useI18n();
   const [alt, setAlt] = useState(item.alt ?? "");
   const [altState, setAltState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [usage, setUsage] = useState<ReadonlyArray<MediaUsage> | null>(null);
@@ -286,7 +302,7 @@ function Inspector({
       onDeleted();
       if (usage?.length) await router.invalidate();
     } catch (error) {
-      setDeleteError(error instanceof ApiError ? error.message : "Couldn't delete the file.");
+      setDeleteError(errorText(error, t));
     } finally {
       setDeleting(false);
     }
@@ -298,34 +314,34 @@ function Inspector({
   return (
     <aside
       className="flex w-inspector shrink-0 flex-col gap-4 overflow-y-auto border-line border-l p-4"
-      aria-label="File details"
+      aria-label={t("media.details")}
     >
       <div className="-mt-1 -mr-1.5 flex items-center justify-between">
-        <h2 className="m-0 font-medium text-sm">Details</h2>
-        <Button variant="ghost-muted" size="sm" icon aria-label="Close details" onClick={onClose}>
+        <h2 className="m-0 font-medium text-sm">{t("media.detailsTitle")}</h2>
+        <Button variant="ghost-muted" size="sm" icon aria-label={t("media.closeDetails")} onClick={onClose}>
           <XIcon />
         </Button>
       </div>
       <Preview item={item} />
       <div className="flex flex-col gap-0.5">
         <p className="m-0 mb-1.5 font-medium [overflow-wrap:anywhere]">{item.filename}</p>
-        <Property label="Type">
+        <Property label={t("media.type")}>
           <span className="truncate">{typeLabel(item.mime)}</span>
         </Property>
-        <Property label="Size">
-          <span className="tabular-nums">{formatBytes(item.size)}</span>
+        <Property label={t("media.size")}>
+          <span className="tabular-nums">{formatBytes(item.size, locale)}</span>
         </Property>
         {item.width && item.height ? (
-          <Property label="Dimensions">
+          <Property label={t("media.dimensions")}>
             <span className="tabular-nums">
               {item.width} × {item.height}
             </span>
           </Property>
         ) : null}
-        <Property label="Uploaded">
-          <time dateTime={item.createdAt}>{dateTime.format(new Date(item.createdAt))}</time>
+        <Property label={t("media.uploaded")}>
+          <time dateTime={item.createdAt}>{formatDateTime(item.createdAt, locale)}</time>
         </Property>
-        <Property label="URL">
+        <Property label={t("media.url")}>
           <span className="min-w-0 flex-1 truncate font-mono text-xs" title={item.url}>
             {item.url.replace(/^https?:\/\//, "")}
           </span>
@@ -334,24 +350,24 @@ function Inspector({
       </div>
       {image ? (
         <Field
-          label="Alt text"
+          label={t("media.altText")}
           htmlFor="media-alt"
           help={
             altState === "saving"
-              ? "Saving…"
+              ? t("save.saving")
               : altState === "saved"
-                ? "Saved"
+                ? t("save.saved")
                 : altState === "failed"
                   ? undefined
-                  : "Describes the image for screen readers. Sent with it in the API."
+                  : t("media.altHelp")
           }
-          error={altState === "failed" ? "Couldn't save the alt text." : undefined}
+          error={altState === "failed" ? t("media.altFailed") : undefined}
         >
           <Textarea
             id="media-alt"
             value={alt}
             maxLength={1000}
-            placeholder="A bowl of porridge with blueberries"
+            placeholder={t("media.altPlaceholder")}
             className="min-h-16"
             onChange={(event) => {
               setAlt(event.target.value);
@@ -364,12 +380,13 @@ function Inspector({
       <div className="h-px bg-line" />
       <section aria-labelledby="media-usage" className="flex flex-col gap-1">
         <h3 id="media-usage" className="m-0 mb-1 font-medium text-sm">
-          Used in {usage === null ? null : <span className="font-normal text-fg-subtle tabular-nums">{used}</span>}
+          {t("media.usedIn")}{" "}
+          {usage === null ? null : <span className="font-normal text-fg-subtle tabular-nums">{used}</span>}
         </h3>
         {usage === null ? (
-          <p className="m-0 text-fg-subtle">Checking…</p>
+          <p className="m-0 text-fg-subtle">{t("media.checking")}</p>
         ) : used === 0 ? (
-          <p className="m-0 text-fg-muted">Not used in any entry.</p>
+          <p className="m-0 text-fg-muted">{t("media.notUsed")}</p>
         ) : (
           <UsageList usage={usage} />
         )}
@@ -377,7 +394,7 @@ function Inspector({
       <div className="mt-auto -ml-2.5 pt-2">
         <Button variant="danger-ghost" onClick={() => setConfirm(true)} disabled={usage === null}>
           <TrashIcon />
-          Delete file
+          {t("media.delete")}
         </Button>
       </div>
       <Dialog
@@ -386,19 +403,19 @@ function Inspector({
           setConfirm(open);
           setDeleteError(null);
         }}
-        title="Delete this file?"
+        title={t("media.deleteTitle")}
         description={
           used === 0
-            ? `"${item.filename}" is removed from storage and its URL stops working.`
-            : `"${item.filename}" is used in ${used === 1 ? "1 entry" : `${used} entries`}. Deleting it clears it from ${used === 1 ? "that entry" : "them"}, and its URL stops working.`
+            ? t("media.deleteBody", { name: item.filename })
+            : t("media.deleteUsedBody", { name: item.filename, count: used })
         }
         footer={
           <>
             <Button variant="ghost-muted" onClick={() => setConfirm(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button variant="danger" loading={deleting} onClick={remove}>
-              {used === 0 ? "Delete file" : "Delete anyway"}
+              {used === 0 ? t("media.delete") : t("media.deleteAnyway")}
             </Button>
           </>
         }

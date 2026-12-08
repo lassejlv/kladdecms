@@ -1,14 +1,18 @@
 import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { useI18n } from "../i18n/context";
+import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, api, type CustomDomain, type DnsRecord } from "../lib/api";
-import { timeAgo } from "../lib/text";
+import { errorText, issueText } from "../lib/errors";
+import { relativeTime } from "../lib/text";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
 import { Field, Input } from "./ui/field";
 
 /** A quiet "Copy" text action that says "Copied" for 1.5s. */
-export function CopyButton({ value, label = "Copy" }: { readonly value: string; readonly label?: string }) {
+export function CopyButton({ value, label }: { readonly value: string; readonly label?: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -18,33 +22,41 @@ export function CopyButton({ value, label = "Copy" }: { readonly value: string; 
   return (
     <button
       type="button"
-      aria-label={copied ? "Copied" : label}
+      aria-label={copied ? t("editor.copied") : (label ?? t("editor.copy"))}
       onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
       className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
     >
-      {copied ? "Copied" : "Copy"}
+      {copied ? t("editor.copied") : t("editor.copy")}
     </button>
   );
 }
 
-const statusBadge = {
-  active: (
-    <Badge tone="success">
-      <span className="size-1.5 rounded-full bg-current" />
-      Active
-    </Badge>
-  ),
-  pending: <Badge tone="warning">Pending</Badge>,
-  error: <Badge tone="danger">Error</Badge>,
-} as const;
+function StatusBadge({ status }: { readonly status: CustomDomain["status"] }) {
+  const { t } = useI18n();
+  if (status === "active") {
+    return (
+      <Badge tone="success">
+        <span className="size-1.5 rounded-full bg-current" />
+        {t("domain.active")}
+      </Badge>
+    );
+  }
+  return status === "pending" ? (
+    <Badge tone="warning">{t("domain.pending")}</Badge>
+  ) : (
+    <Badge tone="danger">{t("domain.error")}</Badge>
+  );
+}
 
-const message = (error: unknown, fallback: string) => (error instanceof ApiError ? error.message : fallback);
+const message = (error: unknown, fallback: MessageKey, t: Translate) =>
+  error instanceof ApiError ? errorText(error, t) : t(fallback);
 
 /** Settings → Custom domain: connect one subdomain to the workspace's public content API (cloud only). */
 export function CustomDomainSettings() {
+  const { t } = useI18n();
   const router = useRouter();
   const [domains, setLoaded] = useState<ReadonlyArray<CustomDomain> | null>(null);
-  const [loadError, setLoadError] = useState<string>();
+  const [loadError, setLoadError] = useState<{ readonly error: unknown }>();
   /** Keeps the shell's copy in step, since the Public API page and entry endpoints read it. */
   const setDomains = (next: ReadonlyArray<CustomDomain>) => {
     setLoaded(next);
@@ -64,14 +76,14 @@ export function CustomDomainSettings() {
           void router.invalidate();
         }
       },
-      (error) => live && setLoadError(message(error, "Couldn't load your custom domain.")),
+      (error) => live && setLoadError({ error }),
     );
     return () => {
       live = false;
     };
   }, [router]);
 
-  if (loadError) return <p className="m-0 text-danger">{loadError}</p>;
+  if (loadError) return <p className="m-0 text-danger">{message(loadError.error, "domain.loadFailed", t)}</p>;
   if (!domains) return <div className="h-24 animate-pulse rounded-card bg-fill" aria-hidden="true" />;
   const [domain] = domains;
   return domain ? (
@@ -94,6 +106,7 @@ function Section({ title, description, children }: { title: string; description?
 }
 
 function AddDomain({ onAdded }: { readonly onAdded: (domain: CustomDomain) => void }) {
+  const { t } = useI18n();
   const [hostname, setHostname] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -107,25 +120,17 @@ function AddDomain({ onAdded }: { readonly onAdded: (domain: CustomDomain) => vo
     } catch (failure) {
       setError(
         failure instanceof ApiError
-          ? (failure.issues.find((issue) => issue.path === "body.hostname")?.message ?? failure.message)
-          : "Couldn't add the domain. Try again in a moment.",
+          ? issueText(failure.issues.find((issue) => issue.path === "body.hostname")?.message ?? failure.message, t)
+          : t("domain.addFailed"),
       );
       setPending(false);
     }
   };
 
   return (
-    <Section
-      title="Custom domain"
-      description="Serve this workspace's public content API from a subdomain you own, like content.example.com."
-    >
+    <Section title={t("domain.tab")} description={t("domain.addLede")}>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <Field
-          label="Hostname"
-          htmlFor="hostname"
-          error={error}
-          help="Use a subdomain. Apex domains like example.com can't point here with a CNAME."
-        >
+        <Field label={t("domain.hostname")} htmlFor="hostname" error={error} help={t("domain.hostnameHelp")}>
           <Input
             id="hostname"
             value={hostname}
@@ -138,7 +143,7 @@ function AddDomain({ onAdded }: { readonly onAdded: (domain: CustomDomain) => vo
         </Field>
         <div>
           <Button type="submit" variant="primary" loading={pending} disabled={!hostname.trim()}>
-            Add domain
+            {t("domain.add")}
           </Button>
         </div>
       </form>
@@ -153,6 +158,7 @@ function DomainDetails({
   readonly domain: CustomDomain;
   readonly onChange: (domain: CustomDomain | null) => void;
 }) {
+  const { t } = useI18n();
   const [refreshing, setRefreshing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -164,7 +170,7 @@ function DomainDetails({
     try {
       onChange(await api.refreshCustomDomain(domain.id));
     } catch (failure) {
-      setError(message(failure, "Couldn't check the status. Try again in a moment."));
+      setError(message(failure, "domain.refreshFailed", t));
     } finally {
       setRefreshing(false);
     }
@@ -179,7 +185,7 @@ function DomainDetails({
     } catch (failure) {
       setRemoving(false);
       setConfirming(false);
-      setError(message(failure, "Couldn't remove the domain. Try again in a moment."));
+      setError(message(failure, "domain.removeFailed", t));
     }
   };
 
@@ -189,15 +195,15 @@ function DomainDetails({
   return (
     <>
       <section className="flex flex-col gap-3">
-        <h2 className="m-0 font-medium text-sm">Custom domain</h2>
+        <h2 className="m-0 font-medium text-sm">{t("domain.tab")}</h2>
         <div className="flex items-center gap-3 rounded-card bg-raised px-4 py-3 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)]">
           <span className="min-w-0 flex-1 truncate font-medium text-base">{domain.hostname}</span>
-          {statusBadge[domain.status]}
+          <StatusBadge status={domain.status} />
           <Button size="sm" variant="ghost-muted" loading={refreshing} onClick={refresh}>
-            Refresh
+            {t("domain.refresh")}
           </Button>
           <Button size="sm" variant="danger-ghost" onClick={() => setConfirming(true)}>
-            Remove
+            {t("domain.remove")}
           </Button>
         </div>
         <StatusLine domain={domain} />
@@ -209,7 +215,7 @@ function DomainDetails({
       </section>
 
       {domain.status === "active" ? (
-        <Section title="Content API" description="The same published entries as your workspace's public API.">
+        <Section title={t("domain.contentApi")} description={t("domain.contentApiHelp")}>
           <div className="flex h-10 items-center gap-3 rounded-card bg-ground px-4 shadow-[inset_0_0_0_1px_var(--line)]">
             <code className="min-w-0 flex-1 truncate font-mono text-xs">{`https://${domain.hostname}/entries`}</code>
             <CopyButton value={`https://${domain.hostname}/entries`} />
@@ -218,21 +224,14 @@ function DomainDetails({
       ) : null}
 
       <Section
-        title="DNS record"
-        description={
-          domain.status === "active"
-            ? "Keep this record at your DNS provider. Removing it takes the domain offline."
-            : "Add this record at your DNS provider. If the domain is on Cloudflare, set the record to DNS only."
-        }
+        title={t("domain.dnsRecord")}
+        description={domain.status === "active" ? t("domain.dnsKeep") : t("domain.dnsAdd")}
       >
         <Records records={required} />
       </Section>
 
       {optional.length ? (
-        <Section
-          title="Optional: verify before you switch"
-          description="Only needed if this hostname already serves traffic elsewhere. Add these first so the certificate is ready before the CNAME moves."
-        >
+        <Section title={t("domain.preverifyTitle")} description={t("domain.preverifyHelp")}>
           <Records records={optional} />
         </Section>
       ) : null}
@@ -240,9 +239,9 @@ function DomainDetails({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`Remove ${domain.hostname}?`}
-        description="The content API stops answering on this hostname within a minute. Remove the DNS record at your provider afterwards."
-        confirmLabel="Remove domain"
+        title={t("domain.removeTitle", { hostname: domain.hostname })}
+        description={t("domain.removeBody")}
+        confirmLabel={t("domain.removeConfirm")}
         onConfirm={remove}
         pending={removing}
       />
@@ -251,32 +250,47 @@ function DomainDetails({
 }
 
 function StatusLine({ domain }: { readonly domain: CustomDomain }) {
-  const checked = domain.checkedAt ? `Last checked: ${timeAgo(domain.checkedAt)}.` : "";
+  const { t, locale } = useI18n();
+  const checked = domain.checkedAt ? t("domain.lastChecked", { when: relativeTime(domain.checkedAt, locale) }) : "";
   if (domain.status === "active") {
-    return <p className="m-0 text-fg-muted">Live with a Cloudflare certificate. {checked}</p>;
+    return (
+      <p className="m-0 text-fg-muted">
+        {t("domain.live")} {checked}
+      </p>
+    );
   }
   if (domain.status === "error") {
     return (
       <p className="m-0 text-danger">
-        {domain.errors.length ? domain.errors.join(" ") : "Cloudflare couldn't verify this hostname."} {checked}
+        {domain.errors.length ? domain.errors.join(" ") : t("domain.verifyFailed")} {checked}
       </p>
     );
   }
   return (
     <p className="m-0 text-fg-muted">
-      Waiting for DNS. Once the CNAME resolves, the certificate is issued and the domain goes live within a few minutes.{" "}
-      {checked}
+      {t("domain.waiting")} {checked}
     </p>
   );
 }
 
-const recordLabel: Record<DnsRecord["type"], [string, string]> = {
-  CNAME: ["Name", "Target"],
-  TXT: ["Name", "Value"],
-  HTTP: ["URL", "Body"],
+const name = { label: "domain.recordName", copy: "domain.copyName" } as const;
+
+const recordLabels: Record<DnsRecord["type"], readonly [Labels, Labels]> = {
+  CNAME: [name, { label: "domain.recordTarget", copy: "domain.copyTarget" }],
+  TXT: [name, { label: "domain.recordValue", copy: "domain.copyValue" }],
+  HTTP: [
+    { label: "domain.recordUrl", copy: "domain.copyUrl" },
+    { label: "domain.recordBody", copy: "domain.copyBody" },
+  ],
 };
 
+interface Labels {
+  readonly label: MessageKey;
+  readonly copy: MessageKey;
+}
+
 function Records({ records }: { readonly records: ReadonlyArray<DnsRecord> }) {
+  const { t } = useI18n();
   return (
     <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
       <ul className="m-0 list-none rounded-[calc(var(--r-shell)-3px)] bg-raised p-0 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)] [corner-shape:squircle]">
@@ -287,13 +301,16 @@ function Records({ records }: { readonly records: ReadonlyArray<DnsRecord> }) {
           >
             <span className="font-medium text-sm">{record.type}</span>
             <dl className="m-0 flex min-w-0 flex-col gap-2">
-              {[record.name, record.value].map((value, index) => (
-                <div key={recordLabel[record.type][index]} className="flex min-w-0 items-baseline gap-3">
-                  <dt className="w-14 shrink-0 text-fg-muted">{recordLabel[record.type][index]}</dt>
-                  <dd className="m-0 min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]">{value}</dd>
-                  <CopyButton value={value} label={`Copy ${recordLabel[record.type][index]?.toLowerCase()}`} />
-                </div>
-              ))}
+              {[record.name, record.value].map((value, index) => {
+                const labels = recordLabels[record.type][index === 0 ? 0 : 1];
+                return (
+                  <div key={labels.label} className="flex min-w-0 items-baseline gap-3">
+                    <dt className="w-14 shrink-0 text-fg-muted">{t(labels.label)}</dt>
+                    <dd className="m-0 min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]">{value}</dd>
+                    <CopyButton value={value} label={t(labels.copy)} />
+                  </div>
+                );
+              })}
             </dl>
           </li>
         ))}

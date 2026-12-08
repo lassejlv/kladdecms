@@ -1,3 +1,4 @@
+import type { MessageKey } from "../i18n/translate";
 import { slugify } from "../lib/text";
 import type { MediaKind } from "./fields";
 
@@ -9,16 +10,23 @@ export const mediaTypes: Record<MediaKind, ReadonlyArray<string>> = {
   document: ["application/pdf", "text/plain", "text/markdown", "application/json"],
 };
 
-const units = ["bytes", "KB", "MB", "GB", "TB"];
-/** "812 bytes", "1.2 MB", "25 MB". */
-export const formatBytes = (bytes: number) => {
+const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+/** "812 bytes", "1.2 MB", "25 MB" in the given locale ("1,2 Mo" in French). */
+export const formatBytes = (bytes: number, locale = "en") => {
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit++;
   }
-  return `${unit === 0 ? value : Number(value.toFixed(value < 10 ? 1 : 0))} ${units[unit]}`;
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: units[unit],
+    unitDisplay: unit === 0 ? "long" : "short",
+    maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1,
+  })
+    .format(value)
+    .replace(" ", "\u00a0");
 };
 
 const labels: Record<string, string> = {
@@ -26,18 +34,26 @@ const labels: Record<string, string> = {
   "image/svg+xml": "SVG",
   "audio/mpeg": "MP3",
   "audio/mp4": "M4A",
-  "text/plain": "Text",
+  "text/plain": "TXT",
   "text/markdown": "Markdown",
 };
 
 /** A short type name for lists: "PNG", "PDF", "MP4", "Markdown". */
 export const typeLabel = (mime: string) => labels[mime] ?? (mime.split("/")[1] ?? mime).toUpperCase();
 
-export const kindLabels: Record<MediaKind, string> = {
-  image: "Images",
-  video: "Video",
-  audio: "Audio",
-  document: "Documents",
+export const kindLabels: Record<MediaKind, MessageKey> = {
+  image: "media.kindImage",
+  video: "media.kindVideo",
+  audio: "media.kindAudio",
+  document: "media.kindDocument",
+};
+
+/** "Only images", "Only video" for a field's help line and the schema summary. */
+export const onlyLabels: Record<MediaKind, MessageKey> = {
+  image: "media.onlyImage",
+  video: "media.onlyVideo",
+  audio: "media.onlyAudio",
+  document: "media.onlyDocument",
 };
 
 const extensions: Record<string, string> = {

@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { formatBytes, kindLabels, kindOf, mediaTypes, typeLabel } from "../domain/media";
+import { formatBytes, kindLabels, kindOf, mediaTypes, onlyLabels, typeLabel } from "../domain/media";
+import { useI18n } from "../i18n/context";
+import type { MessageKey, Translate } from "../i18n/translate";
 import { api, type MediaItem, type MediaKind } from "../lib/api";
 import { cn } from "../lib/cn";
 import { type UploadTask, useFileDrop, useUploads } from "../lib/uploads";
@@ -11,8 +13,12 @@ import { Field, fieldSurface } from "./ui/field";
 const kindIcons = { video: FilmIcon, audio: MusicIcon, document: FileTextIcon } as const;
 
 /** "PNG · 1.2 MB · 1600×900". */
-export const metaLine = (item: Pick<MediaItem, "mime" | "size" | "width" | "height">) =>
-  [typeLabel(item.mime), formatBytes(item.size), item.width && item.height ? `${item.width}×${item.height}` : null]
+export const metaLine = (item: Pick<MediaItem, "mime" | "size" | "width" | "height">, locale: string) =>
+  [
+    typeLabel(item.mime),
+    formatBytes(item.size, locale),
+    item.width && item.height ? `${item.width}×${item.height}` : null,
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -23,10 +29,15 @@ export const acceptAttribute = (kind?: MediaKind) =>
     ...(!kind || kind === "document" ? [".md"] : []),
   ].join(",");
 
-export const formatsHint = (kind: MediaKind | undefined, maxFileBytes: number | undefined) =>
+export const formatsHint = (
+  kind: MediaKind | undefined,
+  maxFileBytes: number | undefined,
+  t: Translate,
+  locale: string,
+) =>
   [
-    kind ? kindLabels[kind] : "Images, PDF, MP4, audio, text",
-    maxFileBytes ? `up to ${formatBytes(maxFileBytes)}` : null,
+    kind ? t(kindLabels[kind]) : t("media.allFormats"),
+    maxFileBytes ? t("media.upTo", { size: formatBytes(maxFileBytes, locale) }) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -71,6 +82,20 @@ export function MediaThumb({
 
 const tileThumb = "aspect-[4/3] w-full rounded-card";
 
+const pickerTitles = {
+  image: "media.chooseImage",
+  video: "media.chooseVideo",
+  audio: "media.chooseAudio",
+  document: "media.chooseDocument",
+} as const satisfies Record<MediaKind, MessageKey>;
+
+const useLabels = {
+  image: "media.useImage",
+  video: "media.useVideo",
+  audio: "media.useAudio",
+  document: "media.useDocument",
+} as const satisfies Record<MediaKind, MessageKey>;
+
 /** A library grid tile: thumbnail, filename and one meta line. */
 export function MediaTile({
   item,
@@ -83,6 +108,7 @@ export function MediaTile({
   readonly onSelect: () => void;
   readonly onConfirm?: () => void;
 }) {
+  const { locale } = useI18n();
   return (
     <button
       type="button"
@@ -104,7 +130,7 @@ export function MediaTile({
         <span className={cn("truncate", selected ? "text-fg" : "text-fg-secondary group-hover:text-fg")}>
           {item.filename}
         </span>
-        <span className="truncate text-fg-muted text-xs tabular-nums">{metaLine(item)}</span>
+        <span className="truncate text-fg-muted text-xs tabular-nums">{metaLine(item, locale)}</span>
       </span>
     </button>
   );
@@ -126,6 +152,7 @@ export function Progress({ value, className }: { readonly value: number; readonl
 
 /** A file being uploaded, in the grid where it will land. */
 export function UploadTile({ task, onDismiss }: { readonly task: UploadTask; readonly onDismiss: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="relative">
@@ -145,12 +172,18 @@ export function UploadTile({ task, onDismiss }: { readonly task: UploadTask; rea
             </span>
           ) : (
             <span className="text-fg-muted text-xs tabular-nums" role="status">
-              Uploading {percent(task)}%
+              {t("media.uploading", { percent: percent(task) })}
             </span>
           )}
         </span>
         {task.error ? (
-          <Button variant="ghost-muted" size="xs" icon aria-label={`Dismiss ${task.name}`} onClick={onDismiss}>
+          <Button
+            variant="ghost-muted"
+            size="xs"
+            icon
+            aria-label={t("media.dismiss", { name: task.name })}
+            onClick={onDismiss}
+          >
             <XIcon />
           </Button>
         ) : null}
@@ -200,6 +233,7 @@ export function Dropzone({
   readonly children?: ReactNode;
   readonly className?: string;
 }) {
+  const { t, rich } = useI18n();
   return (
     <div
       className={cn(
@@ -210,20 +244,19 @@ export function Dropzone({
     >
       <UploadIcon className="size-4 shrink-0 text-fg-icon" />
       <span className="min-w-0 flex-1 text-fg-muted">
-        {over ? (
-          "Drop to upload"
-        ) : (
-          <>
-            {single ? "Drop a file here or" : "Drop files here or"}{" "}
-            <button
-              type="button"
-              onClick={onBrowse}
-              className="cursor-pointer border-0 bg-transparent p-0 font-medium text-link hover:underline focus-visible:underline"
-            >
-              browse
-            </button>
-          </>
-        )}
+        {over
+          ? t("media.dropToUpload")
+          : rich(single ? "media.dropOne" : "media.dropMany", {
+              browse: (
+                <button
+                  type="button"
+                  onClick={onBrowse}
+                  className="cursor-pointer border-0 bg-transparent p-0 font-medium text-link hover:underline focus-visible:underline"
+                >
+                  {t("media.browse")}
+                </button>
+              ),
+            })}
       </span>
       <span className="shrink-0 text-fg-subtle text-xs">{hint}</span>
       {children}
@@ -285,6 +318,7 @@ export function MediaPickerDialog({
   readonly accept: MediaKind | undefined;
   readonly onPick: (item: MediaItem) => void;
 }) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const q = useDebounced(query, 150);
   const [items, setItems] = useState<ReadonlyArray<MediaItem> | null>(null);
@@ -334,31 +368,30 @@ export function MediaPickerDialog({
     onPick(item);
     onOpenChange(false);
   };
-  const noun = accept === "image" ? "image" : accept === "video" ? "video" : accept === "audio" ? "audio file" : "file";
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       width="w-[760px]"
-      title={`Choose ${noun === "image" ? "an image" : noun === "audio file" ? "an audio file" : `a ${noun}`}`}
+      title={t(accept ? pickerTitles[accept] : "media.chooseFile")}
       footer={
         <>
           <Button variant="ghost-muted" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant="primary" disabled={!chosen} onClick={() => pick(chosen)}>
-            Use {noun}
+            {t(accept ? useLabels[accept] : "media.useFile")}
           </Button>
         </>
       }
     >
       <div className="-mt-1 flex flex-col gap-3" {...drop.handlers}>
         <div className="flex items-center gap-2">
-          <SearchInput label="Search files" value={query} onChange={setQuery} className="flex-1" />
+          <SearchInput label={t("media.searchFiles")} value={query} onChange={setQuery} className="flex-1" />
           <Button onClick={picker.open}>
             <UploadIcon />
-            Upload
+            {t("media.upload")}
           </Button>
           {picker.element}
         </div>
@@ -369,10 +402,10 @@ export function MediaPickerDialog({
           )}
         >
           {items === null ? (
-            <p className="m-0 py-16 text-center text-fg-muted">{failed ? "Couldn't load the library." : "Loading…"}</p>
+            <p className="m-0 py-16 text-center text-fg-muted">{failed ? t("media.loadFailed") : t("media.loading")}</p>
           ) : items.length === 0 && uploads.tasks.length === 0 ? (
             <p className="m-0 py-16 text-center text-fg-muted">
-              {q ? `No files match "${q}".` : "Nothing here yet. Upload a file or drop one here."}
+              {q ? t("media.noMatch", { query: q }) : t("media.pickerEmpty")}
             </p>
           ) : (
             <div className="grid grid-cols-4 gap-x-3 gap-y-4">
@@ -393,7 +426,7 @@ export function MediaPickerDialog({
           {cursor ? (
             <div className="flex justify-center pt-4">
               <Button variant="ghost-muted" onClick={more}>
-                Load more
+                {t("media.loadMore")}
               </Button>
             </div>
           ) : null}
@@ -421,12 +454,13 @@ export function MediaField({
   readonly error: string | undefined;
   readonly onChange: (id: string, item: MediaItem | undefined) => void;
 }) {
+  const { t, locale } = useI18n();
   const [picking, setPicking] = useState(false);
   const uploads = useUploads({ accept, onUploaded: (uploaded) => onChange(uploaded.id, uploaded) });
   const picker = useFilePicker(accept, false, (files) => uploads.start(files.slice(0, 1)));
   const drop = useFileDrop((files) => uploads.start(files.slice(0, 1)));
   const task = uploads.tasks.at(-1);
-  const help = [required ? undefined : "Optional", accept ? `${kindLabels[accept]} only` : undefined]
+  const help = [required ? undefined : t("field.optional"), accept ? t(onlyLabels[accept]) : undefined]
     .filter(Boolean)
     .join(" · ");
 
@@ -439,20 +473,20 @@ export function MediaField({
             {item ? (
               <>
                 <span className="truncate text-fg">{item.filename}</span>
-                <span className="truncate text-fg-muted text-xs tabular-nums">{metaLine(item)}</span>
+                <span className="truncate text-fg-muted text-xs tabular-nums">{metaLine(item, locale)}</span>
               </>
             ) : (
-              <span className="text-fg-muted">This file was deleted from the library.</span>
+              <span className="text-fg-muted">{t("media.deletedFile")}</span>
             )}
           </div>
           <Button size="sm" onClick={() => setPicking(true)}>
-            Replace
+            {t("media.replace")}
           </Button>
           <Button
             size="sm"
             variant="ghost-muted"
             icon
-            aria-label={`Remove ${label}`}
+            aria-label={t("media.remove", { field: label })}
             onClick={() => onChange("", undefined)}
           >
             <XIcon />
@@ -460,7 +494,7 @@ export function MediaField({
         </div>
       ) : (
         <div {...drop.handlers}>
-          <Dropzone single over={drop.over} hint={formatsHint(accept, undefined)} onBrowse={picker.open}>
+          <Dropzone single over={drop.over} hint={formatsHint(accept, undefined, t, locale)} onBrowse={picker.open}>
             {task && !task.error ? (
               <span className="flex w-40 flex-col gap-1.5" role="status">
                 <span className="truncate text-fg-muted text-xs tabular-nums">
@@ -470,7 +504,7 @@ export function MediaField({
               </span>
             ) : (
               <Button size="sm" onClick={() => setPicking(true)}>
-                Choose from library
+                {t("media.chooseFromLibrary")}
               </Button>
             )}
           </Dropzone>

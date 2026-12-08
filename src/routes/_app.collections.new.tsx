@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SchemaEditor } from "../components/schema-editor";
+import { pageTitle } from "../i18n/head";
 import { Route as AppRoute } from "./_app";
 
 export const Route = createFileRoute("/_app/collections/new")({
-  head: () => ({ meta: [{ title: "New collection · kladdecms" }] }),
+  head: pageTitle("nav.newCollection"),
   component: NewCollection,
 });
 

@@ -455,3 +455,43 @@ test("upload to the media library, pick it in an entry, publish, and serve it pu
   expect(range.status()).toBe(206);
   expect(range.headers()["content-range"]).toBe("bytes 0-7/77");
 });
+
+test("switching to Danish sticks across reloads and sign-in, and beats the signed-out language", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "Dansk" }).click();
+  await expect(page.getByRole("heading", { name: "Sprog" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Samlinger" }).or(page.getByText("Samlinger").first())).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "da");
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("html")).toHaveAttribute("lang", "da");
+  await expect(page.getByRole("tab", { name: "Konto" }).or(page.getByRole("link", { name: "Konto" }))).toBeVisible();
+
+  await page.context().clearCookies();
+  // Its own client address, so this sign-in has its own slot under Better Auth's 5-a-minute limit.
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": "203.0.113.42" });
+  await page.goto("/sign-in");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "Sign in to kladdecms" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "Deutsch" }).click();
+  await expect(page.getByRole("heading", { name: "Bei kladdecms anmelden" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+
+  await page.getByLabel("E-Mail").fill(adminEmail);
+  await page.getByLabel("Passwort").fill(password);
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
+  await expect(page.locator("html")).toHaveAttribute("lang", "da");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "Sprog" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Sprog" }).click();
+  await page.getByRole("option", { name: "Automatisk" }).click();
+  await expect(page.getByRole("heading", { name: "Language" })).toBeVisible();
+});

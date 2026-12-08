@@ -2,10 +2,12 @@ import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-rout
 import { useState } from "react";
 import { AuthShell, authLink } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
 import { api } from "../lib/api";
 
 export const Route = createFileRoute("/verify-email")({
-  head: () => ({ meta: [{ title: "Check your email · kladdecms" }] }),
+  head: pageTitle("auth.checkEmail"),
   validateSearch: (search: Record<string, unknown>): { email?: string } =>
     typeof search.email === "string" && search.email ? { email: search.email } : {},
   loaderDeps: ({ search }) => ({ email: search.email }),
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/verify-email")({
 function VerifyEmail() {
   const { email, signedIn } = Route.useLoaderData();
   const router = useRouter();
+  const { t, rich } = useI18n();
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
 
   const resend = async () => {
@@ -40,38 +43,32 @@ function VerifyEmail() {
 
   return (
     <AuthShell
-      title="Check your email"
+      title={t("auth.checkEmail")}
       lede={
-        email ? (
-          <>
-            We sent a link to <span className="text-fg">{email}</span>. Open it to verify your email and start.
-          </>
-        ) : (
-          "Open the link we emailed you to verify your address and start."
-        )
+        email ? rich("auth.verifySentTo", { email: <span className="text-fg">{email}</span> }) : t("auth.verifySent")
       }
       footer={
         signedIn ? (
           <button type="button" onClick={signOut} className={`${authLink} cursor-pointer border-0 bg-transparent p-0`}>
-            Sign out
+            {t("auth.signOut")}
           </button>
         ) : (
           <Link to="/sign-in" className={authLink}>
-            Back to sign in
+            {t("auth.backToSignIn")}
           </Link>
         )
       }
     >
       <p className="m-0 text-fg-muted">
         {state === "sent"
-          ? "We sent a new link. It can take a minute to arrive."
+          ? t("auth.verifyResent")
           : state === "failed"
-            ? "Couldn't send the link. Try again in a moment."
-            : "Nothing arrived after a minute? Check spam, or send a new link."}
+            ? t("auth.verifyResendFailed")
+            : t("auth.verifyNothingArrived")}
       </p>
       {email ? (
         <Button onClick={resend} loading={state === "sending"} disabled={state === "sent"} className="w-full">
-          {state === "sent" ? "Link sent" : "Resend the link"}
+          {state === "sent" ? t("auth.linkSent") : t("auth.resendLink")}
         </Button>
       ) : null}
     </AuthShell>

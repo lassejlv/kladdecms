@@ -305,7 +305,7 @@ export const api = {
   authSession: () =>
     request<{ user: { email: string; emailVerified?: boolean } } | null>("/api/auth/get-session").catch(() => null),
   signOut: () => request<unknown>("/api/auth/sign-out", { method: "POST", body: {} }),
-  updateUser: (input: { readonly name: string }) =>
+  updateUser: (input: { readonly name?: string; readonly language?: string | null }) =>
     request<unknown>("/api/auth/update-user", { method: "POST", body: input }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<unknown>("/api/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }),
@@ -315,12 +315,6 @@ export const api = {
     request<unknown>("/api/auth/reset-password", { method: "POST", body: { token, newPassword } }),
   sendVerificationEmail: (email: string, callbackURL: string) =>
     request<unknown>("/api/auth/send-verification-email", { method: "POST", body: { email, callbackURL } }),
-};
-
-/** Issues for one field path, e.g. "body.data.title" or "body.slug". */
-export const issuesByPath = (error: unknown): Record<string, string> => {
-  if (!(error instanceof ApiError)) return {};
-  return Object.fromEntries(error.issues.map((issue) => [issue.path, issue.message]));
 };
 
 /**

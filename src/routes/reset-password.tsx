@@ -3,11 +3,14 @@ import { type FormEvent, useState } from "react";
 import { AuthShell, authLink, FormError } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api } from "../lib/api";
+import { useI18n } from "../i18n/context";
+import { pageTitle } from "../i18n/head";
+import { api } from "../lib/api";
+import { errorText } from "../lib/errors";
 import { useHydrated } from "../lib/use-hydrated";
 
 export const Route = createFileRoute("/reset-password")({
-  head: () => ({ meta: [{ title: "Choose a new password · kladdecms" }] }),
+  head: pageTitle("auth.newPasswordTitle"),
   validateSearch: (search: Record<string, unknown>): { token?: string; error?: string } => ({
     ...(typeof search.token === "string" && search.token ? { token: search.token } : {}),
     ...(typeof search.error === "string" ? { error: search.error } : {}),
@@ -19,22 +22,23 @@ function ResetPassword() {
   const { token, error: linkError } = Route.useSearch();
   const navigate = useNavigate();
   const hydrated = useHydrated();
+  const { t } = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!token || linkError) {
     return (
       <AuthShell
-        title="This link has expired"
-        lede="Reset links work once and expire after an hour."
+        title={t("auth.linkExpired")}
+        lede={t("auth.resetLinkExpired")}
         footer={
           <Link to="/sign-in" className={authLink}>
-            Back to sign in
+            {t("auth.backToSignIn")}
           </Link>
         }
       >
         <Link to="/forgot-password" className={`${authLink} self-start`}>
-          Request a new link
+          {t("auth.requestNewLink")}
         </Link>
       </AuthShell>
     );
@@ -49,15 +53,15 @@ function ResetPassword() {
       await api.resetPassword(token, password);
       await navigate({ to: "/sign-in", search: { reset: true } });
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Couldn't reach the server. Try again.");
+      setError(errorText(cause, t));
       setPending(false);
     }
   };
 
   return (
-    <AuthShell title="Choose a new password" lede="Use at least 8 characters.">
+    <AuthShell title={t("auth.newPasswordTitle")} lede={t("auth.passwordRule")}>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <Field label="New password" htmlFor="password">
+        <Field label={t("auth.newPassword")} htmlFor="password">
           <Input
             id="password"
             name="password"
@@ -70,7 +74,7 @@ function ResetPassword() {
         </Field>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" className="mt-1 w-full" loading={pending} disabled={!hydrated}>
-          Change password
+          {t("auth.changePassword")}
         </Button>
       </form>
     </AuthShell>

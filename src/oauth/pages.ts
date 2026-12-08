@@ -3,15 +3,23 @@ import { Hono } from "hono";
 import { html, raw } from "hono/html";
 import type { HtmlEscapedString } from "hono/utils/html";
 import type { AppEnv } from "../api/handler";
+import type { Locale } from "../i18n/locales";
+import { requestTranslator } from "../i18n/server";
+import type { MessageKey, Translate } from "../i18n/translate";
 import { createAuth, McpScope } from "../services/auth";
 import { createDb } from "../services/db";
 import { isMember, listWorkspaces } from "../services/workspaces";
 
-const scopeText: Record<string, string> = {
-  [McpScope.read]: "Read your collections and entries, drafts included",
-  [McpScope.write]: "Create and change collections and entries, and publish or unpublish them",
-  offline_access: "Stay connected without asking you again for a while",
+const scopeText: Record<string, MessageKey> = {
+  [McpScope.read]: "oauth.scopeRead",
+  [McpScope.write]: "oauth.scopeWrite",
+  offline_access: "oauth.scopeOffline",
 };
+
+interface Copy {
+  readonly locale: Locale;
+  readonly t: Translate;
+}
 
 /** Only the parameters Better Auth signed, so a page's own parameters never break the signature. */
 const signedQuery = (url: URL) => {
@@ -43,11 +51,16 @@ button:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
 .wide{width:100%}
 `);
 
-const page = async (title: string, body: HtmlEscapedString | Promise<HtmlEscapedString>, status = 200) =>
+const page = async (
+  { locale }: Copy,
+  title: string,
+  body: HtmlEscapedString | Promise<HtmlEscapedString>,
+  status = 200,
+) =>
   new Response(
     String(
       await html`<!doctype html>
-<html lang="en">
+<html lang="${locale}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -106,26 +119,32 @@ const redirectFrom = async (response: Response) => {
   return new Response(null, { status: 302, headers });
 };
 
-const signInForm = (query: string, error?: string, email = "") => html`
-  <h1>Sign in to kladde</h1>
-  <p class="muted">An app wants to connect to your kladde workspace. Sign in to review the request.</p>
+const signInForm = ({ t }: Copy, query: string, error?: string, email = "") => html`
+  <h1>${t("oauth.signInTitle")}</h1>
+  <p class="muted">${t("oauth.signInLede")}</p>
   ${error ? html`<p class="error" role="alert">${error}</p>` : ""}
   <form method="post">
     <input type="hidden" name="oauth_query" value="${query}" />
-    <label>Email <input name="email" type="email" autocomplete="email" required value="${email}" /></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
-    <button class="primary wide" type="submit">Sign in</button>
+    <label>${t("auth.email")} <input name="email" type="email" autocomplete="email" required value="${email}" /></label>
+    <label
+      >${t("auth.password")} <input name="password" type="password" autocomplete="current-password" required
+    /></label>
+    <button class="primary wide" type="submit">${t("auth.signIn")}</button>
   </form>
 `;
 
-const failure = (title: string, detail: string, status: number) =>
-  page(title, html`<h1>${title}</h1><p class="muted">${detail}</p>`, status);
+const failure = (copy: Copy, title: MessageKey, detail: MessageKey, status: number) =>
+  page(copy, copy.t(title), html`<h1>${copy.t(title)}</h1><p class="muted">${copy.t(detail)}</p>`, status);
 
 /** The OAuth sign-in and consent screens Better Auth's authorize endpoint redirects to. */
 export const oauthPages = new Hono<AppEnv>()
-  .get("/sign-in", (c) => page("Sign in", signInForm(signedQuery(new URL(c.req.url)))))
+  .get("/sign-in", async (c) => {
+    const copy = await requestTranslator(c.req.raw);
+    return page(copy, copy.t("auth.signIn"), signInForm(copy, signedQuery(new URL(c.req.url))));
+  })
   .post("/sign-in", async (c) => {
-    if (!sameOrigin(c.req.raw, c.env)) return failure("Not allowed", "Open the sign-in page from the app again.", 403);
+    const copy = await requestTranslator(c.req.raw);
+    if (!sameOrigin(c.req.raw, c.env)) return failure(copy, "oauth.notAllowed", "oauth.reopenSignIn", 403);
     const form = await c.req.formData();
     const email = String(form.get("email") ?? "");
     const query = String(form.get("oauth_query") ?? "");
@@ -138,21 +157,28 @@ export const oauthPages = new Hono<AppEnv>()
     if (redirect) return redirect;
     const message =
       response.status === 403
-        ? "Verify your email address first. We sent you a link."
+        ? copy.t("oauth.verifyFirst")
         : response.status === 429
-          ? "Too many attempts. Wait a minute and try again."
-          : "Invalid email or password.";
-    return page("Sign in", signInForm(query, message, email), response.ok ? 400 : response.status);
+          ? copy.t("errors.tooManyRequests")
+          : copy.t("errors.invalidCredentials");
+    return page(
+      copy,
+      copy.t("auth.signIn"),
+      signInForm(copy, query, message, email),
+      response.ok ? 400 : response.status,
+    );
   })
   .get("/consent", async (c) => {
     const query = signedQuery(new URL(c.req.url));
     const auth = createAuth(c.env);
     const { secret } = await auth.$context;
     if (!(await verifyOAuthQueryParams(query, secret))) {
-      return failure("This request expired", "Start connecting from the app again.", 400);
+      return failure(await requestTranslator(c.req.raw), "oauth.expired", "oauth.startAgain", 400);
     }
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!session) return c.redirect(`/oauth/sign-in?${query}`);
+    const copy = await requestTranslator(c.req.raw, (session.user as { language?: unknown }).language);
+    const { t } = copy;
     const params = new URLSearchParams(query);
     const clientId = params.get("client_id") ?? "";
     const client = await auth.api.getOAuthClientPublic({ query: { client_id: clientId }, headers: c.req.raw.headers });
@@ -163,18 +189,19 @@ export const oauthPages = new Hono<AppEnv>()
     const clientUri =
       typeof client.client_uri === "string" && client.client_uri.startsWith("https:") ? client.client_uri : "";
     return page(
-      "Allow access",
+      copy,
+      t("oauth.allowTitle"),
       html`
-        <h1>Allow ${name} to use kladde?</h1>
+        <h1>${t("oauth.allowHeading", { name })}</h1>
         <p class="muted">
-          ${clientUri ? html`The app says it is ${hostOf(clientUri)}.` : ""}
-          ${clientId.startsWith("https://") ? html`Its id is published at ${hostOf(clientId)}.` : ""}
-          After you answer, you go back to ${hostOf(params.get("redirect_uri") ?? "")}.
+          ${clientUri ? t("oauth.clientSays", { host: hostOf(clientUri) }) : ""}
+          ${clientId.startsWith("https://") ? t("oauth.clientPublished", { host: hostOf(clientId) }) : ""}
+          ${t("oauth.returnTo", { host: hostOf(params.get("redirect_uri") ?? "") })}
         </p>
         <form method="post">
           <input type="hidden" name="oauth_query" value="${query}" />
           <label
-            >Workspace
+            >${t("oauth.workspace")}
             <select name="workspace">
               ${workspaces.map(
                 (workspace) =>
@@ -185,22 +212,26 @@ export const oauthPages = new Hono<AppEnv>()
             </select>
           </label>
           <div class="scopes">
-            <p>It will be able to:</p>
+            <p>${t("oauth.ableTo")}</p>
             <ul>
-              ${scopes.map((scope) => html`<li>${scopeText[scope] ?? scope}</li>`)}
+              ${scopes.map((scope) => {
+                const key = scopeText[scope];
+                return html`<li>${key ? t(key) : scope}</li>`;
+              })}
             </ul>
           </div>
-          <p class="subtle">Signed in as ${session.user.email}.</p>
+          <p class="subtle">${t("oauth.signedInAs", { email: session.user.email })}</p>
           <div class="actions">
-            <button class="neutral" type="submit" name="decision" value="deny">Deny</button>
-            <button class="primary" type="submit" name="decision" value="approve">Approve</button>
+            <button class="neutral" type="submit" name="decision" value="deny">${t("oauth.deny")}</button>
+            <button class="primary" type="submit" name="decision" value="approve">${t("oauth.approve")}</button>
           </div>
         </form>
       `,
     );
   })
   .post("/consent", async (c) => {
-    if (!sameOrigin(c.req.raw, c.env)) return failure("Not allowed", "Open the consent page from the app again.", 403);
+    const copy = await requestTranslator(c.req.raw);
+    if (!sameOrigin(c.req.raw, c.env)) return failure(copy, "oauth.notAllowed", "oauth.reopenConsent", 403);
     const form = await c.req.formData();
     const query = String(form.get("oauth_query") ?? "");
     const accept = form.get("decision") === "approve";
@@ -208,12 +239,12 @@ export const oauthPages = new Hono<AppEnv>()
       const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
       const workspace = String(form.get("workspace") ?? "");
       if (!session || !(await isMember(createDb(c.env.DB), session.user.id, workspace))) {
-        return failure("Not allowed", "That workspace is not yours.", 403);
+        return failure(copy, "oauth.notAllowed", "oauth.notYourWorkspace", 403);
       }
       const switched = await callAuth(c.env, c.req.raw, "/organization/set-active", { organizationId: workspace });
-      if (!switched.ok) return failure("Not allowed", "That workspace could not be used.", 403);
+      if (!switched.ok) return failure(copy, "oauth.notAllowed", "oauth.workspaceUnusable", 403);
     }
     const response = await callAuth(c.env, c.req.raw, "/oauth2/consent", { accept, oauth_query: query });
     const redirect = response.ok ? await redirectFrom(response) : undefined;
-    return redirect ?? failure("Something went wrong", "Start connecting from the app again.", 400);
+    return redirect ?? failure(copy, "errors.pageTitle", "oauth.startAgain", 400);
   });
