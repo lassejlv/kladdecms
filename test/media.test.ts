@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { api } from "../src/api/app";
+import { app as api } from "../src/api/app";
 import { delivery } from "../src/api/routes/delivery";
 import { edgeCache } from "../src/services/storage";
 import { client, json, lastMailTo, origin, sessionCookie } from "./helpers";

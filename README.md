@@ -131,25 +131,25 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 
 ### Admin (session required, acts in the active workspace): `/api/v1/admin`
 
-| Method | Path                               |                                                        |
-| ------ | ---------------------------------- | ------------------------------------------------------ |
-| GET    | `/collections`                     | List collections                                       |
-| POST   | `/collections`                     | Create `{ slug, name, fields }`                        |
-| GET    | `/collections/:collection`         | Get by slug                                            |
-| PATCH  | `/collections/:collection`         | Update `{ name?, fields? }`                            |
-| DELETE | `/collections/:collection`         | Delete with its entries                                |
-| GET    | `/collections/:collection/entries` | List entries (`?status=draft\|published&limit&cursor`) |
-| POST   | `/collections/:collection/entries` | Create a draft `{ slug, data }`                        |
-| GET    | `/entries/:id`                     | Get an entry                                           |
-| PATCH  | `/entries/:id`                     | Update `{ slug?, data? }` (`data` is replaced whole)   |
-| DELETE | `/entries/:id`                     | Delete                                                 |
-| POST   | `/entries/:id/publish`             | Publish                                                |
-| POST   | `/entries/:id/unpublish`           | Back to draft                                          |
-| GET | `/media` | List files, newest first (`?q=<filename>&kind=image\|video\|audio\|document&limit&cursor`) → `{ data, nextCursor, total, storage: { usedBytes, quotaBytes, maxFileBytes } }` |
-| POST | `/media?filename=<name>` | Upload one file: the raw bytes as the body, with `Content-Type` and `Content-Length` → 201 with the file |
-| GET | `/media/:id` | One file plus `usage`: the entries whose media fields point at it |
-| PATCH | `/media/:id` | Update `{ alt }` (`null` clears it) |
-| DELETE | `/media/:id` | Delete; 409 while entries use it, unless `?force=true`, which also clears it from them |
+| Method | Path                               |                                                                                                                                                                              |
+| ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/collections`                     | List collections                                                                                                                                                             |
+| POST   | `/collections`                     | Create `{ slug, name, fields }`                                                                                                                                              |
+| GET    | `/collections/:collection`         | Get by slug                                                                                                                                                                  |
+| PATCH  | `/collections/:collection`         | Update `{ name?, fields? }`                                                                                                                                                  |
+| DELETE | `/collections/:collection`         | Delete with its entries                                                                                                                                                      |
+| GET    | `/collections/:collection/entries` | List entries (`?status=draft\|published&limit&cursor`)                                                                                                                       |
+| POST   | `/collections/:collection/entries` | Create a draft `{ slug, data }`                                                                                                                                              |
+| GET    | `/entries/:id`                     | Get an entry                                                                                                                                                                 |
+| PATCH  | `/entries/:id`                     | Update `{ slug?, data? }` (`data` is replaced whole)                                                                                                                         |
+| DELETE | `/entries/:id`                     | Delete                                                                                                                                                                       |
+| POST   | `/entries/:id/publish`             | Publish                                                                                                                                                                      |
+| POST   | `/entries/:id/unpublish`           | Back to draft                                                                                                                                                                |
+| GET    | `/media`                           | List files, newest first (`?q=<filename>&kind=image\|video\|audio\|document&limit&cursor`) → `{ data, nextCursor, total, storage: { usedBytes, quotaBytes, maxFileBytes } }` |
+| POST   | `/media?filename=<name>`           | Upload one file: the raw bytes as the body, with `Content-Type` and `Content-Length` → 201 with the file                                                                     |
+| GET    | `/media/:id`                       | One file plus `usage`: the entries whose media fields point at it                                                                                                            |
+| PATCH  | `/media/:id`                       | Update `{ alt }` (`null` clears it)                                                                                                                                          |
+| DELETE | `/media/:id`                       | Delete; 409 while entries use it, unless `?force=true`, which also clears it from them                                                                                       |
 
 Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`, `media` (`accept?`: `image`, `video`, `audio` or `document`; the id of a file in the workspace's library). Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 
