@@ -284,6 +284,63 @@ test("password reset and email verification screens", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
 });
 
+test("AI assistants page shows this host's MCP endpoint, lists a connected app and revokes it", async ({
+  page,
+  request,
+}) => {
+  await signIn(page);
+  const origin = new URL(page.url()).origin;
+
+  await page.getByRole("link", { name: "AI assistants" }).first().click();
+  await expect(page).toHaveURL(/\/settings\?tab=mcp/);
+  await expect(page.getByText(`${origin}/mcp`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`claude mcp add --transport http kladdecms ${origin}/mcp`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No assistants connected yet" })).toBeVisible();
+  await page.getByRole("tab", { name: "Cursor" }).click();
+  await expect(page.getByText(`"url": "${origin}/mcp"`)).toBeVisible();
+
+  // Seed a connected app through the real OAuth flow: register, authorize, approve on the consent screen.
+  const redirectUri = "http://127.0.0.1:33418/callback";
+  const registered = await request.post("/api/auth/oauth2/register", {
+    data: {
+      client_name: "Seeded agent",
+      redirect_uris: [redirectUri],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const { client_id: clientId } = (await registered.json()) as { client_id: string };
+  const authorize = new URLSearchParams({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope: "content:read offline_access",
+    state: "e2e",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    resource: `${origin}/mcp`,
+  });
+  await page.goto(`/api/auth/oauth2/authorize?${authorize}`);
+  await expect(page.getByRole("heading", { name: "Allow Seeded agent to use kladde?" })).toBeVisible();
+  const callback = page.waitForRequest((sent) => sent.url().startsWith(`${redirectUri}?code=`));
+  await page.getByRole("button", { name: "Approve" }).click();
+  await callback;
+  // Nothing listens on the loopback callback, so the browser lands on its own error page.
+  await page.waitForURL((url) => url.href.startsWith("chrome-error:") || url.href.startsWith(redirectUri));
+
+  await page.goto("/settings?tab=mcp");
+  await page.waitForLoadState("networkidle");
+  const list = page.getByRole("list", { name: "Connected apps" });
+  await expect(list.getByText("Seeded agent")).toBeVisible();
+  await expect(list.getByText(/Read only · Connected/)).toBeVisible();
+  await list.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByRole("heading", { name: "Revoke Seeded agent?" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByRole("heading", { name: "No assistants connected yet" })).toBeVisible();
+});
+
 test("an unverified account lands on check-your-email instead of an error page", async ({ page }) => {
   const unverified = { error: { code: "forbidden", message: "Verify your email address first" } };
   await signIn(page);

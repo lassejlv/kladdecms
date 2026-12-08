@@ -102,7 +102,17 @@ const connect = async (accessToken: string, mode: "auto" | "legacy") => {
   return client;
 };
 
-const structured = (result: unknown) => (result as { structuredContent: Record<string, any> }).structuredContent;
+/** Structured content of a tool result, checking the text block carries the same JSON for content-only clients. */
+const structured = (result: unknown) => {
+  const { content, structuredContent } = result as {
+    content: Array<{ type: string; text?: string }>;
+    structuredContent: Record<string, any>;
+  };
+  expect(content).toHaveLength(1);
+  expect(content[0]?.type).toBe("text");
+  expect(JSON.parse(content[0]?.text ?? "")).toEqual(structuredContent);
+  return structuredContent;
+};
 
 describe("MCP over OAuth", () => {
   it("publishes protected resource and authorization server metadata", async () => {
@@ -245,7 +255,8 @@ describe("MCP over OAuth", () => {
       arguments: { collection: "notes", slug: "a", data: { title: " " } },
     });
     expect(invalid.isError).toBe(true);
-    expect(structured(invalid)).toEqual({
+    expect(invalid.content).toEqual([{ type: "text", text: "Invalid data\n- data.title: Required: enter a value" }]);
+    expect(invalid.structuredContent).toEqual({
       error: {
         code: "validation_failed",
         message: "Invalid data",
@@ -286,6 +297,11 @@ describe("MCP over OAuth", () => {
       ),
     ).toMatchObject({ name: "Journal" });
     expect(structured(await mcp.callTool({ name: "list_collections", arguments: {} })).data).toHaveLength(1);
+    expect(
+      structured(await mcp.callTool({ name: "get_collection", arguments: { collection: "notes" } })),
+    ).toMatchObject({
+      slug: "notes",
+    });
     expect((await mcp.callTool({ name: "get_entry", arguments: { id: "missing" } })).isError).toBe(true);
     await mcp.close();
 
@@ -375,5 +391,48 @@ describe("MCP over OAuth", () => {
     );
     expect(denied.status).toBe(302);
     expect(new URL(denied.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied");
+  });
+
+  it("lists connected apps for the workspace and revokes one at once", async () => {
+    const tokens = await authorize("content:read content:write offline_access");
+    const listed = await json(await admin.request("/api/v1/admin/connected-apps"));
+    expect(listed.data).toEqual([
+      {
+        clientId,
+        name: "Test agent",
+        uri: null,
+        scopes: expect.arrayContaining(["content:read", "content:write", "offline_access"]),
+        connectedAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+      },
+    ]);
+
+    expect((await admin.request("/api/v1/admin/connected-apps/unknown-client", { method: "DELETE" })).status).toBe(404);
+    expect((await app.request(`/api/v1/admin/connected-apps/${clientId}`, { method: "DELETE" }, env)).status).toBe(401);
+
+    const revoked = await admin.request(`/api/v1/admin/connected-apps/${encodeURIComponent(clientId)}`, {
+      method: "DELETE",
+    });
+    expect(revoked.status).toBe(204);
+    expect(await json(await admin.request("/api/v1/admin/connected-apps"))).toEqual({ data: [] });
+
+    const call = await mcpFetch(resource, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${tokens.access_token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(call.status).toBe(401);
+    expect(call.headers.get("www-authenticate")).toContain('error="invalid_token"');
+
+    const refresh = await app.request(
+      "/api/auth/oauth2/token",
+      form({ grant_type: "refresh_token", refresh_token: tokens.refresh_token ?? "", client_id: clientId, resource }),
+      env,
+    );
+    expect(refresh.status).toBe(400);
   });
 });

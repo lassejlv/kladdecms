@@ -1,15 +1,20 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { type FormEvent, type ReactNode, useState } from "react";
-import { CopyButton, CustomDomainSettings } from "../components/custom-domain-settings";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { CustomDomainSettings } from "../components/custom-domain-settings";
+import { type McpClient, McpSettings, mcpClients, mcpCopy } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api, publicApiBase } from "../lib/api";
+import { ApiError, api, publicApiBase, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { Route as AppRoute } from "./_app";
 
-type Tab = "account" | "api" | "domain";
+type Tab = "account" | "api" | "mcp" | "domain";
+interface Search {
+  readonly tab: Tab;
+  readonly client?: McpClient;
+}
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -17,12 +22,18 @@ const currentOrigin = createIsomorphicFn()
 
 export const Route = createFileRoute("/_app/settings")({
   head: () => ({ meta: [{ title: "Settings · kladdecms" }] }),
-  validateSearch: (search: Record<string, unknown>): { tab: Tab } => ({
-    tab: search.tab === "api" || search.tab === "domain" ? search.tab : "account",
+  validateSearch: (search: Record<string, unknown>): Search => ({
+    tab: search.tab === "api" || search.tab === "mcp" || search.tab === "domain" ? search.tab : "account",
+    ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
   }),
-  loader: async () => {
-    const [origin, instance] = await Promise.all([currentOrigin(), api.instance().catch(() => null)]);
-    return { origin, cloud: instance?.cloud === true };
+  loaderDeps: ({ search }) => ({ tab: search.tab }),
+  loader: async ({ deps }) => {
+    const [origin, apps, instance] = await Promise.all([
+      currentOrigin(),
+      deps.tab === "mcp" ? signedIn(api.connectedApps()) : [],
+      api.instance().catch(() => null),
+    ]);
+    return { origin, apps, cloud: instance?.cloud === true };
   },
   component: Settings,
 });
@@ -34,6 +45,7 @@ function Settings() {
   const tabs: ReadonlyArray<readonly [Tab, string]> = [
     ["account", "Account"],
     ["api", "Public API"],
+    ["mcp", mcpCopy.tab],
     ...(cloud ? ([["domain", "Custom domain"]] as const) : []),
   ];
   return (
@@ -59,10 +71,32 @@ function Settings() {
               </Link>
             ))}
           </nav>
-          {tab === "api" ? <PublicApi /> : tab === "domain" ? <CustomDomainSettings /> : <Account />}
+          {tab === "api" ? (
+            <PublicApi />
+          ) : tab === "mcp" ? (
+            <Assistants />
+          ) : tab === "domain" ? (
+            <CustomDomainSettings />
+          ) : (
+            <Account />
+          )}
         </div>
       </div>
     </>
+  );
+}
+
+function Assistants() {
+  const { origin, apps } = Route.useLoaderData();
+  const { client } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  return (
+    <McpSettings
+      endpoint={`${origin}/mcp`}
+      apps={apps}
+      client={client ?? "claude-code"}
+      onClientChange={(next) => navigate({ search: { tab: "mcp", client: next }, replace: true, resetScroll: false })}
+    />
   );
 }
 
@@ -239,10 +273,22 @@ function PublicApi() {
 }
 
 function CodeLine({ value }: { readonly value: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   return (
     <div className="flex h-10 items-center gap-3 rounded-card bg-ground px-4 shadow-[inset_0_0_0_1px_var(--line)]">
       <code className="min-w-0 flex-1 truncate font-mono text-xs">{value}</code>
-      <CopyButton value={value} />
+      <button
+        type="button"
+        onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
+        className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
     </div>
   );
 }
