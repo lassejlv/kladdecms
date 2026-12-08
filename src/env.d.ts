@@ -5,4 +5,6 @@
  */
 interface Env {
   IS_CLOUD_INSTANCE?: string;
+  /** Zone-scoped Cloudflare API token for custom hostnames (SSL and Certificates Write). Cloud instance only. */
+  CF_SAAS_TOKEN?: string;
 }

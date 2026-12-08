@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { CopyButton, CustomDomainSettings } from "../components/custom-domain-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
@@ -8,7 +9,7 @@ import { ApiError, api, publicApiBase } from "../lib/api";
 import { cn } from "../lib/cn";
 import { Route as AppRoute } from "./_app";
 
-type Tab = "account" | "api";
+type Tab = "account" | "api" | "domain";
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -17,14 +18,24 @@ const currentOrigin = createIsomorphicFn()
 export const Route = createFileRoute("/_app/settings")({
   head: () => ({ meta: [{ title: "Settings · kladdecms" }] }),
   validateSearch: (search: Record<string, unknown>): { tab: Tab } => ({
-    tab: search.tab === "api" ? "api" : "account",
+    tab: search.tab === "api" || search.tab === "domain" ? search.tab : "account",
   }),
-  loader: async () => ({ origin: await currentOrigin() }),
+  loader: async () => {
+    const [origin, instance] = await Promise.all([currentOrigin(), api.instance().catch(() => null)]);
+    return { origin, cloud: instance?.cloud === true };
+  },
   component: Settings,
 });
 
 function Settings() {
-  const { tab } = Route.useSearch();
+  const { tab: requested } = Route.useSearch();
+  const { cloud } = Route.useLoaderData();
+  const tab = requested === "domain" && !cloud ? "account" : requested;
+  const tabs: ReadonlyArray<readonly [Tab, string]> = [
+    ["account", "Account"],
+    ["api", "Public API"],
+    ...(cloud ? ([["domain", "Custom domain"]] as const) : []),
+  ];
   return (
     <>
       <PageBar>
@@ -33,12 +44,7 @@ function Settings() {
       <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
         <div className="mx-auto flex max-w-content flex-col gap-8">
           <nav className="flex gap-5 border-line border-b" aria-label="Settings sections">
-            {(
-              [
-                ["account", "Account"],
-                ["api", "Public API"],
-              ] as const
-            ).map(([value, label]) => (
+            {tabs.map(([value, label]) => (
               <Link
                 key={value}
                 to="/settings"
@@ -53,7 +59,7 @@ function Settings() {
               </Link>
             ))}
           </nav>
-          {tab === "api" ? <PublicApi /> : <Account />}
+          {tab === "api" ? <PublicApi /> : tab === "domain" ? <CustomDomainSettings /> : <Account />}
         </div>
       </div>
     </>
@@ -233,22 +239,10 @@ function PublicApi() {
 }
 
 function CodeLine({ value }: { readonly value: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
   return (
     <div className="flex h-10 items-center gap-3 rounded-card bg-ground px-4 shadow-[inset_0_0_0_1px_var(--line)]">
       <code className="min-w-0 flex-1 truncate font-mono text-xs">{value}</code>
-      <button
-        type="button"
-        onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
-        className="shrink-0 cursor-pointer border-0 bg-transparent p-0 text-fg-muted text-xs hover:text-fg focus-visible:underline"
-      >
-        {copied ? "Copied" : "Copy"}
-      </button>
+      <CopyButton value={value} />
     </div>
   );
 }

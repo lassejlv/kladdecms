@@ -143,6 +143,86 @@ test("the command palette jumps to an entry", async ({ page }) => {
   await expect(page.getByLabel("Title")).toHaveValue("Blåbærgrød på Færøerne");
 });
 
+test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {
+  const target = "customers.kladdecms.com";
+  type Domain = { id: string; hostname: string; status: string; [key: string]: unknown };
+  let domain: Domain | null = null;
+  await page.route("**/api/v1/instance", (route) => route.fulfill({ json: { cloud: true, signupOpen: true } }));
+  await page.route("**/api/v1/admin/custom-domains**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") return route.fulfill({ json: { data: domain ? [domain] : [], limit: 1 } });
+    if (request.method() === "DELETE") {
+      domain = null;
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith("/refresh") && domain) {
+      domain = {
+        ...domain,
+        status: "active",
+        sslStatus: "active",
+        errors: [],
+        records: [{ type: "CNAME", name: domain.hostname, value: target, purpose: "routing" }],
+      };
+      return route.fulfill({ json: domain });
+    }
+    const { hostname } = request.postDataJSON() as { hostname: string };
+    if (hostname === "example.com") {
+      const message =
+        "example.com is an apex domain, which can't point to kladde with a CNAME. Use a subdomain, like content.example.com.";
+      return route.fulfill({
+        status: 400,
+        json: { error: { code: "validation_failed", message, issues: [{ path: "body.hostname", message }] } },
+      });
+    }
+    domain = {
+      id: "cd_1",
+      hostname,
+      status: "pending",
+      sslStatus: "pending_validation",
+      errors: ["custom hostname does not CNAME to this zone."],
+      records: [
+        { type: "CNAME", name: hostname, value: target, purpose: "routing" },
+        {
+          type: "TXT",
+          name: `_cf-custom-hostname.${hostname}`,
+          value: "8f1c2d9e-5b0a-4c7e-9a31-2f6d8e4b7c10",
+          purpose: "ownership",
+        },
+      ],
+      checkedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    return route.fulfill({ status: 201, json: domain });
+  });
+
+  await signIn(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Custom domain" }).click();
+  await expect(page.getByRole("heading", { name: "Custom domain" })).toBeVisible();
+
+  await page.getByLabel("Hostname").fill("example.com");
+  await page.getByRole("button", { name: "Add domain" }).click();
+  await expect(page.getByRole("alert")).toContainText("apex domain");
+
+  await page.getByLabel("Hostname").fill("content.example.com");
+  await page.getByRole("button", { name: "Add domain" }).click();
+  await expect(page.getByText("content.example.com", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Pending")).toBeVisible();
+  await expect(page.getByText(target)).toBeVisible();
+  await expect(page.getByText("_cf-custom-hostname.content.example.com")).toBeVisible();
+
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByText("Active", { exact: true })).toBeVisible();
+  await expect(page.getByText("https://content.example.com/entries")).toBeVisible();
+  await expect(page.getByText("_cf-custom-hostname.content.example.com")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Remove domain" }).click();
+  await expect(page.getByLabel("Hostname")).toBeVisible();
+  expect(domain).toBeNull();
+});
+
 test("with tenancy, the sidebar header switches workspaces", async ({ page }) => {
   const workspaces = [
     { id: "ws_1", name: "Kladde", slug: "kladde", role: "owner" },

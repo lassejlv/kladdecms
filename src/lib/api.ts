@@ -58,6 +58,24 @@ export interface Instance {
   readonly signupOpen: boolean;
 }
 
+export interface DnsRecord {
+  readonly type: "CNAME" | "TXT" | "HTTP";
+  readonly name: string;
+  readonly value: string;
+  readonly purpose: "routing" | "ownership" | "certificate";
+}
+
+export interface CustomDomain {
+  readonly id: string;
+  readonly hostname: string;
+  readonly status: "pending" | "active" | "error";
+  readonly sslStatus: string | null;
+  readonly records: ReadonlyArray<DnsRecord>;
+  readonly errors: ReadonlyArray<string>;
+  readonly checkedAt: string | null;
+  readonly createdAt: string;
+}
+
 export interface Issue {
   readonly path: string;
   readonly message: string;
@@ -150,6 +168,13 @@ export const api = {
       if (error instanceof ApiError && error.status === 404) return null;
       throw error;
     }),
+  customDomains: () =>
+    request<{ data: ReadonlyArray<CustomDomain>; limit: number }>(`${admin}/custom-domains`).then((r) => r.data),
+  addCustomDomain: (hostname: string) =>
+    request<CustomDomain>(`${admin}/custom-domains`, { method: "POST", body: { hostname } }),
+  refreshCustomDomain: (id: string) =>
+    request<CustomDomain>(`${admin}/custom-domains/${enc(id)}/refresh`, { method: "POST" }),
+  removeCustomDomain: (id: string) => request<void>(`${admin}/custom-domains/${enc(id)}`, { method: "DELETE" }),
   setActiveWorkspace: (organizationId: string) =>
     request<unknown>("/api/auth/organization/set-active", { method: "POST", body: { organizationId } }),
   collections: () => request<{ data: ReadonlyArray<Collection> }>(`${admin}/collections`).then((r) => r.data),
