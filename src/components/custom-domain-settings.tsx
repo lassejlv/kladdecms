@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import type { MessageKey, Translate } from "../i18n/translate";
@@ -53,26 +54,34 @@ const message = (error: unknown, fallback: MessageKey, t: Translate) =>
 /** Settings → Custom domain: connect one subdomain to the workspace's public content API (cloud only). */
 export function CustomDomainSettings() {
   const { t } = useI18n();
-  const [domains, setDomains] = useState<ReadonlyArray<CustomDomain> | null>(null);
+  const router = useRouter();
+  const [domains, setLoaded] = useState<ReadonlyArray<CustomDomain> | null>(null);
   const [loadError, setLoadError] = useState<{ readonly error: unknown }>();
+  /** Keeps the shell's copy in step, since the Public API page and entry endpoints read it. */
+  const setDomains = (next: ReadonlyArray<CustomDomain>) => {
+    setLoaded(next);
+    void router.invalidate();
+  };
 
   useEffect(() => {
     let live = true;
     api.customDomains().then(
       async (list) => {
         if (!live) return;
-        setDomains(list);
+        setLoaded(list);
         const stale = list.filter((domain) => domain.status !== "active");
         const fresh = await Promise.all(stale.map((domain) => api.refreshCustomDomain(domain.id).catch(() => domain)));
-        if (live && fresh.length)
-          setDomains(list.map((domain) => fresh.find((next) => next.id === domain.id) ?? domain));
+        if (live && fresh.length) {
+          setLoaded(list.map((domain) => fresh.find((next) => next.id === domain.id) ?? domain));
+          void router.invalidate();
+        }
       },
       (error) => live && setLoadError({ error }),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [router]);
 
   if (loadError) return <p className="m-0 text-danger">{message(loadError.error, "domain.loadFailed", t)}</p>;
   if (!domains) return <div className="h-24 animate-pulse rounded-card bg-fill" aria-hidden="true" />;

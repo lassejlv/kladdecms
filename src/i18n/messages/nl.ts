@@ -488,4 +488,7 @@ export const nl: Dictionary = {
     "{hostname} is een hoofddomein en kan hier niet met een CNAME naar verwijzen. Gebruik een subdomein.",
   "domain.hostnameTaken": "{hostname} is al gekoppeld aan een kladde-werkruimte.",
   "domain.cloudflareRejected": "Cloudflare heeft {hostname} geweigerd.",
+  "api.alsoAvailable": "Ook beschikbaar op",
+  "api.domainNotLive": "{hostname} is nog niet live.",
+  "api.checkDomain": "Status bekijken",
 };

@@ -91,7 +91,9 @@ curl https://content.example.com/entries?collection=posts&limit=2
 curl https://content.example.com/collections/posts/entries/hello-world
 ```
 
-Only the public read API answers there. The admin, auth and MCP routes don't, and any other path returns 404.
+The workspace's files are served there too, at `/media/<id>/<filename>`, with the same caching, ranges and headers as `/media/<workspace>/<id>/<filename>` on the app. While the domain is active, the API returns media URLs on it, and the admin shows it as the public API base. The app URLs keep working.
+
+Only the public read API and media answer there. The admin, auth and MCP routes don't, and any other path returns 404.
 
 Limits:
 

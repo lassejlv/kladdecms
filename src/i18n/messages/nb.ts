@@ -483,4 +483,7 @@ export const nb: Dictionary = {
   "domain.hostnameApex": "{hostname} er et rotdomene og kan ikke peke hit med en CNAME. Bruk et underdomene i stedet.",
   "domain.hostnameTaken": "{hostname} er allerede koblet til et arbeidsområde i kladde.",
   "domain.cloudflareRejected": "Cloudflare avviste {hostname}.",
+  "api.alsoAvailable": "Også tilgjengelig på",
+  "api.domainNotLive": "{hostname} er ikke live ennå.",
+  "api.checkDomain": "Sjekk status",
 };

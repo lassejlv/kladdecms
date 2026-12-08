@@ -490,4 +490,7 @@ export const es: Dictionary = {
   "domain.hostnameApex": "{hostname} es un dominio raíz y no puede apuntar aquí con un CNAME. Usa un subdominio.",
   "domain.hostnameTaken": "{hostname} ya está conectado a un espacio de trabajo de kladde.",
   "domain.cloudflareRejected": "Cloudflare rechazó {hostname}.",
+  "api.alsoAvailable": "También disponible en",
+  "api.domainNotLive": "{hostname} todavía no está activo.",
+  "api.checkDomain": "Comprobar el estado",
 };

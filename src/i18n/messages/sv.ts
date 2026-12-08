@@ -482,4 +482,7 @@ export const sv: Dictionary = {
     "{hostname} är en rotdomän och kan inte peka hit med en CNAME. Använd en underdomän i stället.",
   "domain.hostnameTaken": "{hostname} är redan anslutet till en arbetsyta i kladde.",
   "domain.cloudflareRejected": "Cloudflare avvisade {hostname}.",
+  "api.alsoAvailable": "Finns även på",
+  "api.domainNotLive": "{hostname} är inte live än.",
+  "api.checkDomain": "Kontrollera status",
 };

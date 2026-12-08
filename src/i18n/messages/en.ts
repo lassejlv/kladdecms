@@ -476,4 +476,7 @@ export const en = {
   "domain.hostnameApex": "{hostname} is an apex domain, which can't point here with a CNAME. Use a subdomain instead.",
   "domain.hostnameTaken": "{hostname} is already connected to a kladde workspace.",
   "domain.cloudflareRejected": "Cloudflare rejected {hostname}.",
+  "api.alsoAvailable": "Also available at",
+  "api.domainNotLive": "{hostname} isn't live yet.",
+  "api.checkDomain": "Check its status",
 } as const;

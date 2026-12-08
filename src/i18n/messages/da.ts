@@ -481,4 +481,7 @@ export const da: Dictionary = {
   "domain.hostnameApex": "{hostname} er et roddomæne og kan ikke pege hertil med en CNAME. Brug et subdomæne i stedet.",
   "domain.hostnameTaken": "{hostname} er allerede forbundet til et kladde-arbejdsområde.",
   "domain.cloudflareRejected": "Cloudflare afviste {hostname}.",
+  "api.alsoAvailable": "Findes også på",
+  "api.domainNotLive": "{hostname} er ikke live endnu.",
+  "api.checkDomain": "Tjek status",
 };

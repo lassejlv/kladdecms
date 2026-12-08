@@ -495,4 +495,7 @@ export const de: Dictionary = {
     "{hostname} ist eine Hauptdomain und kann nicht per CNAME hierher zeigen. Verwende stattdessen eine Subdomain.",
   "domain.hostnameTaken": "{hostname} ist bereits mit einem kladde-Arbeitsbereich verbunden.",
   "domain.cloudflareRejected": "Cloudflare hat {hostname} abgelehnt.",
+  "api.alsoAvailable": "Auch erreichbar unter",
+  "api.domainNotLive": "{hostname} ist noch nicht live.",
+  "api.checkDomain": "Status prüfen",
 };

@@ -1,6 +1,6 @@
 import { waitUntil } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { Media, type MediaItem } from "../../services/media";
 import { edgeCache, Storage } from "../../services/storage";
 import { type AppEnv, handler } from "../handler";
@@ -103,10 +103,11 @@ const fromBucket = handler(
 );
 
 /**
- * Public file delivery at /media/<workspace slug>/<media id>/<filename>. Repeat requests are answered
+ * Public file delivery at /media/<workspace slug>/<media id>/<filename>, and at /media/<media id>/<filename>
+ * on a workspace's active custom domain (the host names the workspace). Repeat requests are answered
  * from the Cache API, which handles Range and If-None-Match itself, so they never touch D1 or R2.
  */
-export const delivery = new Hono<AppEnv>().get("/media/:workspace/:id/:filename", async (c) => {
+export const serveMedia = async (c: Context<AppEnv>) => {
   const conditional = new Headers();
   for (const name of ["range", "if-none-match", "if-modified-since"]) {
     const value = c.req.header(name);
@@ -117,4 +118,6 @@ export const delivery = new Hono<AppEnv>().get("/media/:workspace/:id/:filename"
   const response = new Response(hit.body, hit);
   response.headers.set("Cache-Control", immutable);
   return response;
-});
+};
+
+export const delivery = new Hono<AppEnv>().get("/media/:workspace/:id/:filename", serveMedia);

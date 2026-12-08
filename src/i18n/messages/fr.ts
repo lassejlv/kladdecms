@@ -499,4 +499,7 @@ export const fr: Dictionary = {
     "{hostname} est un domaine racine et ne peut pas pointer ici avec un CNAME. Utilisez plutôt un sous-domaine.",
   "domain.hostnameTaken": "{hostname} est déjà relié à un espace de travail kladde.",
   "domain.cloudflareRejected": "Cloudflare a refusé {hostname}.",
+  "api.alsoAvailable": "Aussi disponible sur",
+  "api.domainNotLive": "{hostname} n’est pas encore en ligne.",
+  "api.checkDomain": "Vérifier l’état",
 };

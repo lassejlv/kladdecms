@@ -9,10 +9,10 @@ import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
 import { useI18n } from "../i18n/context";
 import { pageTitle } from "../i18n/head";
-import { api, publicApiBase, signedIn } from "../lib/api";
+import { api, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { Route as AppRoute } from "./_app";
+import { Route as AppRoute, usePublicApi } from "./_app";
 
 type Tab = "account" | "api" | "mcp" | "domain";
 interface Search {
@@ -226,10 +226,10 @@ function Account() {
 }
 
 function PublicApi() {
-  const { session, collections } = AppRoute.useLoaderData();
+  const { collections } = AppRoute.useLoaderData();
   const { origin } = Route.useLoaderData();
   const { t } = useI18n();
-  const base = `${origin}${publicApiBase(session)}`;
+  const { base, appBase, domain } = usePublicApi(origin);
   const example = collections[0]?.slug ?? "posts";
   const endpoints = [
     ["GET", "/entries?collection=:collection&limit=20&cursor=:cursor", t("api.listEndpoint")],
@@ -242,6 +242,19 @@ function PublicApi() {
     <>
       <Section title={t("api.baseUrl")} description={t("api.baseUrlHelp")}>
         <CodeLine value={base} />
+        {base !== appBase ? (
+          <p className="m-0 flex min-w-0 items-baseline gap-2 text-fg-muted">
+            <span className="shrink-0">{t("api.alsoAvailable")}</span>
+            <code className="min-w-0 truncate font-mono text-xs">{appBase}</code>
+          </p>
+        ) : domain ? (
+          <p className="m-0 text-fg-muted">
+            {t("api.domainNotLive", { hostname: domain.hostname })}{" "}
+            <Link to="/settings" search={{ tab: "domain" }} className="text-fg underline decoration-fg/30">
+              {t("api.checkDomain")}
+            </Link>
+          </p>
+        ) : null}
       </Section>
       <Section title={t("api.endpoints")}>
         <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
