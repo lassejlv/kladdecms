@@ -13,7 +13,7 @@ export function PageBar({ children, actions }: { readonly children: ReactNode; r
   const openNav = useOpenNav();
   const { t } = useI18n();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-line border-b pr-2.5 pl-4 max-md:h-[calc(3.5rem+env(safe-area-inset-top))] max-md:pt-[env(safe-area-inset-top)] max-md:pr-3 max-md:pl-1.5">
+    <header className="flex h-12 shrink-0 items-center gap-2 border-line border-b pr-2.5 pl-4 max-md:h-[calc(3.5rem+env(safe-area-inset-top))] max-md:pt-[env(safe-area-inset-top)] max-md:pr-3 max-md:pl-1.5 max-md:group-data-branch/main:h-14 max-md:group-data-branch/main:pt-0">
       {openNav ? (
         <button
           type="button"

@@ -399,10 +399,17 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 ### History (/collections/:id/entries/:entryId/history, /collections/:id/schema/history)
 
 1. Bar: breadcrumb Collection › Entry (or Schema) › History; one primary "Restore this version" only when an older version is selected, behind a confirm dialog that says what changes (a published entry's API response changes at once).
-2. Versions column on the left, 320px (`w-inspector`), `border-r border-line`, padding 8: rows `rounded-item` padding 8px 10px, the label (message, or one written from what changed: "Edited Title and Body", "Published") 14px `text-fg` truncating, then 12px `text-fg-subtle` meta "Author · 4 min ago · 3f2a1b9" (short id in mono). Selected row `bg-fill-selected`; the newest carries a neutral "Current" badge.
+2. Versions column on the left, 320px (`w-inspector`), `border-r border-line`, padding 8 (below `md` it stacks above the diff, capped at 40svh, with a bottom border): rows `rounded-item` padding 8px 10px, the label (message, or one written from what changed: "Edited Title and Body", "Published") 14px `text-fg` truncating, then 12px `text-fg-subtle` meta "Author · 4 min ago · 3f2a1b9" (short id in mono). Selected row `bg-fill-selected`; the newest carries a neutral "Current" badge.
 3. Diff column: the 672px content column. Header: the label at 18/28 weight 500, a 14px muted line with author, full date and short id, then "Compared with" and a sm select (previous version by default, or any other version).
 4. One block per changed field: the label 14/20 weight 500 with an Added / Removed / Moved sm badge, over a `bg-ground rounded-card` box with an inset 1px `line`, padding 12px 16px. Text and slug: inline word diff, deletions struck through. Markdown: line diff with a 24px `+`/`−` gutter, line tints `diff-inserted-line`/`diff-removed-line` and word highlights `diff-inserted`/`diff-removed` inside them, unchanged runs folded to two lines of context ("12 unchanged lines", 12px subtle). Other values: old → new as `del`/`ins` chips. Unchanged fields are not shown.
 5. The entry inspector has a History section between the dates and API: the three newest versions as the same rows (each opens History on it) and a "View all history" link. The schema bar has a neutral "History" button.
+
+### Branches
+
+1. Sidebar: a 32px branch row right under the workspace switcher: branch icon, the branch name ("main" on main), chevrons. On a branch the row is `bg-fill-selected` and the icon `text-info`. Its menu lists main and every open branch (name, "3 changes" 12px subtle, check on the current one), then "New branch…" and, on a branch, a danger "Delete <branch>…".
+2. Banner: while on a branch, a strip across the top of the panel above the page bar: min 40px, `bg-info/8`, `border-b border-line`, branch icon in `text-info`, "You're on **name**." plus a muted hint from `md` up, and a ghost sm "Switch to main" on the right. Hue here is status (principle 1), not chrome.
+3. New branch: a 400px dialog with one mono input (lowercase, spaces become dashes); creating it switches to it. Deleting asks with the danger confirm and returns to main.
+4. Settings → Public API → Branch previews: a name input + neutral "Create token", the new token shown once in a code line with a warning line above it, then the token list (name, "Last used …" 12px subtle, red ghost "Revoke" per row).
 
 ### Settings pages (Schema, API keys, Webhooks, Members)
 

@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { BranchBanner } from "../components/branches";
 import { CommandPalette } from "../components/command-palette";
 import { MobileNav } from "../components/mobile-nav";
 import { Sidebar } from "../components/sidebar";
@@ -9,16 +10,19 @@ import { publicApi } from "../lib/public-api";
 export const Route = createFileRoute("/_app")({
   loader: () =>
     signedIn(
-      Promise.all([api.session(), api.collections(), api.customDomains().catch(() => [])]).then(
-        ([session, collections, customDomains]) => ({ session, collections, customDomains }),
-      ),
+      Promise.all([
+        api.session(),
+        api.collections(),
+        api.customDomains().catch(() => []),
+        api.branches().catch(() => ({ data: [], current: null })),
+      ]).then(([session, collections, customDomains, branches]) => ({ session, collections, customDomains, branches })),
     ),
   staleTime: 30_000,
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { session, collections } = Route.useLoaderData();
+  const { session, collections, branches } = Route.useLoaderData();
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
   const location = useRouterState({ select: (state) => state.location.href });
@@ -45,6 +49,7 @@ function AppLayout() {
         <Sidebar
           session={session}
           collections={collections}
+          branches={branches}
           onSearch={() => {
             setNav(false);
             setPalette(true);
@@ -57,11 +62,18 @@ function AppLayout() {
         <Sidebar
           session={session}
           collections={collections}
+          branches={branches}
           onSearch={() => setPalette(true)}
           className="max-md:hidden"
         />
-        <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel max-md:m-0 max-md:rounded-none max-md:shadow-none">
-          <Outlet />
+        <main
+          data-branch={branches.current ? "" : undefined}
+          className="group/main m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel max-md:m-0 max-md:rounded-none max-md:shadow-none"
+        >
+          {branches.current ? <BranchBanner branch={branches.current} /> : null}
+          <Fragment key={branches.current?.id ?? "main"}>
+            <Outlet />
+          </Fragment>
         </main>
         <CommandPalette open={palette} onOpenChange={setPalette} collections={collections} />
       </div>

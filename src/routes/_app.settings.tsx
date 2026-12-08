@@ -5,6 +5,7 @@ import { CustomDomainSettings } from "../components/custom-domain-settings";
 import { LanguagePicker } from "../components/language-picker";
 import { type McpClient, McpSettings, mcpClients } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
+import { PreviewTokens } from "../components/preview-tokens";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
 import { useI18n } from "../i18n/context";
@@ -296,6 +297,9 @@ function PublicApi() {
             2,
           )}
         </pre>
+      </Section>
+      <Section title={t("preview.title")} description={t("preview.description")}>
+        <PreviewTokens base={base} copyLine={(value) => <CodeLine value={value} />} />
       </Section>
     </>
   );

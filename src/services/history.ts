@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, lte, or, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Context, Effect, Layer, Schema } from "effect";
 import { NotFound, type ValidationFailed } from "../api/errors";
-import { type CommitKind, type CommitOp, commits, user } from "../db/schema";
+import { branchDocs, type CommitKind, type CommitOp, commits, user } from "../db/schema";
 import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
 import { changedFields, coalesceWindowMs, type EntrySnapshot, type Snapshot } from "../domain/history";
 import { type Database, Db } from "./db";
@@ -75,6 +75,8 @@ export class History extends Context.Service<
      * or amends the author's working commit (a draft autosaved within the last two minutes).
      */
     readonly record: (change: Change) => Effect.Effect<ReadonlyArray<Recording>>;
+    /** Runs recorded statements as one batch: on a branch they are the whole write. */
+    readonly run: (recordings: ReadonlyArray<Recording>) => Effect.Effect<void>;
     readonly list: (
       kind: CommitKind,
       targetId: string,
@@ -91,19 +93,54 @@ export class History extends Context.Service<
       const inWorkspace = eq(commits.organizationId, workspace.id);
       const onMain = isNull(commits.branchId);
 
-      const record = Effect.fn("History.record")(function* (change: Change) {
-        const fields = changedFields(change.before, change.after);
-        if (change.op === "update" && fields.length === 0 && !change.message) return [];
-        const [latest] = yield* db
+      const branch = workspace.branch;
+      const onLine = branch ? eq(commits.branchId, branch.id) : onMain;
+
+      const latestOf = (targetId: string, line: SQL) =>
+        db
           .run((d) =>
             d
               .select()
               .from(commits)
-              .where(and(inWorkspace, onMain, eq(commits.targetId, change.targetId)))
+              .where(and(inWorkspace, line, eq(commits.targetId, targetId)))
               .orderBy(desc(commits.createdAt), desc(commits.id))
               .limit(1),
           )
-          .pipe(Effect.orDie);
+          .pipe(
+            Effect.orDie,
+            Effect.map(([row]) => row),
+          );
+
+      const overlayOf = (kind: CommitKind, targetId: string) =>
+        branch
+          ? db
+              .run((d) =>
+                d
+                  .select()
+                  .from(branchDocs)
+                  .where(
+                    and(
+                      eq(branchDocs.branchId, branch.id),
+                      eq(branchDocs.kind, kind),
+                      eq(branchDocs.targetId, targetId),
+                    ),
+                  )
+                  .limit(1),
+              )
+              .pipe(
+                Effect.orDie,
+                Effect.map(([row]) => row),
+              )
+          : Effect.succeed(undefined);
+
+      const record = Effect.fn("History.record")(function* (change: Change) {
+        const fields = changedFields(change.before, change.after);
+        if (change.op === "update" && fields.length === 0 && !change.message) return [];
+        const overlay = yield* overlayOf(change.kind, change.targetId);
+        const copying = branch !== undefined && overlay === undefined;
+        // A document's first write on a branch starts from main's head of it, which becomes the merge base.
+        const latest = copying ? undefined : yield* latestOf(change.targetId, onLine);
+        const base = copying && change.before ? yield* latestOf(change.targetId, onMain) : undefined;
         const now = new Date();
         const amend =
           latest !== undefined &&
@@ -117,25 +154,26 @@ export class History extends Context.Service<
           !latest.message &&
           !latest.sealed &&
           now.getTime() - latest.createdAt.getTime() < coalesceWindowMs;
+        const id = amend ? latest.id : newId();
+        const statements: Recording[] = [];
         if (amend) {
           const merged = [...new Set([...latest.fields, ...fields])];
-          return [
-            (d: Database) =>
-              d
-                .update(commits)
-                .set({ snapshot: { ...change.after }, fields: merged, updatedAt: now })
-                .where(eq(commits.id, latest.id)),
-          ];
-        }
-        return [
-          (d: Database) =>
+          statements.push((d) =>
+            d
+              .update(commits)
+              .set({ snapshot: { ...change.after }, fields: merged, updatedAt: now })
+              .where(eq(commits.id, latest.id)),
+          );
+        } else {
+          statements.push((d) =>
             d.insert(commits).values({
-              id: newId(),
+              id,
               organizationId: workspace.id,
+              branchId: branch?.id ?? null,
               kind: change.kind,
               targetId: change.targetId,
               collectionId: change.collectionId ?? null,
-              parentId: latest?.id ?? null,
+              parentId: (latest ?? base)?.id ?? null,
               sourceId: change.sourceId ?? null,
               op: change.op,
               message: change.message || null,
@@ -145,7 +183,39 @@ export class History extends Context.Service<
               createdAt: now,
               updatedAt: now,
             }),
-        ];
+          );
+        }
+        if (branch && overlay) {
+          statements.push((d) =>
+            d
+              .update(branchDocs)
+              .set({ headCommitId: id, deleted: change.op === "delete", updatedAt: now })
+              .where(
+                and(
+                  eq(branchDocs.branchId, branch.id),
+                  eq(branchDocs.kind, change.kind),
+                  eq(branchDocs.targetId, change.targetId),
+                ),
+              ),
+          );
+        } else if (branch) {
+          if (base) statements.push((d) => d.update(commits).set({ sealed: true }).where(eq(commits.id, base.id)));
+          statements.push((d) =>
+            d.insert(branchDocs).values({
+              branchId: branch.id,
+              kind: change.kind,
+              targetId: change.targetId,
+              organizationId: workspace.id,
+              collectionId: change.collectionId ?? null,
+              headCommitId: id,
+              baseCommitId: base?.id ?? null,
+              deleted: change.op === "delete",
+              createdAt: now,
+              updatedAt: now,
+            }),
+          );
+        }
+        return statements;
       });
 
       const after = (cursor: Cursor | undefined): SQL | undefined =>
@@ -156,15 +226,40 @@ export class History extends Context.Service<
             )
           : undefined;
 
+      /**
+       * On a branch, a document's history is its branch commits plus main's up to the commit the branch
+       * copied; a document the branch never touched shows main's.
+       */
+      const lineOf = Effect.fn("History.lineOf")(function* (kind: CommitKind, targetId: string) {
+        const overlay = yield* overlayOf(kind, targetId);
+        if (!branch || !overlay) return onMain;
+        const [base] = overlay.baseCommitId
+          ? yield* db
+              .run((d) =>
+                d
+                  .select({ createdAt: commits.createdAt })
+                  .from(commits)
+                  .where(eq(commits.id, overlay.baseCommitId ?? ""))
+                  .limit(1),
+              )
+              .pipe(Effect.orDie)
+          : [];
+        return or(
+          eq(commits.branchId, branch.id),
+          base ? and(onMain, lte(commits.createdAt, base.createdAt)) : undefined,
+        );
+      });
+
       const list = Effect.fn("History.list")(function* (kind: CommitKind, targetId: string, query: PageQuery) {
         const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
+        const line = yield* lineOf(kind, targetId);
         const rows = yield* db
           .run((d) =>
             d
               .select(summaryColumns)
               .from(commits)
               .leftJoin(user, eq(user.id, commits.authorId))
-              .where(and(inWorkspace, onMain, eq(commits.targetId, targetId), eq(commits.kind, kind), after(cursor)))
+              .where(and(inWorkspace, line, eq(commits.targetId, targetId), eq(commits.kind, kind), after(cursor)))
               .orderBy(desc(commits.createdAt), desc(commits.id))
               .limit(query.limit + 1),
           )
@@ -188,7 +283,16 @@ export class History extends Context.Service<
         return { ...toSummary(row), snapshot: row.snapshot as unknown as Snapshot };
       });
 
-      return History.of({ record, list, get });
+      const run = (recordings: ReadonlyArray<Recording>) => {
+        const [first, ...rest] = recordings;
+        return first
+          ? db
+              .run((d) => d.batch([first(d), ...rest.map((recording) => recording(d))]))
+              .pipe(Effect.orDie, Effect.asVoid)
+          : Effect.void;
+      };
+
+      return History.of({ record, run, list, get });
     }),
   );
 }

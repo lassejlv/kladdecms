@@ -1,8 +1,8 @@
-import { and, count, desc, eq, getTableColumns, inArray, lt, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
-import { collections, entries } from "../db/schema";
+import { branchDocs, collections, commits, entries } from "../db/schema";
 import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
 import { entryDataSchema, type FieldDefinition, mediaIn, referencesIn, Slug } from "../domain/fields";
 import type { EntrySnapshot } from "../domain/history";
@@ -128,11 +128,6 @@ export class Entries extends Context.Service<
           )
           .pipe(Effect.orDie);
 
-      const findOne = (where: SQL | undefined, what: string) =>
-        selectEntries(where).pipe(
-          Effect.flatMap(([row]) => (row ? Effect.succeed(toEntry(row)) : Effect.fail(notFound(what)))),
-        );
-
       /**
        * Applies a write to one entry, records its commit and reads it back with its collection slug, in
        * one batch: D1 runs a batch as a transaction, so the entry and its history never disagree.
@@ -159,6 +154,110 @@ export class Entries extends Context.Service<
           )
           .pipe(Effect.map(([, [row]]) => row));
 
+      const branch = workspace.branch;
+      /** On a branch: main rows the branch has its own version of (changed, created or deleted) are left out. */
+      const notOverlaid = branch
+        ? sql`${entries.id} not in (select ${branchDocs.targetId} from ${branchDocs} where ${branchDocs.branchId} = ${branch.id} and ${branchDocs.kind} = 'entry')`
+        : undefined;
+
+      /** The branch's own versions of entries, with the content of their head commits. */
+      const overlay = (where: SQL | undefined) =>
+        branch
+          ? Effect.all([
+              db
+                .run((d) =>
+                  d
+                    .select({
+                      id: branchDocs.targetId,
+                      collectionId: branchDocs.collectionId,
+                      deleted: branchDocs.deleted,
+                      snapshot: commits.snapshot,
+                      updatedAt: commits.updatedAt,
+                      copiedAt: branchDocs.createdAt,
+                      createdAt: entries.createdAt,
+                    })
+                    .from(branchDocs)
+                    .innerJoin(commits, eq(commits.id, branchDocs.headCommitId))
+                    .leftJoin(entries, eq(entries.id, branchDocs.targetId))
+                    .where(and(eq(branchDocs.branchId, branch.id), eq(branchDocs.kind, "entry"), where)),
+                )
+                .pipe(Effect.orDie),
+              collectionsService.list,
+            ]).pipe(
+              Effect.map(([rows, all]) =>
+                rows.flatMap((row): Array<PublishedRow & { readonly deleted: boolean }> => {
+                  const collection = all.find((candidate) => candidate.id === row.collectionId);
+                  if (!collection) return [];
+                  const snapshot = row.snapshot as unknown as EntrySnapshot;
+                  return [
+                    {
+                      id: row.id,
+                      organizationId: workspace.id,
+                      collectionId: collection.id,
+                      collection: collection.slug,
+                      fields: collection.fields,
+                      slug: snapshot.slug,
+                      status: snapshot.status,
+                      data: snapshot.data,
+                      publishedAt: snapshot.publishedAt ? new Date(snapshot.publishedAt) : null,
+                      createdAt: row.createdAt ?? row.copiedAt,
+                      updatedAt: row.updatedAt,
+                      deleted: row.deleted,
+                    },
+                  ];
+                }),
+              ),
+            )
+          : Effect.succeed([]);
+
+      /** Collection fields as the branch sees them, for rows read from main. */
+      const withBranchFields = <R extends PublishedRow>(rows: ReadonlyArray<R>) =>
+        branch
+          ? collectionsService.list.pipe(
+              Effect.map((all) =>
+                rows.map((row) => ({
+                  ...row,
+                  fields: all.find((collection) => collection.id === row.collectionId)?.fields ?? row.fields,
+                })),
+              ),
+            )
+          : Effect.succeed(rows);
+
+      /** The ids among `ids` that are entries here, with their collection slugs. */
+      const existing = (ids: ReadonlyArray<string>) =>
+        Effect.all([
+          db
+            .run((d) =>
+              d
+                .select({ id: entries.id, collection: collections.slug })
+                .from(entries)
+                .innerJoin(collections, eq(collections.id, entries.collectionId))
+                .where(and(inWorkspace, inArray(entries.id, [...ids]), notOverlaid)),
+            )
+            .pipe(Effect.orDie),
+          overlay(inArray(branchDocs.targetId, [...ids])),
+        ]).pipe(
+          Effect.map(([main, own]) => [
+            ...main,
+            ...own.filter((row) => !row.deleted).map((row) => ({ id: row.id, collection: row.collection })),
+          ]),
+        );
+
+      /** The entry with this slug in a collection, as the branch sees it. */
+      const findBySlug = (collectionId: string, slug: string) =>
+        Effect.all([
+          overlay(
+            and(eq(branchDocs.collectionId, collectionId), sql`json_extract(${commits.snapshot}, '$.slug') = ${slug}`),
+          ),
+          selectEntries(and(eq(entries.collectionId, collectionId), eq(entries.slug, slug), notOverlaid)),
+        ]).pipe(Effect.map(([own, [main]]) => own.find((row) => !row.deleted) ?? main));
+
+      /** Fails with Conflict when another entry in the collection has this slug (main's unique index can't see a branch). */
+      const slugFree = (collectionId: string, slug: string, id: string) =>
+        findBySlug(collectionId, slug).pipe(
+          Effect.flatMap((row) => (row && row.id !== id ? slugTaken(slug)() : Effect.void)),
+        );
+
       /** Validates data against the collection's fields and checks that references point at existing entries. */
       const validateData = Effect.fn("Entries.validateData")(function* (
         fields: ReadonlyArray<FieldDefinition>,
@@ -170,23 +269,7 @@ export class Entries extends Context.Service<
         }).pipe(Effect.mapError(validationFailed("data")));
         const references = referencesIn(fields, data);
         if (references.length > 0) {
-          const found = yield* db
-            .run((d) =>
-              d
-                .select({ id: entries.id, collection: collections.slug })
-                .from(entries)
-                .innerJoin(collections, eq(collections.id, entries.collectionId))
-                .where(
-                  and(
-                    inWorkspace,
-                    inArray(
-                      entries.id,
-                      references.map((reference) => reference.id),
-                    ),
-                  ),
-                ),
-            )
-            .pipe(Effect.orDie);
+          const found = yield* existing(references.map((reference) => reference.id));
           const issues = references
             .filter(
               (reference) => !found.some((row) => row.id === reference.id && row.collection === reference.collection),
@@ -235,21 +318,39 @@ export class Entries extends Context.Service<
           });
         });
 
-      const findPublished = (where: SQL | undefined, what: string) =>
-        db
+      /** Rows ordered (timestamp desc, id desc), as the SQL keyset queries order them. */
+      const newestFirst = (at: (row: EntryRow) => Date | null) => (a: EntryRow, b: EntryRow) =>
+        (at(b)?.getTime() ?? 0) - (at(a)?.getTime() ?? 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+      const pastCursor = (cursor: Cursor | undefined, at: (row: EntryRow) => Date | null) => (row: EntryRow) => {
+        if (!cursor) return true;
+        const time = at(row)?.getTime() ?? 0;
+        return time < cursor.at || (time === cursor.at && row.id < cursor.id);
+      };
+
+      const findPublished = Effect.fn("Entries.findPublished")(function* (
+        where: SQL | undefined,
+        own: SQL | undefined,
+        matches: (row: EntryRow) => boolean,
+        what: string,
+      ) {
+        const [mine] = (yield* overlay(own)).filter((row) => !row.deleted && matches(row));
+        if (mine) {
+          const [entry] = mine.status === "published" ? yield* expand([mine]) : [];
+          return entry ? entry : yield* Effect.fail(notFound(what));
+        }
+        const rows = yield* db
           .run((d) =>
             d
               .select(publishedColumns)
               .from(entries)
               .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(and(inWorkspace, eq(entries.status, "published"), where))
+              .where(and(inWorkspace, eq(entries.status, "published"), where, notOverlaid))
               .limit(1),
           )
-          .pipe(
-            Effect.orDie,
-            Effect.flatMap(expand),
-            Effect.flatMap(([entry]) => (entry ? Effect.succeed(entry) : Effect.fail(notFound(what)))),
-          );
+          .pipe(Effect.orDie, Effect.flatMap(withBranchFields));
+        const [entry] = yield* expand(rows);
+        return entry ? entry : yield* Effect.fail(notFound(what));
+      });
 
       const list = Effect.fn("Entries.list")(function* (
         slug: string,
@@ -261,46 +362,57 @@ export class Entries extends Context.Service<
           inWorkspace,
           eq(entries.collectionId, collection.id),
           query.status ? eq(entries.status, query.status) : undefined,
+          notOverlaid,
         );
-        const [rows, [totals]] = yield* Effect.all(
+        const [rows, [totals], own] = yield* Effect.all(
           [
-            db.run((d) =>
-              d
-                .select(entryColumns)
-                .from(entries)
-                .innerJoin(collections, eq(collections.id, entries.collectionId))
-                .where(and(filter, after(cursor, entries.updatedAt)))
-                .orderBy(desc(entries.updatedAt), desc(entries.id))
-                .limit(query.limit + 1),
-            ),
-            db.run((d) => d.select({ total: count() }).from(entries).where(filter)),
+            db
+              .run((d) =>
+                d
+                  .select(entryColumns)
+                  .from(entries)
+                  .innerJoin(collections, eq(collections.id, entries.collectionId))
+                  .where(and(filter, after(cursor, entries.updatedAt)))
+                  .orderBy(desc(entries.updatedAt), desc(entries.id))
+                  .limit(query.limit + 1),
+              )
+              .pipe(Effect.orDie),
+            db.run((d) => d.select({ total: count() }).from(entries).where(filter)).pipe(Effect.orDie),
+            overlay(eq(branchDocs.collectionId, collection.id)),
           ],
-          { concurrency: 2 },
-        ).pipe(Effect.orDie);
+          { concurrency: 3 },
+        );
+        const mine = own.filter((row) => !row.deleted && (!query.status || row.status === query.status));
+        const merged = branch
+          ? [...rows, ...mine.filter(pastCursor(cursor, (row) => row.updatedAt))]
+              .sort(newestFirst((row) => row.updatedAt))
+              .slice(0, query.limit + 1)
+          : rows;
         const page = toPage(
-          rows,
+          merged,
           query.limit,
           cursorOf((row) => row.updatedAt),
         );
-        return { data: page.data.map(toEntry), nextCursor: page.nextCursor, total: totals?.total ?? 0 };
+        return { data: page.data.map(toEntry), nextCursor: page.nextCursor, total: (totals?.total ?? 0) + mine.length };
       });
 
-      const get = (id: string) => findOne(eq(entries.id, id), id);
-
-      /** An entry with the collection id its commits are filed under. */
-      const load = (id: string) =>
-        selectEntries(eq(entries.id, id)).pipe(
-          Effect.flatMap(([row]) =>
-            row ? Effect.succeed({ ...toEntry(row), collectionId: row.collectionId }) : Effect.fail(notFound(id)),
-          ),
-        );
+      /** An entry as this branch sees it, with the collection id its commits are filed under. */
+      const load = Effect.fn("Entries.load")(function* (id: string) {
+        const [mine] = yield* overlay(eq(branchDocs.targetId, id));
+        const row = mine ?? (yield* selectEntries(eq(entries.id, id)))[0];
+        if (!row || (mine?.deleted ?? false)) return yield* Effect.fail(notFound(id));
+        return { ...toEntry(row), collectionId: row.collectionId };
+      });
       type Loaded = Effect.Success<ReturnType<typeof load>>;
 
-      const getBySlug = (collection: string, slug: string) =>
-        findOne(
-          and(eq(collections.slug, collection), eq(entries.slug, slug)),
-          `"${slug}" in collection "${collection}"`,
-        );
+      const get = (id: string) => load(id).pipe(Effect.map(toPublic));
+
+      const getBySlug = Effect.fn("Entries.getBySlug")(function* (collection: string, slug: string) {
+        const what = `"${slug}" in collection "${collection}"`;
+        const { id } = yield* collectionsService.get(collection).pipe(Effect.mapError(() => notFound(what)));
+        const row = yield* findBySlug(id, slug);
+        return row ? toEntry(row) : yield* Effect.fail(notFound(what));
+      });
 
       const create = Effect.fn("Entries.create")(function* (slug: string, input: CreateEntry) {
         const collection = yield* collectionsService.get(slug);
@@ -315,6 +427,23 @@ export class Entries extends Context.Service<
           before: undefined,
           after: { slug: input.slug, status: "draft", publishedAt: null, data },
         });
+        if (branch) {
+          yield* slugFree(collection.id, input.slug, id);
+          yield* history.run(recordings);
+          const now = new Date();
+          return toEntry({
+            id,
+            organizationId: workspace.id,
+            collectionId: collection.id,
+            collection: collection.slug,
+            slug: input.slug,
+            data,
+            status: "draft",
+            publishedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
         const [[row]] = yield* db
           .run((d) =>
             d.batch([
@@ -330,29 +459,45 @@ export class Entries extends Context.Service<
         return toEntry({ ...row, collection: collection.slug });
       });
 
-      /** Writes new content to an entry and records it as one commit. */
+      /**
+       * Writes a new version of an entry and records it as one commit. On main the row and the commit
+       * go in one batch; on a branch the commit and the overlay row are the whole write.
+       */
       const write = Effect.fn("Entries.write")(function* (
         current: Loaded,
-        next: { readonly slug: string; readonly data: Record<string, unknown> },
+        next: Partial<EntrySnapshot>,
         commit: {
-          readonly op: "update" | "restore";
+          readonly op: "update" | "restore" | "publish" | "unpublish";
           readonly message?: string | undefined;
           readonly sourceId?: string;
         },
       ) {
+        const after = { ...snapshotOf(current), ...next };
         const recordings = yield* history.record({
           kind: "entry",
           targetId: current.id,
           collectionId: current.collectionId,
           ...commit,
           before: snapshotOf(current),
-          after: snapshotOf({ ...current, ...next }),
+          after,
         });
+        const now = new Date();
+        if (branch) {
+          if (after.slug !== current.slug) yield* slugFree(current.collectionId, after.slug, current.id);
+          yield* history.run(recordings);
+          return toPublic({ ...current, ...after, updatedAt: now.toISOString() });
+        }
         const row = yield* writeAndRead(
           current.id,
-          { slug: next.slug, data: next.data, updatedAt: new Date() },
+          commit.op === "publish" || commit.op === "unpublish"
+            ? {
+                status: after.status,
+                publishedAt: after.publishedAt ? new Date(after.publishedAt) : null,
+                updatedAt: now,
+              }
+            : { slug: after.slug, data: after.data, updatedAt: now },
           recordings,
-        ).pipe(Effect.catchTag("UniqueViolation", slugTaken(next.slug)));
+        ).pipe(Effect.catchTag("UniqueViolation", slugTaken(after.slug)));
         if (!row) return yield* notFound(current.id);
         return toEntry(row);
       });
@@ -395,6 +540,7 @@ export class Entries extends Context.Service<
           before: snapshotOf(current),
           after: snapshotOf(current),
         });
+        if (branch) return yield* history.run(recordings);
         const [deleted] = yield* db
           .run((d) =>
             d.batch([
@@ -413,45 +559,55 @@ export class Entries extends Context.Service<
         Effect.fn(`Entries.${status === "published" ? "publish" : "unpublish"}`)(function* (id: string) {
           const current = yield* load(id);
           if (current.status === status) return toPublic(current);
-          const now = new Date();
-          const publishedAt = status === "published" ? now : null;
-          const recordings = yield* history.record({
-            kind: "entry",
-            targetId: id,
-            collectionId: current.collectionId,
-            op: status === "published" ? "publish" : "unpublish",
-            before: snapshotOf(current),
-            after: { ...snapshotOf(current), status, publishedAt: publishedAt?.toISOString() ?? null },
-          });
-          const row = yield* writeAndRead(id, { status, publishedAt, updatedAt: now }, recordings).pipe(Effect.orDie);
-          if (!row) return yield* notFound(id);
-          return toEntry(row);
+          return yield* write(
+            current,
+            { status, publishedAt: status === "published" ? new Date().toISOString() : null },
+            { op: status === "published" ? "publish" : "unpublish" },
+          ).pipe(Effect.catchTag("Conflict", Effect.die));
         });
 
       const listPublished = Effect.fn("Entries.listPublished")(function* (
         query: PageQuery & { readonly collection?: string | undefined },
       ) {
         const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
-        const rows = yield* db
-          .run((d) =>
-            d
-              .select(publishedColumns)
-              .from(entries)
-              .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(
-                and(
-                  inWorkspace,
-                  eq(entries.status, "published"),
-                  query.collection === undefined ? undefined : eq(collections.slug, query.collection),
-                  after(cursor, entries.publishedAt),
-                ),
-              )
-              .orderBy(desc(entries.publishedAt), desc(entries.id))
-              .limit(query.limit + 1),
-          )
-          .pipe(Effect.orDie);
+        const [rows, own] = yield* Effect.all([
+          db
+            .run((d) =>
+              d
+                .select(publishedColumns)
+                .from(entries)
+                .innerJoin(collections, eq(collections.id, entries.collectionId))
+                .where(
+                  and(
+                    inWorkspace,
+                    eq(entries.status, "published"),
+                    query.collection === undefined ? undefined : eq(collections.slug, query.collection),
+                    after(cursor, entries.publishedAt),
+                    notOverlaid,
+                  ),
+                )
+                .orderBy(desc(entries.publishedAt), desc(entries.id))
+                .limit(query.limit + 1),
+            )
+            .pipe(Effect.orDie, Effect.flatMap(withBranchFields)),
+          overlay(undefined),
+        ]);
+        const merged = branch
+          ? [
+              ...rows,
+              ...own.filter(
+                (row) =>
+                  !row.deleted &&
+                  row.status === "published" &&
+                  (query.collection === undefined || row.collection === query.collection) &&
+                  pastCursor(cursor, (entry) => entry.publishedAt)(row),
+              ),
+            ]
+              .sort(newestFirst((row) => row.publishedAt))
+              .slice(0, query.limit + 1)
+          : rows;
         const page = toPage(
-          rows,
+          merged,
           query.limit,
           cursorOf((row) => row.publishedAt),
         );
@@ -469,10 +625,12 @@ export class Entries extends Context.Service<
         unpublish: setStatus("draft"),
         restore,
         listPublished,
-        getPublished: (id) => findPublished(eq(entries.id, id), id),
+        getPublished: (id) => findPublished(eq(entries.id, id), eq(branchDocs.targetId, id), () => true, id),
         getPublishedBySlug: (collection, slug) =>
           findPublished(
             and(eq(collections.slug, collection), eq(entries.slug, slug)),
+            sql`json_extract(${commits.snapshot}, '$.slug') = ${slug}`,
+            (row) => row.collection === collection,
             `"${slug}" in collection "${collection}"`,
           ),
       });
