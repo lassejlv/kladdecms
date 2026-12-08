@@ -11,7 +11,7 @@ import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } f
 import { ensurePersonalWorkspace, isMember } from "./workspaces";
 
 /** Cloud mode (IS_CLOUD_INSTANCE=true): open sign-up with required email verification. Otherwise self-hosted. */
-export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE.trim().toLowerCase() === "true";
+export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE?.trim().toLowerCase() === "true";
 
 const isAdminEmail = (env: Env, email: string) => email.trim().toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
 

@@ -11,7 +11,6 @@
   "vars": {
     "BETTER_AUTH_URL": "https://app.kladdecms.com",
     "TRUSTED_ORIGINS": "https://kladdecms.lassejlv.workers.dev",
-    "IS_CLOUD_INSTANCE": "false",
     "MAIL_FROM": "noreply@kladdecms.com",
     "MAIL_TRANSPORT": "cloudflare"
   },

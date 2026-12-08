@@ -61,19 +61,19 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 ## Instance modes and workspaces
 
 - **Self-hosted** (default, `IS_CLOUD_INSTANCE` unset or `false`): only `ADMIN_EMAIL` can sign up, and only while no user exists. Email verification is optional.
-- **Cloud** (`IS_CLOUD_INSTANCE=true`): anyone can sign up with email and password. They must verify their email before signing in.
+- **Cloud** (`IS_CLOUD_INSTANCE=true`): anyone can sign up with email and password. They must verify their email before signing in. Set it with `wrangler secret put IS_CLOUD_INSTANCE` (value `true`). It isn't in `wrangler.jsonc`, so the repo default stays self-hosted, and a secret survives every deploy. The hosted instance at app.kladdecms.com runs in cloud mode.
 
 Every user, admins included, gets a personal workspace (a Better Auth organization) at sign-up, and owns it. The session carries the active workspace. Every collection and entry belongs to one workspace, and the services scope every query to it. `ADMIN_EMAIL`'s account is flagged `isInstanceAdmin`, which grants nothing extra yet. Sign-in, sign-up, password reset and verification requests are rate limited per client IP (`cf-connecting-ip`), with the counters stored in D1.
 
 Mail (verification, password reset) goes out through Cloudflare Email Sending (the `EMAIL` `send_email` binding) from `MAIL_FROM`. The zone needs Email Sending onboarded; the `cf-bounce` MX/SPF/DKIM and `_dmarc` records come from that. Set `MAIL_TRANSPORT=capture` (local dev, tests) to keep mail in memory instead.
 
-| Var                 | Default                     |                                                      |
-| ------------------- | --------------------------- | ---------------------------------------------------- |
-| `IS_CLOUD_INSTANCE` | `false`                     | `true` opens sign-up and requires email verification |
-| `MAIL_FROM`         | `noreply@kladdecms.com`     | Sender address, must be on an onboarded domain       |
-| `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                       |
-| `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links           |
-| `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                    |
+| Var                 | Default                     |                                                                              |
+| ------------------- | --------------------------- | ---------------------------------------------------------------------------- |
+| `IS_CLOUD_INSTANCE` | unset (self-hosted)         | Optional Worker secret; `true` opens sign-up and requires email verification |
+| `MAIL_FROM`         | `noreply@kladdecms.com`     | Sender address, must be on an onboarded domain                               |
+| `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
+| `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
+| `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
 
 ## API
 
