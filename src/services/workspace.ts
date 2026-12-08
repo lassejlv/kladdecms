@@ -8,5 +8,10 @@ import { Context } from "effect";
  */
 export class Workspace extends Context.Service<
   Workspace,
-  { readonly id: string; readonly slug?: string | undefined }
+  {
+    readonly id: string;
+    readonly slug?: string | undefined;
+    /** Set when the request arrived on the workspace's active custom domain. */
+    readonly host?: string | undefined;
+  }
 >()("kladde/Workspace") {}

@@ -223,6 +223,31 @@ test("custom domain settings: add, read the DNS records, refresh to active, remo
   expect(domain).toBeNull();
 });
 
+test("an active custom domain becomes the public API base, with the app URL as secondary", async ({ page }) => {
+  const domain = {
+    id: "cd_1",
+    hostname: "content.example.com",
+    status: "active",
+    sslStatus: "active",
+    records: [{ type: "CNAME", name: "content.example.com", value: "customers.kladdecms.com", purpose: "routing" }],
+    errors: [],
+    checkedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  await page.route("**/api/v1/admin/custom-domains", (route) => route.fulfill({ json: { data: [domain], limit: 1 } }));
+
+  await signIn(page, { fresh: true });
+  await page.getByRole("link", { name: "Public API" }).click();
+  await expect(page.getByText("https://content.example.com", { exact: true })).toBeVisible();
+  await expect(page.getByText("Also available at")).toBeVisible();
+  await expect(page.getByText(/\/api\/v1\/w\/[a-z0-9-]+$/)).toBeVisible();
+  await expect(page.getByText(/^curl https:\/\/content\.example\.com\/entries\?collection=/)).toBeVisible();
+
+  await page.getByRole("link", { name: "Blog posts" }).first().click();
+  await page.getByRole("row", { name: /Blåbærgrød på Færøerne/ }).click();
+  await expect(page.getByText(/^https:\/\/content\.example\.com\/collections\/blog-posts\/entries\//)).toBeVisible();
+});
+
 test("with tenancy, the sidebar header switches workspaces", async ({ page }) => {
   const workspaces = [
     { id: "ws_1", name: "Kladde", slug: "kladde", role: "owner" },

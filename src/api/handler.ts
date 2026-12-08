@@ -18,7 +18,7 @@ export interface AppEnv {
   Bindings: Env;
   Variables: {
     /** Set on a custom domain: the workspace its Host serves, used instead of a `:workspace` path segment. */
-    hostWorkspace?: { readonly id: string; readonly slug: string };
+    hostWorkspace?: { readonly id: string; readonly slug: string; readonly host: string };
   };
 }
 
@@ -41,19 +41,19 @@ const requestLayer = (env: Env, headers: Headers) =>
   Layer.mergeAll(Auth.layer(env, headers), Storage.layer(env)).pipe(Layer.provideMerge(Db.layer(env.DB)));
 
 /** Content services bound to one workspace. */
-export const contentLayer = (workspaceId: string, workspaceSlug?: string) =>
+export const contentLayer = (workspaceId: string, workspaceSlug?: string, host?: string) =>
   Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
-    Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
+    Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug, host })),
   );
 
 /** Everything a workspace-scoped route may use: content plus its custom domains. */
-const workspaceLayer = (env: Env, workspaceId: string, workspaceSlug?: string) =>
+const workspaceLayer = (env: Env, workspace: { readonly id: string; readonly slug?: string; readonly host?: string }) =>
   Layer.mergeAll(
-    contentLayer(workspaceId, workspaceSlug),
+    contentLayer(workspace.id, workspace.slug, workspace.host),
     CustomDomains.layer(env).pipe(
       Layer.provide(Hostnames.layer(env)),
-      Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
+      Layer.provide(Layer.succeed(Workspace, workspace)),
     ),
   );
 
@@ -141,7 +141,7 @@ export const handler =
       >;
       const result = yield* workspace === undefined
         ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
-        : run.pipe(Effect.provide(workspaceLayer(c.env, workspace.id, workspace.slug)));
+        : run.pipe(Effect.provide(workspaceLayer(c.env, workspace)));
       if (result instanceof Response) return result;
       if (spec.cacheControl) c.header("Cache-Control", spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);

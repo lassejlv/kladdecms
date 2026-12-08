@@ -151,7 +151,7 @@ const toCustomDomain = (row: Row) => ({
 
 // Host → workspace lookups, kept briefly per isolate so the content API costs one D1 read per minute per host.
 const HOST_TTL_MS = 60_000;
-type HostWorkspace = { readonly id: string; readonly slug: string };
+type HostWorkspace = { readonly id: string; readonly slug: string; readonly host: string };
 const hostCache = new Map<string, { readonly workspace: HostWorkspace | null; readonly expires: number }>();
 
 export const forgetHost = (hostname: string) => {
@@ -164,7 +164,7 @@ export const workspaceForHost = async (db: Database, hostname: string): Promise<
   const cached = hostCache.get(hostname);
   if (cached && cached.expires > now) return cached.workspace;
   const [row] = await db
-    .select({ id: organization.id, slug: organization.slug })
+    .select({ id: organization.id, slug: organization.slug, host: customDomains.hostname })
     .from(customDomains)
     .innerJoin(organization, eq(organization.id, customDomains.organizationId))
     .where(and(eq(customDomains.hostname, hostname), eq(customDomains.status, "active")))

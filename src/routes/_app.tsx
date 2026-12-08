@@ -2,12 +2,15 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CommandPalette } from "../components/command-palette";
 import { Sidebar } from "../components/sidebar";
-import { api, publicApiBase, signedIn } from "../lib/api";
+import { api, signedIn } from "../lib/api";
+import { publicApi } from "../lib/public-api";
 
 export const Route = createFileRoute("/_app")({
   loader: () =>
     signedIn(
-      Promise.all([api.session(), api.collections()]).then(([session, collections]) => ({ session, collections })),
+      Promise.all([api.session(), api.collections(), api.customDomains().catch(() => [])]).then(
+        ([session, collections, customDomains]) => ({ session, collections, customDomains }),
+      ),
     ),
   staleTime: 30_000,
   component: AppLayout,
@@ -40,7 +43,11 @@ function AppLayout() {
 }
 
 /** The collection for a route param, from the shell's already-loaded list. */
-export const usePublicApiBase = () => publicApiBase(Route.useLoaderData().session);
+/** The active workspace's public content API: its active custom domain, else the app path. */
+export const usePublicApi = (origin?: string) => {
+  const { session, customDomains } = Route.useLoaderData();
+  return publicApi(session, customDomains, origin);
+};
 
 export const useCollection = (slug: string) => {
   const { collections } = Route.useLoaderData();

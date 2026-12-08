@@ -1,8 +1,10 @@
 import { env } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { app } from "../src/api/app";
 import { customHostApi, isCustomHost } from "../src/api/custom-host";
 import { normalizeHostname, stateFrom } from "../src/services/custom-domains";
 import type { CloudflareHostname } from "../src/services/hostnames";
+import { edgeCache } from "../src/services/storage";
 import { client, cloudEnv, json, lastMailTo, sessionCookie } from "./helpers";
 
 const zone = "zone-test";
@@ -94,6 +96,41 @@ const signUpVerified = async (as: ReturnType<typeof client>, email: string) => {
 
 const onHost = (hostname: string, path: string, init: RequestInit = {}) =>
   customHostApi.request(`https://${hostname}${path}`, init, domainEnv);
+
+/** A PNG signature and IHDR followed by filler: enough for the upload's type check and dimensions. */
+const png = (filler: number) => {
+  const head = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 2, 8, 6,
+    0, 0, 0, 0, 0, 0, 0,
+  ];
+  return new Uint8Array([...head, ...new Array(filler).fill(7)]);
+};
+
+const upload = (as: ReturnType<typeof client>, filename: string, body: Uint8Array<ArrayBuffer>) =>
+  app.request(
+    `/api/v1/admin/media?filename=${encodeURIComponent(filename)}`,
+    {
+      method: "POST",
+      headers: {
+        origin: "http://localhost:5173",
+        cookie: as.cookie,
+        "content-type": "image/png",
+        "content-length": String(body.byteLength),
+      },
+      body,
+    },
+    domainEnv,
+  );
+
+const onApp = (url: string, headers: Record<string, string> = {}) => app.request(url, { headers }, domainEnv);
+
+const eventually = async (check: () => Promise<boolean>) => {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("Timed out");
+};
 
 describe("hostname rules", () => {
   it("lowercases, punycodes and strips a pasted URL", () => {
@@ -313,12 +350,73 @@ describe("custom domains API", () => {
       "/sign-in",
       "/w/x/entries",
       "/media/x/y/file.png",
+      "/media/only-one-segment",
     ]) {
       const response = await onHost("cms.example.com", path);
       expect(response.status, path).toBe(404);
     }
     expect((await onHost("cms.example.com", "/entries", { method: "POST" })).status).toBe(404);
     expect((await onHost("unknown.example.org", "/entries")).status).toBe(404);
+  });
+
+  it("serves the workspace's media on its custom domain and uses that domain in media URLs", async () => {
+    const body = png(500);
+    const item = await json(await upload(owner, "Cover Photo.png", body));
+    expect(item.url).toBe(`https://cms.example.com/media/${item.id}/cover-photo.png`);
+    const otherItem = await json(await upload(other, "theirs.png", png(10)));
+    expect(otherItem.url).toBe(
+      `http://localhost:5173/media/${(await json(await other.request("/api/v1/me"))).workspaces[0].slug}/${otherItem.id}/theirs.png`,
+    );
+
+    const gallery = { slug: "gallery", name: "Gallery", fields: [{ name: "cover", type: "media" }] };
+    expect((await owner.request("/api/v1/admin/collections", { method: "POST", body: gallery })).status).toBe(201);
+    const entry = await json(
+      await owner.request("/api/v1/admin/collections/gallery/entries", {
+        method: "POST",
+        body: { slug: "one", data: { cover: item.id } },
+      }),
+    );
+    await owner.request(`/api/v1/admin/entries/${entry.id}/publish`, { method: "POST" });
+    expect((await json(await onHost("cms.example.com", "/collections/gallery/entries/one"))).data.cover.url).toBe(
+      item.url,
+    );
+    const viaApp = await json(
+      await client(domainEnv).request(`/api/v1/w/${ownerSlug}/collections/gallery/entries/one`),
+    );
+    expect(viaApp.data.cover.url).toBe(item.url);
+
+    const path = new URL(item.url).pathname;
+    const served = await onHost("cms.example.com", path);
+    expect(served.status).toBe(200);
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(body);
+    expect(served.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(served.headers.get("content-security-policy")).toContain("sandbox");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    const ranged = await onHost("cms.example.com", path, { headers: { range: "bytes=0-7" } });
+    expect(ranged.status).toBe(206);
+    expect(ranged.headers.get("content-range")).toBe(`bytes 0-7/${body.byteLength}`);
+    expect((await onHost("cms.example.com", path, { headers: { range: `bytes=${body.byteLength}-` } })).status).toBe(
+      416,
+    );
+    const etag = served.headers.get("etag") ?? "";
+    expect((await onHost("cms.example.com", path, { headers: { "if-none-match": etag } })).status).toBe(304);
+    const renamed = await onHost("cms.example.com", path.replace("cover-photo.png", "other.png"));
+    expect(renamed.status).toBe(301);
+    expect(renamed.headers.get("location")).toBe(path);
+
+    expect((await onHost("cms.example.com", `/media/${otherItem.id}/theirs.png`)).status).toBe(404);
+    expect((await onHost("cms.example.com", `/media/${ownerSlug}/${item.id}/cover-photo.png`)).status).toBe(404);
+
+    const appUrl = `http://localhost:5173/media/${ownerSlug}/${item.id}/cover-photo.png`;
+    expect((await onApp(appUrl)).status).toBe(200);
+
+    await eventually(async () => Boolean(await edgeCache().match(new Request(appUrl))));
+    await eventually(async () => Boolean(await edgeCache().match(new Request(item.url))));
+    expect((await owner.request(`/api/v1/admin/media/${item.id}?force=true`, { method: "DELETE" })).status).toBe(204);
+    expect(await edgeCache().match(new Request(appUrl))).toBeUndefined();
+    expect(await edgeCache().match(new Request(item.url))).toBeUndefined();
+    expect((await onHost("cms.example.com", path)).status).toBe(404);
+    expect((await onApp(appUrl)).status).toBe(404);
   });
 
   it("removes the Cloudflare hostname and stops serving on delete", async () => {
