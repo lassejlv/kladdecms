@@ -38,7 +38,7 @@ Review the generated SQL before applying it remotely with `bun run db:migrate:re
 
 ## Deploy
 
-Production runs at **https://kladdecms.lassejlv.workers.dev** (Worker `kladdecms`, D1 database `kladdecms`, both ids in `wrangler.jsonc`).
+Production runs at **https://app.kladdecms.com** (Worker `kladdecms` on a Cloudflare custom domain, D1 database `kladdecms`; both in `wrangler.jsonc`). The apex `kladdecms.com` and `www` temporarily 302-redirect to the app until the landing page ships. The old `https://kladdecms.lassejlv.workers.dev` URL still serves the Worker and is listed in `TRUSTED_ORIGINS`, so Better Auth accepts requests from it; auth cookies and redirects use `BETTER_AUTH_URL`.
 
 ### Redeploy
 
