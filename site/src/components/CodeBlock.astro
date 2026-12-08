@@ -1,0 +1,81 @@
+---
+interface Props {
+  label: string;
+  code: string;
+  copy?: string;
+  class?: string;
+}
+const { label, code, copy, class: className } = Astro.props;
+---
+
+<div class:list={["shell", "code", className]}>
+  <div class="code-head">
+    <span>{label}</span>
+    {
+      copy && (
+        <>
+          <button type="button" class="copy" data-copy={copy} aria-label={`Copy: ${label}`}>
+            Copy
+          </button>
+          <span class="sr-only" role="status" />
+        </>
+      )
+    }
+  </div>
+  <pre class="code-body" set:html={code} />
+</div>
+
+<style>
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 36px;
+    padding-inline: 14px;
+    color: var(--fg-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .copy {
+    margin-right: -8px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+
+  @media (hover: hover) {
+    .copy:hover {
+      color: var(--fg);
+    }
+  }
+
+  .code-body {
+    padding: 14px 16px;
+    overflow-x: auto;
+    border-radius: 13px;
+    corner-shape: squircle;
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 20px;
+    scrollbar-width: thin;
+  }
+
+  @media (max-width: 640px) {
+    .code-body {
+      padding-inline: 14px;
+      font-size: 11px;
+    }
+  }
+</style>

@@ -1,0 +1,71 @@
+---
+import Features from "../components/Features.astro";
+import Hero from "../components/Hero.astro";
+import Mcp from "../components/Mcp.astro";
+import SelfHost from "../components/SelfHost.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="kladdecms: a headless CMS that fits in one Worker"
+  description="Typed collections, drafts and publishing, a public API cached at the edge, and an MCP server for Claude and Cursor. Hosted, or on Cloudflare Workers and D1 in your own account."
+>
+  <SiteHeader />
+  <main>
+    <Hero />
+    <Features />
+    <Mcp />
+    <SelfHost />
+  </main>
+  <SiteFooter />
+  <script is:inline>
+    for (const button of document.querySelectorAll("[data-copy]")) {
+      let timer;
+      button.addEventListener("click", async () => {
+        const status = button.nextElementSibling;
+        let ok = true;
+        try {
+          await navigator.clipboard.writeText(button.dataset.copy);
+        } catch {
+          ok = false;
+        }
+        clearTimeout(timer);
+        button.textContent = ok ? "Copied" : "Copy failed";
+        status.textContent = ok ? "Copied" : "Copy failed";
+        timer = setTimeout(() => {
+          button.textContent = "Copy";
+          status.textContent = "";
+        }, 1500);
+      });
+    }
+    const menu = document.getElementById("mobile-menu");
+    menu.addEventListener("click", (e) => {
+      if (e.target.closest("a")) menu.hidePopover();
+    });
+    for (const list of document.querySelectorAll('[role="tablist"]')) {
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const select = (tab) => {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute("aria-selected", String(on));
+          t.tabIndex = on ? 0 : -1;
+          document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+        }
+        tab.focus();
+      };
+      list.addEventListener("click", (e) => {
+        const tab = e.target.closest('[role="tab"]');
+        if (tab) select(tab);
+      });
+      list.addEventListener("keydown", (e) => {
+        const i = tabs.indexOf(document.activeElement);
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (i < 0 || !step) return;
+        e.preventDefault();
+        select(tabs[(i + step + tabs.length) % tabs.length]);
+      });
+    }
+  </script>
+</Base>

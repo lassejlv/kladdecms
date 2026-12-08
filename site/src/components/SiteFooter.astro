@@ -1,0 +1,164 @@
+---
+import { APP_URL, DOCS_URL, REPO_URL, SELF_HOST_URL } from "../lib/links";
+import Mark from "./Mark.astro";
+
+const columns = [
+  {
+    title: "Product",
+    links: [
+      { label: "Features", href: "#features" },
+      { label: "MCP", href: "#mcp" },
+      { label: "Public API", href: "#api" },
+    ],
+  },
+  {
+    title: "Developers",
+    links: [
+      { label: "Docs", href: DOCS_URL },
+      { label: "GitHub", href: REPO_URL },
+      { label: "Self-host", href: SELF_HOST_URL },
+    ],
+  },
+  {
+    title: "Cloud",
+    links: [
+      { label: "Get started", href: APP_URL },
+      { label: "Sign in", href: APP_URL },
+    ],
+  },
+];
+---
+
+<footer class="footer container">
+  <div class="top">
+    <div class="brand">
+      <div class="brand-name">
+        <Mark />
+        <span>kladdecms</span>
+      </div>
+      <p>A small, fast CMS for Cloudflare.</p>
+    </div>
+    <nav class="columns" aria-label="Footer">
+      {
+        columns.map((col) => (
+          <div class="column">
+            <h2>{col.title}</h2>
+            <ul>
+              {col.links.map((link) => (
+                <li>
+                  <a href={link.href}>{link.label}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </nav>
+  </div>
+  <div class="bottom">
+    <span>© 2026 kladdecms</span>
+    <span class="runs-on">Runs on Cloudflare Workers and D1</span>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+    padding-top: 40px;
+    padding-bottom: 40px;
+  }
+
+  .top {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 32px;
+  }
+
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .brand-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .brand p {
+    color: var(--fg-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .columns {
+    display: flex;
+    gap: 64px;
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  h2 {
+    margin: 0;
+    padding-bottom: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .column a {
+    display: inline-block;
+    color: var(--fg-muted);
+    font-size: 13px;
+    line-height: 24px;
+    transition: color 150ms ease;
+  }
+
+  @media (hover: hover) {
+    .column a:hover {
+      color: var(--fg);
+    }
+  }
+
+  .bottom {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    color: var(--fg-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  @media (max-width: 640px) {
+    .footer {
+      gap: 32px;
+      padding-bottom: 32px;
+      border-top: 1px solid var(--line);
+    }
+
+    .top {
+      flex-direction: column;
+    }
+
+    .columns {
+      gap: 32px;
+    }
+
+    .runs-on {
+      display: none;
+    }
+  }
+</style>

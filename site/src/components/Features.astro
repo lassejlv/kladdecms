@@ -1,0 +1,211 @@
+---
+import CalendarIcon from "../icons/calendar.svg";
+import HashtagIcon from "../icons/hashtag.svg";
+import LinkIcon from "../icons/link-2.svg";
+import ToggleIcon from "../icons/toggle-on.svg";
+import TypeIcon from "../icons/type.svg";
+
+const fields = [
+  { name: "Titel", type: "Text", Icon: TypeIcon },
+  { name: "Manchet", type: "Text", Icon: TypeIcon },
+  { name: "Forfatter", type: "Reference", Icon: LinkIcon },
+  { name: "Læsetid", type: "Number", Icon: HashtagIcon },
+  { name: "Udgivelsesdato", type: "Date", Icon: CalendarIcon },
+  { name: "Fremhævet", type: "Boolean", Icon: ToggleIcon },
+];
+
+const entries = [
+  { title: "Sådan bager du det perfekte rugbrød", published: true },
+  { title: "Ti cykelruter rundt om Aarhus", published: false },
+  { title: "Vinterbadning: kom godt i gang", published: true },
+  { title: "Kaffe på Nørrebro: fem favoritter", published: false },
+  { title: "Æbleskiver uden stress", published: true },
+  { title: "Julefrokost for begyndere", published: false },
+];
+
+const http = `<span class="k-kw">GET </span>/api/v1/entries?collection=artikler
+
+<span class="k-num">200 </span>OK
+<span class="k-type">cache-control</span><span class="k-muted">: </span><span class="k-str">public, max-age=60,
+  stale-while-revalidate=300</span>
+<span class="k-type">content-type</span><span class="k-muted">: </span><span class="k-str">application/json</span>
+
+<span class="k-muted">{ </span><span class="k-type">"data"</span><span class="k-muted">: [ … ], </span><span class="k-type">"nextCursor"</span><span class="k-muted">: </span><span class="k-str">"MTczMz…"</span><span class="k-muted"> }</span>`;
+---
+
+<section id="features" class="section" aria-labelledby="features-title">
+  <div class="features container">
+    <div class="section-head">
+      <h2 id="features-title" class="h2">Seven field types, two states, one API</h2>
+      <p class="lede">
+        kladdecms does a few things and keeps them fast. Model your content, write it, publish it, read it from anywhere.
+      </p>
+    </div>
+    <div class="cards">
+      <article class="shell card">
+        <div class="card-head">
+          <h3>Typed collections</h3>
+          <p>Seven field types, checked on every save. Bad data never reaches the API.</p>
+        </div>
+        <ul class="inner" aria-label="Fields in the Artikler collection">
+          {
+            fields.map(({ name, type, Icon }) => (
+              <li class="row">
+                <Icon width={16} height={16} aria-hidden="true" />
+                <span class="row-name">{name}</span>
+                <span class="row-meta">{type}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+      <article class="shell card">
+        <div class="card-head">
+          <h3>Drafts and publishing</h3>
+          <p>Write in drafts, publish when it's ready, and pull it back in one click.</p>
+        </div>
+        <ul class="inner" aria-label="Entries and their status">
+          {
+            entries.map((e) => (
+              <li class="row">
+                <span class="row-name ellipsis">{e.title}</span>
+                <span class:list={["badge", { "badge-published": e.published }]}>
+                  {e.published ? "Published" : "Draft"}
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+      <article id="api" class="shell card">
+        <div class="card-head">
+          <h3>Reads from the edge</h3>
+          <p>Published entries are public JSON, cached for 60 seconds and refreshed in the background.</p>
+        </div>
+        <pre class="inner http" aria-label="Example request and response headers" set:html={http} />
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .features {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 48px;
+    min-height: 899px;
+    padding-block: 96px;
+  }
+
+  .lede {
+    max-width: 620px;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    height: 368px;
+  }
+
+  .card-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px 18px 16px;
+  }
+
+  h3 {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
+  }
+
+  .card-head p {
+    color: var(--fg-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .inner {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow: clip;
+    border-radius: 14px;
+    corner-shape: squircle;
+    background: var(--raised);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      inset 0 0 0 1px rgb(255 255 255 / 0.016),
+      inset 0 12px 18px -16px rgb(255 255 255 / 0.035),
+      inset 0 0 0 1px var(--line);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .row:last-child {
+    border-bottom: 0;
+  }
+
+  .row svg {
+    width: 16px;
+    height: 16px;
+    color: var(--fg-icon);
+  }
+
+  .row-name {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .row-meta {
+    color: var(--fg-muted);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .http {
+    padding: 16px;
+    color: var(--fg);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 22px;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  @media (max-width: 1199px) {
+    .features {
+      min-height: 0;
+    }
+
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 680px;
+      height: auto;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .features {
+      gap: 16px;
+      padding-block: 48px;
+    }
+
+    .http {
+      padding-inline: 14px;
+      font-size: 11.5px;
+    }
+  }
+</style>
