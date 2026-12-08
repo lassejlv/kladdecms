@@ -1,7 +1,7 @@
 import { and, count, eq, lt, ne, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Conflict, NotFound, ValidationFailed } from "../api/errors";
-import { customDomains, type DnsRecord } from "../db/schema";
+import { customDomains, type DnsRecord, organization } from "../db/schema";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
 import { Workspace } from "./workspace";
@@ -151,25 +151,27 @@ const toCustomDomain = (row: Row) => ({
 
 // Host → workspace lookups, kept briefly per isolate so the content API costs one D1 read per minute per host.
 const HOST_TTL_MS = 60_000;
-const hostCache = new Map<string, { readonly workspaceId: string | null; readonly expires: number }>();
+type HostWorkspace = { readonly id: string; readonly slug: string };
+const hostCache = new Map<string, { readonly workspace: HostWorkspace | null; readonly expires: number }>();
 
 export const forgetHost = (hostname: string) => {
   hostCache.delete(hostname);
 };
 
 /** The workspace an active custom domain serves, or null. One indexed read, cached for a minute. */
-export const workspaceForHost = async (db: Database, hostname: string): Promise<string | null> => {
+export const workspaceForHost = async (db: Database, hostname: string): Promise<HostWorkspace | null> => {
   const now = Date.now();
   const cached = hostCache.get(hostname);
-  if (cached && cached.expires > now) return cached.workspaceId;
+  if (cached && cached.expires > now) return cached.workspace;
   const [row] = await db
-    .select({ organizationId: customDomains.organizationId })
+    .select({ id: organization.id, slug: organization.slug })
     .from(customDomains)
+    .innerJoin(organization, eq(organization.id, customDomains.organizationId))
     .where(and(eq(customDomains.hostname, hostname), eq(customDomains.status, "active")))
     .limit(1);
   if (hostCache.size >= 1000) hostCache.clear();
-  hostCache.set(hostname, { workspaceId: row?.organizationId ?? null, expires: now + HOST_TTL_MS });
-  return row?.organizationId ?? null;
+  hostCache.set(hostname, { workspace: row ?? null, expires: now + HOST_TTL_MS });
+  return row ?? null;
 };
 
 /** Pulls one domain's status from Cloudflare and stores it. */

@@ -1,8 +1,9 @@
 import { redirect } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
-import type { FieldDefinition } from "../domain/fields";
+import type { FieldDefinition, MediaKind } from "../domain/fields";
+import { mimeOf } from "../domain/media";
 
-export type { FieldDefinition };
+export type { FieldDefinition, MediaKind };
 export type FieldType = FieldDefinition["type"];
 export type EntryStatus = "draft" | "published";
 
@@ -31,6 +32,46 @@ export interface Page<T> {
   readonly data: ReadonlyArray<T>;
   readonly nextCursor: string | null;
   readonly total?: number;
+}
+
+export interface MediaItem {
+  readonly id: string;
+  readonly filename: string;
+  readonly mime: string;
+  readonly size: number;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly alt: string | null;
+  readonly url: string;
+  readonly createdAt: string;
+}
+
+export interface MediaUsage {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly status: EntryStatus;
+  readonly collection: string;
+  readonly collectionName: string;
+  readonly fields: ReadonlyArray<string>;
+}
+
+export interface MediaStorage {
+  readonly usedBytes: number;
+  readonly quotaBytes: number;
+  readonly maxFileBytes: number;
+}
+
+export interface MediaPage extends Page<MediaItem> {
+  readonly total: number;
+  readonly storage: MediaStorage;
+}
+
+export interface MediaQuery {
+  readonly q?: string | undefined;
+  readonly kind?: MediaKind | undefined;
+  readonly cursor?: string | undefined;
+  readonly limit?: number;
 }
 
 export interface AdminUser {
@@ -198,6 +239,49 @@ export const api = {
   deleteEntry: (id: string) => request<void>(`${admin}/entries/${enc(id)}`, { method: "DELETE" }),
   publish: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}/publish`, { method: "POST" }),
   unpublish: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}/unpublish`, { method: "POST" }),
+  media: (query: MediaQuery = {}) => {
+    const params = new URLSearchParams();
+    if (query.q?.trim()) params.set("q", query.q.trim());
+    if (query.kind) params.set("kind", query.kind);
+    if (query.cursor) params.set("cursor", query.cursor);
+    params.set("limit", String(query.limit ?? 60));
+    return request<MediaPage>(`${admin}/media?${params}`);
+  },
+  mediaItem: (id: string) =>
+    request<MediaItem & { readonly usage: ReadonlyArray<MediaUsage> }>(`${admin}/media/${enc(id)}`),
+  updateMedia: (id: string, input: { readonly alt: string | null }) =>
+    request<MediaItem>(`${admin}/media/${enc(id)}`, { method: "PATCH", body: input }),
+  deleteMedia: (id: string, force = false) =>
+    request<void>(`${admin}/media/${enc(id)}${force ? "?force=true" : ""}`, { method: "DELETE" }),
+  /** Streams one file as the request body. XHR, because fetch can't report upload progress. */
+  uploadMedia: (file: File, onProgress: (fraction: number) => void) =>
+    new Promise<MediaItem>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${admin}/media?filename=${enc(file.name)}`);
+      xhr.setRequestHeader("content-type", mimeOf(file.name, file.type) || "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        type ErrorShape = { error?: { code?: string; message?: string; issues?: ReadonlyArray<Issue> } };
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {}
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(body as MediaItem);
+        const error = (body as ErrorShape | null)?.error;
+        reject(
+          new ApiError(
+            xhr.status,
+            error?.code ?? "internal",
+            error?.issues?.[0]?.message ?? error?.message ?? "Upload failed",
+            error?.issues ?? [],
+          ),
+        );
+      };
+      xhr.onerror = () => reject(new ApiError(0, "network", "Upload failed. Check your connection."));
+      xhr.send(file);
+    }),
   signIn: (email: string, password: string) =>
     request<unknown>("/api/auth/sign-in/email", { method: "POST", body: { email, password } }),
   signUp: (name: string, email: string, password: string, callbackURL = "/verified") =>

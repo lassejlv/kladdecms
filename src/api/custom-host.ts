@@ -33,9 +33,9 @@ export const isCustomHost = (env: Env, hostname: string) => {
  */
 export const customHostApi = new Hono<AppEnv>()
   .use(async (c, next) => {
-    const workspaceId = await workspaceForHost(createDb(c.env.DB), new URL(c.req.url).hostname);
-    if (!workspaceId) return notFound();
-    c.set("hostWorkspaceId", workspaceId);
+    const workspace = await workspaceForHost(createDb(c.env.DB), new URL(c.req.url).hostname);
+    if (!workspace) return notFound();
+    c.set("hostWorkspace", workspace);
     return next();
   })
   .route("/", publicApi)
