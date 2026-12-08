@@ -16,7 +16,7 @@ export type Params = Readonly<Record<string, string | number>>;
 export const createTranslator = (locale: Locale, messages: Dictionary) => {
   const plural = new Intl.PluralRules(locale);
   const number = new Intl.NumberFormat(locale);
-  return (key: MessageKey, params: Params = {}): string => {
+  const translate = (key: MessageKey, params: Params = {}): string => {
     const message = messages[key] as string | Plural;
     const template =
       typeof message === "string"
@@ -28,6 +28,7 @@ export const createTranslator = (locale: Locale, messages: Dictionary) => {
       return typeof value === "number" ? number.format(value) : value;
     });
   };
+  return Object.assign(translate, { locale });
 };
 
 export type Translate = ReturnType<typeof createTranslator>;

@@ -4,7 +4,7 @@ import { useI18n } from "../i18n/context";
 import { ApiError, api, type Collection, type Entry, type FieldDefinition, type MediaItem } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
-import { errorText, translatedIssues } from "../lib/errors";
+import { errorText, issueText, translatedIssues } from "../lib/errors";
 import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
 import { ChevronRightIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
@@ -90,7 +90,7 @@ export function EntryEditor({
 
   const fail = (error: unknown) => {
     const byPath = translatedIssues(error, t);
-    if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = t("validation.slugTaken");
+    if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = issueText(error.message, t);
     setIssues(byPath);
     const fieldIssue = Object.keys(byPath).some((path) => /^(body\.)?data\.|^body\.slug$/.test(path));
     setFormError(

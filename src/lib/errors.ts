@@ -1,4 +1,5 @@
 import { onlyLabels } from "../domain/media";
+import { defaultLocale } from "../i18n/locales";
 import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, type MediaKind } from "./api";
 
@@ -26,11 +27,13 @@ const byCode: Record<string, MessageKey> = {
 };
 
 /**
- * The message the UI shows for an error, in the active language. The API stays English; its error
- * codes map to translated messages here, and anything unknown falls back to a generic line.
+ * The message the UI shows for an error, in the active language. The API stays English, so English
+ * shows its message as is; other languages map its error codes to translated messages, and anything
+ * unknown falls back to a generic line.
  */
 export const errorText = (error: unknown, t: Translate): string => {
   if (!(error instanceof ApiError)) return t("errors.network");
+  if (t.locale === defaultLocale) return error.message;
   if (error.status === 429) return t("errors.tooManyRequests");
   if (error.status === 403 && /sign-up is restricted/i.test(error.message)) return t("errors.signUpRestricted");
   if (error.status === 403 && /sign-up is closed/i.test(error.message)) return t("errors.signUpClosed");
@@ -45,6 +48,7 @@ export const errorText = (error: unknown, t: Translate): string => {
  * sentences from its schemas, so each known shape maps to a translated message with its values.
  */
 export const issueText = (message: string, t: Translate): string => {
+  if (t.locale === defaultLocale) return message;
   if (/lowercase slug/i.test(message)) return t("validation.slug");
   if (/field name of letters/i.test(message)) return t("validation.fieldName");
   if (/field names must be unique/i.test(message)) return t("validation.uniqueNames");

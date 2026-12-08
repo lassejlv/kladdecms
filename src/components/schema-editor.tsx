@@ -5,7 +5,7 @@ import { useI18n } from "../i18n/context";
 import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, api, type Collection, type FieldDefinition, type FieldType, type MediaKind } from "../lib/api";
 import { cn } from "../lib/cn";
-import { errorText, translatedIssues } from "../lib/errors";
+import { errorText, issueText, translatedIssues } from "../lib/errors";
 import { fieldNameOf, slugify } from "../lib/text";
 import { useHydrated } from "../lib/use-hydrated";
 import {
@@ -233,8 +233,7 @@ export function SchemaEditor({
     } catch (error) {
       setState("failed");
       const byPath = translatedIssues(error, t);
-      if (error instanceof ApiError && error.code === "conflict")
-        byPath["body.slug"] = t("validation.collectionExists");
+      if (error instanceof ApiError && error.code === "conflict") byPath["body.slug"] = issueText(error.message, t);
       setIssues(byPath);
       const firstBadField = fields.find((_, index) =>
         Object.keys(byPath).some((path) => path === `body.fields.${index}` || path.startsWith(`body.fields.${index}.`)),

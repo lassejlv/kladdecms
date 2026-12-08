@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, rootRouteId, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { AuthShell, authLink, FormError } from "../components/auth-shell";
 import { Button } from "../components/ui/button";
@@ -59,8 +59,8 @@ function SignIn() {
       } else {
         await api.signIn(email, password);
       }
-      await router.invalidate({ sync: true });
       await router.navigate({ to: "/" });
+      await router.invalidate({ filter: (match) => match.routeId === rootRouteId, sync: true });
     } catch (cause) {
       if (isUnverified(cause)) {
         await router.navigate({ to: "/verify-email", search: { email } });
