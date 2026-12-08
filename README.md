@@ -74,6 +74,79 @@ Mail (verification, password reset) goes out through Cloudflare Email Sending (t
 | `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
 | `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
 | `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
+| `CF_SAAS_TOKEN`     | unset                       | Optional Worker secret; turns on custom domains in cloud mode                |
+
+## Custom domains (cloud)
+
+On the hosted instance, each workspace can serve its public content API from a subdomain it owns, such as `content.example.com`:
+
+1. Go to Settings → Custom domain, enter the hostname and choose Add domain.
+2. At your DNS provider, add the record it shows: `CNAME content.example.com → customers.kladdecms.com`. If the domain is on Cloudflare, set the record to DNS only (grey cloud).
+3. Cloudflare checks the record and issues a certificate, usually within a few minutes. kladde re-checks every 5 minutes, or choose Refresh. The status moves from Pending to Active.
+
+The custom domain then serves the published entries at its root, with the same responses and cache headers as `/api/v1/w/:workspace`:
+
+```sh
+curl https://content.example.com/entries?collection=posts&limit=2
+curl https://content.example.com/collections/posts/entries/hello-world
+```
+
+Only the public read API answers there. The admin, auth and MCP routes don't, and any other path returns 404.
+
+Limits:
+
+- Use a subdomain. Apex domains (`example.com`) can't take a CNAME, and proxying an apex needs Cloudflare Enterprise.
+- One domain per workspace for now.
+- `*.kladdecms.com` and other kladde hosts are reserved.
+- If the hostname already serves traffic elsewhere, the settings page also lists optional TXT/HTTP records. Add those first so the certificate is ready before you move the CNAME.
+
+Removing the domain deletes it from Cloudflare, and the API stops answering there within a minute.
+
+Self-hosted instances don't have this feature. It is built on Cloudflare for SaaS and needs the following:
+
+- The zone's fallback origin, as an originless proxied record (`customers AAAA 100::`).
+- Workers routes: `*/*` and `customers.<zone>/*` go to this Worker; `<zone>/*` and `*.<zone>/*` have no Worker, so the zone's own hosts keep their Workers.
+- `CF_ZONE_ID` and `CUSTOM_DOMAIN_TARGET` vars.
+- `CF_SAAS_TOKEN`, a zone-scoped token with SSL and Certificates Write and Zone Read, set with `wrangler secret put CF_SAAS_TOKEN`.
+
+## MCP server
+
+kladdecms is a remote MCP server at **`https://app.kladdecms.com/mcp`** (Streamable HTTP). It speaks MCP 2026-07-28 and also serves 2025-era clients that open with `initialize`. Clients connect with OAuth 2.1: they discover the server through `/.well-known/oauth-protected-resource/mcp`, register through a Client ID Metadata Document or dynamic client registration, and then send you through sign-in and a consent screen. There you pick the workspace the client may use and approve or deny the scopes.
+
+| Scope           | Allows                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `content:read`  | `list_collections`, `get_collection`, `list_entries`, `get_entry`                                                                   |
+| `content:write` | Everything above, plus `create_collection`, `update_collection`, `create_entry`, `update_entry`, `publish_entry`, `unpublish_entry` |
+
+Access tokens last 10 minutes and are bound to `https://app.kladdecms.com/mcp`, to you, and to the workspace you approved. Refresh tokens rotate, are stored hashed in D1, and can be revoked at `POST /api/auth/oauth2/revoke`.
+
+### Claude (claude.ai and the desktop app)
+
+Settings → Connectors → Add custom connector. Name it `kladdecms`, set the URL to `https://app.kladdecms.com/mcp`, then Connect. Sign in, pick the workspace and approve.
+
+### Claude Code
+
+```sh
+claude mcp add --transport http kladdecms https://app.kladdecms.com/mcp
+```
+
+Then run `/mcp` in Claude Code, pick `kladdecms` and authenticate in the browser.
+
+### Cursor
+
+Add the server to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project), then click Connect next to it in Settings → MCP:
+
+```json
+{ "mcpServers": { "kladdecms": { "url": "https://app.kladdecms.com/mcp" } } }
+```
+
+### MCP Inspector
+
+```sh
+npx @modelcontextprotocol/inspector
+```
+
+Choose Streamable HTTP, enter `https://app.kladdecms.com/mcp` and connect. It runs the same OAuth flow.
 
 ## API
 
@@ -106,6 +179,10 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 | DELETE | `/entries/:id`                     | Delete                                                 |
 | POST   | `/entries/:id/publish`             | Publish                                                |
 | POST   | `/entries/:id/unpublish`           | Back to draft                                          |
+| GET    | `/custom-domains`                  | Cloud only: `{ data, limit }`                          |
+| POST   | `/custom-domains`                  | Cloud only: add `{ hostname }`                         |
+| POST   | `/custom-domains/:id/refresh`      | Cloud only: pull the status from Cloudflare            |
+| DELETE | `/custom-domains/:id`              | Cloud only: remove here and in Cloudflare              |
 
 Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`. Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 

@@ -291,6 +291,11 @@ test("an unverified account lands on check-your-email instead of an error page",
     route.fulfill({ status: 403, json: unverified }),
   );
   await page.route("**/api/auth/send-verification-email", (route) => route.fulfill({ json: { status: true } }));
+  await page.route("**/api/auth/get-session", async (route) => {
+    const response = await route.fetch();
+    const session = await response.json();
+    await route.fulfill({ response, json: session && { ...session, user: { ...session.user, emailVerified: false } } });
+  });
   await page.getByRole("navigation", { name: "Collections" }).getByRole("link").first().click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await expect(page.getByText(adminEmail)).toBeVisible();

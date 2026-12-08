@@ -1,3 +1,3 @@
-import { api } from "../src/api/app";
+import { app } from "../src/api/app";
 
-export default api;
+export default app;
