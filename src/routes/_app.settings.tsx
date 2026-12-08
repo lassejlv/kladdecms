@@ -171,9 +171,7 @@ function Account() {
       <div className="h-px bg-line" />
       <Section title={t("settings.language")} description={t("settings.languageHelp")}>
         <div className="grid grid-cols-2 gap-4">
-          <Field label={t("language.label")} htmlFor="language">
-            <LanguagePicker account id="language" className="w-full" />
-          </Field>
+          <LanguagePicker account className="w-full" />
         </div>
       </Section>
       <div className="h-px bg-line" />

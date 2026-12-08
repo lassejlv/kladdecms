@@ -24,7 +24,9 @@ export const formatBytes = (bytes: number, locale = "en") => {
     unit: units[unit],
     unitDisplay: unit === 0 ? "long" : "short",
     maximumFractionDigits: unit === 0 || value >= 10 ? 0 : 1,
-  }).format(value);
+  })
+    .format(value)
+    .replace(" ", "\u00a0");
 };
 
 const labels: Record<string, string> = {

@@ -11,18 +11,18 @@ The admin is in English (the source), Danish, Swedish, Norwegian Bokmål, German
 
 ## Terms
 
-| English    | Dansk        | Svenska      | Norsk bokmål  | Deutsch            | Nederlands   | Français            | Español              |
-| ---------- | ------------ | ------------ | ------------- | ------------------ | ------------ | ------------------- | -------------------- |
-| collection | samling      | samling      | samling       | Sammlung           | collectie    | collection          | colección            |
-| entry      | post         | post         | oppføring     | Eintrag            | item         | entrée              | entrada              |
-| workspace  | arbejdsområde | arbetsyta   | arbeidsområde | Arbeitsbereich     | werkruimte   | espace de travail   | espacio de trabajo   |
-| publish    | udgive       | publicera    | publisere     | veröffentlichen    | publiceren   | publier             | publicar             |
-| unpublish  | afpublicere  | avpublicera  | avpublisere   | Veröffentlichung aufheben | publicatie intrekken | dépublier | despublicar      |
-| draft      | kladde       | utkast       | utkast        | Entwurf            | concept      | brouillon           | borrador             |
-| schema     | skema        | schema       | skjema        | Schema             | schema       | schéma              | esquema              |
-| field      | felt         | fält         | felt          | Feld               | veld         | champ               | campo                |
-| media      | medier       | media        | medier        | Medien             | media        | médias              | medios               |
-| sign in    | log ind      | logga in     | logg inn      | anmelden           | inloggen     | se connecter        | iniciar sesión       |
+| English    | Dansk         | Svenska     | Norsk bokmål  | Deutsch                   | Nederlands           | Français          | Español            |
+| ---------- | ------------- | ----------- | ------------- | ------------------------- | -------------------- | ----------------- | ------------------ |
+| collection | samling       | samling     | samling       | Sammlung                  | collectie            | collection        | colección          |
+| entry      | post          | post        | oppføring     | Eintrag                   | item                 | entrée            | entrada            |
+| workspace  | arbejdsområde | arbetsyta   | arbeidsområde | Arbeitsbereich            | werkruimte           | espace de travail | espacio de trabajo |
+| publish    | udgive        | publicera   | publisere     | veröffentlichen           | publiceren           | publier           | publicar           |
+| unpublish  | afpublicere   | avpublicera | avpublisere   | Veröffentlichung aufheben | publicatie intrekken | dépublier         | despublicar        |
+| draft      | kladde        | utkast      | utkast        | Entwurf                   | concept              | brouillon         | borrador           |
+| schema     | skema         | schema      | skjema        | Schema                    | schema               | schéma            | esquema            |
+| field      | felt          | fält        | felt          | Feld                      | veld                 | champ             | campo              |
+| media      | medier        | media       | medier        | Medien                    | media                | médias            | medios             |
+| sign in    | log ind       | logga in    | logg inn      | anmelden                  | inloggen             | se connecter      | iniciar sesión     |
 
 Slug, API, URL, Markdown and endpoint stay as they are in every language.
 

@@ -162,7 +162,7 @@ export function Sidebar({
         activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
       >
         <PlugIcon />
-        AI assistants
+        {t("mcp.tab")}
       </Link>
       <Link
         to="/settings"
