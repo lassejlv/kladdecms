@@ -1,0 +1,227 @@
+---
+import { MCP_URL } from "../lib/links";
+import ClaudeLogo from "../logos/claude-ai-icon.svg";
+import ClaudeCodeLogo from "../logos/claude-code.svg";
+import CursorLogo from "../logos/cursor_dark.svg";
+import CodeBlock from "./CodeBlock.astro";
+
+const tools = [
+  "list_collections",
+  "get_collection",
+  "list_entries",
+  "get_entry",
+  "create_entry",
+  "update_entry",
+  "publish_entry",
+];
+
+const cursorConfig = JSON.stringify({ mcpServers: { kladdecms: { url: MCP_URL } } }, null, 2);
+
+const claudeCode = `<span class="k-fn">claude </span>mcp add --transport http kladdecms \\
+  <span class="k-str">${MCP_URL}</span>`;
+
+const cursor = `<span class="k-muted">{</span>
+  <span class="k-type">"mcpServers"</span><span class="k-muted">: {</span>
+    <span class="k-type">"kladdecms"</span><span class="k-muted">: {</span>
+      <span class="k-type">"url"</span><span class="k-muted">: </span><span class="k-str">"${MCP_URL}"</span>
+    <span class="k-muted">}</span>
+  <span class="k-muted">}</span>
+<span class="k-muted">}</span>`;
+
+const claude = `<span class="k-muted">Name  </span>kladdecms
+<span class="k-muted">URL   </span><span class="k-str">${MCP_URL}</span>`;
+
+const exchange = `<span class="k-quote">&gt; Draft an article about æbleskiver for Artikler,
+  use the house style from the rugbrød post</span>
+
+<span class="k-fn">kladdecms</span><span class="k-muted"> · </span>get_entry <span class="k-str">saadan-bager-rugbroed</span>
+<span class="k-fn">kladdecms</span><span class="k-muted"> · </span>create_entry <span class="k-str">artikler</span>
+
+Created a draft: <span class="k-str">“Æbleskiver uden stress”</span>
+7 fields, valid. Publish it from the admin when you're happy.`;
+---
+
+<section id="mcp" class="section" aria-labelledby="mcp-title">
+  <div class="mcp container">
+    <div class="intro">
+      <h2 id="mcp-title" class="h2">An MCP server for your assistant</h2>
+      <p class="lede">
+        Every instance serves MCP at /mcp. Sign in once with OAuth, and Claude, Claude Code or Cursor can read your
+        collections, draft entries and publish them, with the same validation as the admin.
+      </p>
+      <div class="tools">
+        <h3>Tools</h3>
+        <ul class="mono">
+          {tools.map((t) => <li>{t}</li>)}
+        </ul>
+      </div>
+    </div>
+    <div class="demo" data-tabs>
+      <div class="tabs" role="tablist" aria-label="MCP client">
+        <button type="button" role="tab" id="tab-claude-code" aria-selected="true" aria-controls="panel-claude-code">
+          <ClaudeCodeLogo width={16} height={16} aria-hidden="true" />
+          Claude Code
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-cursor"
+          aria-selected="false"
+          aria-controls="panel-cursor"
+          tabindex="-1"
+        >
+          <CursorLogo width={16} height={16} aria-hidden="true" />
+          Cursor
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-claude"
+          aria-selected="false"
+          aria-controls="panel-claude"
+          tabindex="-1"
+        >
+          <ClaudeLogo width={16} height={16} aria-hidden="true" />
+          Claude
+        </button>
+      </div>
+      <div role="tabpanel" id="panel-claude-code" aria-labelledby="tab-claude-code">
+        <CodeBlock label="Add the server" code={claudeCode} copy={`claude mcp add --transport http kladdecms ${MCP_URL}`} />
+      </div>
+      <div role="tabpanel" id="panel-cursor" aria-labelledby="tab-cursor" hidden>
+        <CodeBlock label="Add to ~/.cursor/mcp.json" code={cursor} copy={cursorConfig} />
+      </div>
+      <div role="tabpanel" id="panel-claude" aria-labelledby="tab-claude" hidden>
+        <CodeBlock label="Settings → Connectors → Add custom connector" code={claude} copy={MCP_URL} />
+      </div>
+      <CodeBlock label="Then ask" code={exchange} class="exchange" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .mcp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 48px;
+    min-height: 899px;
+    padding-block: 96px;
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 520px;
+  }
+
+  .tools h3 {
+    padding-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .tools li {
+    color: var(--fg-secondary);
+    font-size: 13px;
+    line-height: 26px;
+  }
+
+  .demo {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 680px;
+    min-width: 0;
+  }
+
+  .tabs {
+    display: flex;
+    align-self: start;
+    gap: 2px;
+    height: 32px;
+    padding: 2px;
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  [role="tab"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding-inline: 10px;
+    border: 0;
+    border-radius: 10px;
+    corner-shape: squircle;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+
+  [role="tab"][aria-selected="true"] {
+    background: var(--fill-selected);
+    color: var(--fg);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  @media (hover: hover) {
+    [role="tab"]:hover {
+      color: var(--fg);
+    }
+  }
+
+  [role="tab"] svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  @media (max-width: 1239px) {
+    .mcp {
+      flex-direction: column;
+      align-items: stretch;
+      min-height: 0;
+    }
+
+    .intro,
+    .demo {
+      width: auto;
+      max-width: 680px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .mcp {
+      gap: 16px;
+      padding-block: 48px;
+    }
+
+    .intro,
+    .demo {
+      gap: 16px;
+    }
+
+    .tools,
+    .demo :global(.exchange) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 359px) {
+    [role="tab"] {
+      gap: 5px;
+      padding-inline: 6px;
+    }
+  }
+</style>

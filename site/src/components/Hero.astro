@@ -1,0 +1,113 @@
+---
+import ArrowRightIcon from "../icons/arrow-right.svg";
+import { APP_URL } from "../lib/links";
+import EditorWindow from "./EditorWindow.astro";
+import EntriesWindow from "./EntriesWindow.astro";
+---
+
+<section class="hero container" aria-labelledby="hero-title">
+  <div class="copy">
+    <h1 id="hero-title">A headless CMS that fits in one Worker</h1>
+    <p class="lede">
+      Typed collections, drafts and publishing, a public API cached at the edge, and an MCP server so Claude and Cursor
+      can write with you. Hosted for you, or on Workers and D1 in your own Cloudflare account.
+    </p>
+    <div class="actions">
+      <a class="btn btn-primary" href={APP_URL}>Get started</a>
+      <a class="btn btn-ghost" href="#self-host">
+        Self-host
+        <ArrowRightIcon aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+  <figure class="shot">
+    <div class="shot-wide"><EditorWindow /></div>
+    <div class="shot-narrow"><EntriesWindow /></div>
+    <figcaption class="sr-only">
+      The kladdecms admin: a collection of Danish articles with an entry open in the editor.
+    </figcaption>
+  </figure>
+</section>
+
+<style>
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+    padding-top: 88px;
+    padding-bottom: 10px;
+  }
+
+  .copy {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  h1 {
+    font-size: 40px;
+    font-weight: 500;
+    line-height: 44px;
+    letter-spacing: -0.02em;
+  }
+
+  .lede {
+    max-width: 640px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .shot-narrow {
+    display: none;
+  }
+
+  @media (max-width: 1023px) {
+    .hero {
+      padding-bottom: 64px;
+    }
+  }
+
+  @media (max-width: 899px) {
+    .shot-wide {
+      display: none;
+    }
+
+    .shot-narrow {
+      display: block;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero {
+      gap: 36px;
+      padding-top: 40px;
+      padding-bottom: 48px;
+    }
+
+    .copy {
+      gap: 14px;
+    }
+
+    h1 {
+      font-size: 30px;
+      line-height: 36px;
+    }
+
+    .lede {
+      font-size: 16px;
+      line-height: 24px;
+    }
+
+    .actions {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding-top: 8px;
+    }
+  }
+</style>

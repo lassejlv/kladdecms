@@ -1,0 +1,555 @@
+---
+import CalendarIcon from "../icons/calendar.svg";
+import ChevronRightIcon from "../icons/chevron-right.svg";
+import ChevronUpDownIcon from "../icons/chevron-up-down.svg";
+import FolderIcon from "../icons/folder.svg";
+import MoreIcon from "../icons/more-horizontal.svg";
+import PlusIcon from "../icons/plus.svg";
+import SearchIcon from "../icons/search.svg";
+import Mark from "./Mark.astro";
+
+const collections = [
+  { name: "Artikler", count: 128, active: true },
+  { name: "Forfattere", count: 12 },
+  { name: "Opskrifter", count: 46 },
+  { name: "Sider", count: 9 },
+  { name: "Nyhedsbreve", count: 0 },
+];
+---
+
+<div class="window" aria-hidden="true">
+  <div class="sidebar">
+    <div class="workspace">
+      <Mark size={28} />
+      <div class="workspace-text">
+        <span class="workspace-name">kladdecms</span>
+        <span class="workspace-url ellipsis">app.kladdecms.com</span>
+      </div>
+    </div>
+    <div class="search">
+      <SearchIcon width={16} height={16} />
+      <span>Search…</span>
+      <kbd>⌘K</kbd>
+    </div>
+    <div class="group">
+      <span>Collections</span>
+      <span class="group-add"><PlusIcon width={16} height={16} /></span>
+    </div>
+    {
+      collections.map((c) => (
+        <div class:list={["nav-row", { active: c.active }]}>
+          <FolderIcon width={16} height={16} />
+          <span class="nav-name ellipsis">{c.name}</span>
+          <span class="tnum nav-count">{c.count}</span>
+        </div>
+      ))
+    }
+  </div>
+  <div class="main">
+    <div class="panel">
+      <div class="topbar">
+        <div class="crumbs">
+          <span class="crumb">Artikler</span>
+          <ChevronRightIcon width={16} height={16} />
+          <span class="crumb-current ellipsis">Sådan bager du det perfekte rugbrød</span>
+          <span class="crumb-meta">Published 3 Dec · no changes</span>
+        </div>
+        <span class="icon-btn"><MoreIcon width={16} height={16} /></span>
+        <button type="button" class="btn btn-sm btn-primary is-disabled" disabled tabindex="-1">Update</button>
+      </div>
+      <div class="body">
+        <div class="editor">
+          <div class="form">
+            <div class="entry-title">Sådan bager du det perfekte rugbrød</div>
+            <div class="field">
+              <div class="label-row">
+                <span class="label">Manchet</span>
+                <span class="tnum counter">148 / 280</span>
+              </div>
+              <div class="input textarea">
+                Et godt rugbrød kræver tålmodighed, ikke talent. Her er opskriften, vi har bagt hver uge i ti år: surdej,
+                knækkede kerner og en lang, kold hævning.
+              </div>
+              <span class="help">Shown in lists and link previews.</span>
+            </div>
+            <div class="field">
+              <span class="label">Forfatter</span>
+              <div class="input">
+                <span class="avatar">MS</span>
+                <span class="grow ellipsis">Mette Sørensen</span>
+                <ChevronUpDownIcon width={16} height={16} />
+              </div>
+              <span class="help">References an entry in Forfattere.</span>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <span class="label">Læsetid</span>
+                <div class="input">
+                  <span class="grow">7</span>
+                  <span class="unit">min</span>
+                </div>
+              </div>
+              <div class="field">
+                <span class="label">Udgivelsesdato</span>
+                <div class="input">
+                  <span class="grow">3 Dec 2026</span>
+                  <CalendarIcon width={16} height={16} />
+                </div>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span class="switch"></span>
+              <span class="label">Fremhævet</span>
+            </div>
+          </div>
+        </div>
+        <div class="details">
+          <div class="details-title">Entry</div>
+          <dl>
+            <div><dt>Status</dt><dd><span class="badge badge-published">Published</span></dd></div>
+            <div><dt>Slug</dt><dd><span class="mono ellipsis">saadan-bager-rugbroed</span></dd></div>
+            <div><dt>Collection</dt><dd>Artikler</dd></div>
+            <div><dt>Created</dt><dd class="tnum">3 Dec 2026, 09:12</dd></div>
+            <div><dt>Updated</dt><dd>4 min ago</dd></div>
+            <div><dt>Published</dt><dd class="tnum">3 Dec 2026, 10:00</dd></div>
+          </dl>
+          <hr />
+          <div class="details-title">API</div>
+          <dl>
+            <div><dt>ID</dt><dd><span class="mono ellipsis">4f1c9a2e-7b3d-4e8a-9c51-2d6f0b8e3a17</span></dd></div>
+            <div>
+              <dt>Endpoint</dt>
+              <dd>
+                <span class="mono ellipsis">/api/v1/collections/artikler/entries/saadan-bager-rugbroed</span>
+                <span class="copy">Copy</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .window {
+    display: flex;
+    height: 480px;
+    overflow: clip;
+    border-radius: 20px;
+    corner-shape: squircle;
+    background: var(--ground);
+    box-shadow:
+      0 0 0 1px rgb(var(--ink-rgb) / 0.12),
+      0 24px 64px -16px rgb(0 0 0 / 0.7);
+    font-size: 14px;
+    line-height: 20px;
+    user-select: none;
+  }
+
+  .window svg {
+    width: 16px;
+    height: 16px;
+    color: var(--fg-icon);
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 256px;
+    padding: 8px;
+  }
+
+  .workspace {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 48px;
+    padding-inline: 8px;
+    margin-bottom: 8px;
+  }
+
+  .workspace-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .workspace-name {
+    font-weight: 500;
+  }
+
+  .workspace-url {
+    color: var(--fg-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 6px 0 8px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    corner-shape: squircle;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--fg-subtle);
+  }
+
+  .search span {
+    flex: 1;
+  }
+
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding-inline: 5px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--fg-muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 36px;
+    padding: 8px 4px 4px 8px;
+    color: var(--fg-subtle);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  .group span:first-child {
+    flex: 1;
+  }
+
+  .group-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+  }
+
+  .nav-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding-inline: 8px;
+    border-radius: 10px;
+    corner-shape: squircle;
+    color: var(--fg-secondary);
+  }
+
+  .nav-row.active {
+    background: var(--fill-selected);
+    color: var(--fg);
+    font-weight: 500;
+  }
+
+  .nav-name {
+    flex: 1;
+  }
+
+  .nav-count {
+    color: var(--fg-subtle);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+  }
+
+  .active .nav-count {
+    color: var(--fg-muted);
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: 8px 8px 8px 0;
+  }
+
+  .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    height: 884px;
+    overflow: clip;
+    border-radius: 16px;
+    corner-shape: squircle;
+    background: var(--panel);
+    box-shadow:
+      0 0 0 1px var(--line),
+      var(--shadow-control);
+  }
+
+  .topbar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .crumbs {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .crumb {
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+
+  .crumb-current {
+    font-weight: 500;
+  }
+
+  .crumb-meta {
+    padding-left: 4px;
+    color: var(--fg-subtle);
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: var(--fill-strong);
+  }
+
+  .icon-btn svg {
+    color: var(--fg);
+  }
+
+  .is-disabled {
+    border: 0;
+    opacity: 0.5;
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: 40px 20px;
+    overflow: clip;
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 672px;
+  }
+
+  .entry-title {
+    font-size: 24px;
+    font-weight: 500;
+    line-height: 32px;
+    letter-spacing: -0.01em;
+  }
+
+  .field {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .label-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .label {
+    flex: 1;
+    font-weight: 500;
+    line-height: 14px;
+  }
+
+  .counter {
+    color: var(--fg-subtle);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding-inline: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: var(--field);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.35);
+  }
+
+  .textarea {
+    display: block;
+    height: auto;
+    min-height: 64px;
+    padding-block: 8px;
+  }
+
+  .help {
+    color: var(--fg-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .avatar {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--fill-strong);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 12px;
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .unit {
+    color: var(--fg-subtle);
+  }
+
+  .field-row {
+    display: flex;
+    align-items: start;
+    gap: 24px;
+  }
+
+  .switch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .switch {
+    display: flex;
+    justify-content: end;
+    align-items: center;
+    width: 32px;
+    height: 18px;
+    padding-inline: 2px;
+    border-radius: 999px;
+    background: var(--fg);
+  }
+
+  .switch::after {
+    content: "";
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--ground);
+  }
+
+  .details {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 320px;
+    padding: 16px;
+    border-left: 1px solid var(--line);
+  }
+
+  .details-title {
+    padding-bottom: 4px;
+    font-weight: 500;
+  }
+
+  dl {
+    margin: 0;
+  }
+
+  dl div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+  }
+
+  dt {
+    flex-shrink: 0;
+    width: 96px;
+    color: var(--fg-muted);
+  }
+
+  dd {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+  }
+
+  dd .mono {
+    font-size: 12.5px;
+  }
+
+  .copy {
+    color: var(--fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  hr {
+    width: 100%;
+    height: 1px;
+    margin: 12px 0;
+    border: 0;
+    background: var(--line);
+  }
+
+  @media (max-width: 1239px) {
+    .details {
+      display: none;
+    }
+  }
+</style>

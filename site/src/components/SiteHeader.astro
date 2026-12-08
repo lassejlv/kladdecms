@@ -1,0 +1,145 @@
+---
+import MenuIcon from "../icons/menu.svg";
+import { APP_URL, DOCS_URL, REPO_URL } from "../lib/links";
+import Mark from "./Mark.astro";
+
+const links = [
+  { label: "Features", href: "#features" },
+  { label: "MCP", href: "#mcp" },
+  { label: "API", href: "#api" },
+  { label: "Docs", href: DOCS_URL },
+  { label: "GitHub", href: REPO_URL },
+];
+---
+
+<header class="header container">
+  <a class="brand" href="/">
+    <Mark />
+    <span>kladdecms</span>
+  </a>
+  <nav class="nav" aria-label="Main">
+    <ul class="nav-links">
+      {links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+    </ul>
+    <a class="btn btn-sm btn-neutral" href={APP_URL}>Sign in</a>
+  </nav>
+  <button class="menu-button" type="button" popovertarget="mobile-menu" aria-label="Menu">
+    <MenuIcon width={16} height={16} aria-hidden="true" />
+  </button>
+  <nav id="mobile-menu" class="menu" popover aria-label="Main">
+    <ul>
+      {links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+    </ul>
+    <a class="btn btn-neutral" href={APP_URL}>Sign in</a>
+  </nav>
+</header>
+
+<style>
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 64px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 28px;
+  }
+
+  .nav-links a {
+    color: var(--fg-muted);
+    font-size: 14px;
+    line-height: 20px;
+    transition: color 150ms ease;
+  }
+
+  @media (hover: hover) {
+    .nav-links a:hover {
+      color: var(--fg);
+    }
+  }
+
+  .menu-button {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-right: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .menu {
+    position: fixed;
+    inset: 56px 12px auto auto;
+    width: min(240px, calc(100vw - 24px));
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    border-radius: 16px;
+    corner-shape: squircle;
+    background: var(--panel);
+    color: var(--fg);
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      0 16px 40px -12px rgb(0 0 0 / 0.7);
+  }
+
+  .menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .menu a:not(.btn) {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding-inline: 10px;
+    border-radius: 10px;
+    corner-shape: squircle;
+    font-size: 14px;
+    color: var(--fg-secondary);
+  }
+
+  .menu a:not(.btn):hover {
+    background: var(--fill);
+    color: var(--fg);
+  }
+
+  @media (max-width: 767px) {
+    .header {
+      height: 56px;
+    }
+
+    .nav {
+      display: none;
+    }
+
+    .menu-button {
+      display: inline-flex;
+    }
+  }
+</style>

@@ -1,0 +1,79 @@
+---
+import ArrowRightIcon from "../icons/arrow-right.svg";
+import { REPO_URL, SELF_HOST_URL } from "../lib/links";
+import CodeBlock from "./CodeBlock.astro";
+
+const commands = `git clone ${REPO_URL}
+cd kladdecms && bun install && bun run deploy`;
+
+const code = `<span class="k-fn">git </span>clone ${REPO_URL}
+<span class="k-fn">cd </span>kladdecms &amp;&amp; <span class="k-fn">bun </span>install &amp;&amp; <span class="k-fn">bun </span>run deploy`;
+---
+
+<section id="self-host" class="section" aria-labelledby="self-host-title">
+  <div class="self-host container">
+    <div class="section-head">
+      <h2 id="self-host-title" class="h2">Your content, on your Cloudflare account</h2>
+      <p class="lede">Clone it, deploy it, sign in. The first account becomes the admin.</p>
+    </div>
+    <CodeBlock label="Terminal" code={code} copy={commands} class="terminal" />
+    <div class="actions">
+      <a class="btn btn-neutral" href={SELF_HOST_URL}>
+        Self-hosting guide
+        <ArrowRightIcon aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .self-host {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 637px;
+    text-align: center;
+  }
+
+  .self-host :global(.terminal) {
+    width: 640px;
+    max-width: 100%;
+    margin-top: 16px;
+    text-align: left;
+  }
+
+  .actions {
+    padding-top: 12px;
+  }
+
+  @media (max-width: 1199px) {
+    .self-host {
+      min-height: 0;
+      padding-block: 96px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .self-host {
+      align-items: stretch;
+      gap: 16px;
+      min-height: 0;
+      padding-block: 48px;
+      text-align: left;
+    }
+
+    .self-host :global(.terminal) {
+      margin-top: 0;
+    }
+
+    .actions {
+      padding-top: 0;
+    }
+
+    .actions .btn {
+      width: 100%;
+    }
+  }
+</style>
