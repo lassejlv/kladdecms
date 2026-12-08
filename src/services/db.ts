@@ -1,7 +1,8 @@
 import { drizzle } from "drizzle-orm/d1";
 import { Context, Effect, Layer, Schema } from "effect";
 import * as schema from "../db/schema";
-import { noteD1Meta } from "./request-context";
+import { isDurableWrite, ReadOnlyMode } from "./maintenance";
+import { noteD1Meta, readOnlyRequest } from "./request-context";
 
 const unwrapped = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
 
@@ -32,7 +33,12 @@ const observeStatement = (statement: D1PreparedStatement): D1PreparedStatement =
 const observeRegion = (d1: D1Database): D1Database =>
   new Proxy(d1, {
     get(target, key) {
-      if (key === "prepare") return (query: string) => observeStatement(target.prepare(query));
+      if (key === "prepare") {
+        return (query: string) => {
+          if (readOnlyRequest() && isDurableWrite(query)) throw new ReadOnlyMode();
+          return observeStatement(target.prepare(query));
+        };
+      }
       if (key === "batch") {
         return (statements: Array<D1PreparedStatement>) =>
           target.batch(statements.map((statement) => unwrapped.get(statement) ?? statement)).then((results) => {

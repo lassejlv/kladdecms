@@ -14,6 +14,8 @@ interface RequestState {
   d1Region: string | undefined;
   /** Set when the response is a media file, whose bytes live in R2. */
   media: boolean;
+  /** MAINTENANCE_READONLY is on: the D1 guard refuses durable writes. */
+  readonly readOnly: boolean;
 }
 
 const requests = new AsyncLocalStorage<RequestState>();
@@ -32,6 +34,8 @@ export const noteD1Meta = (meta: Partial<D1Meta> | undefined) => {
   if (state && meta?.served_by_region) state.d1Region = meta.served_by_region.toUpperCase();
 };
 
+export const readOnlyRequest = () => requests.getStore()?.readOnly === true;
+
 export const noteMediaRead = () => {
   const state = requests.getStore();
   if (state) state.media = true;
@@ -49,7 +53,7 @@ const configuredRegion = (value: string | undefined) => value?.trim().toUpperCas
  */
 export const withRequestContext = async (
   request: Request,
-  env: Pick<Env, "D1_REGION" | "R2_REGION">,
+  env: Pick<Env, "D1_REGION" | "R2_REGION" | "MAINTENANCE_READONLY">,
   serve: () => Response | Promise<Response>,
 ): Promise<Response> => {
   const started = Date.now();
@@ -58,6 +62,7 @@ export const withRequestContext = async (
     parentId: parentIdOf(request.headers.get(requestIdHeader)),
     d1Region: undefined,
     media: false,
+    readOnly: env.MAINTENANCE_READONLY === "true",
   };
   const { pathname, hostname } = new URL(request.url);
   const log = (status: number, region: string) =>

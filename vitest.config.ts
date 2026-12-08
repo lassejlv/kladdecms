@@ -30,6 +30,7 @@ export default defineConfig(async () => {
             VC_DB: "kladdecms-test-version-control",
             VC_MIGRATION_DB: "kladdecms-test-version-control-migration",
             HEADERS_DB: "kladdecms-test-headers",
+            FREEZE_DB: "kladdecms-test-freeze",
           },
         },
       }),

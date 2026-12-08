@@ -376,6 +376,41 @@ describe("MCP over OAuth", () => {
     expect(write.headers.get("www-authenticate")).toMatch(/error="insufficient_scope".*scope="content:write"/);
   });
 
+  it("answers write tools with read_only during maintenance while read tools keep working", async () => {
+    const { access_token } = await authorize("content:read content:write");
+    const frozen: Env = { ...env, MAINTENANCE_READONLY: "true" };
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const response = await app.request(
+        resource,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${access_token}`,
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+        },
+        frozen,
+      );
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      const payload = text.startsWith("{") ? text : (text.match(/^data: (.*)$/m)?.[1] ?? "");
+      return JSON.parse(payload).result as { isError?: boolean; structuredContent: Record<string, any> };
+    };
+
+    const read = await call("list_collections", {});
+    expect(read.isError).toBeUndefined();
+    expect(structured(read).data.length).toBeGreaterThan(0);
+
+    const write = await call("create_collection", { slug: "frozen", name: "Frozen", fields: [] });
+    expect(write.isError).toBe(true);
+    expect(write.structuredContent.error.code).toBe("read_only");
+    expect(
+      (await call("list_collections", {})).structuredContent.data.map((c: { slug: string }) => c.slug),
+    ).not.toContain("frozen");
+  });
+
   it("rotates refresh tokens and stops refreshing after revocation", async () => {
     const tokens = await authorize("content:read offline_access");
     const refreshed = await app.request(
