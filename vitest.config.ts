@@ -22,6 +22,7 @@ export default defineConfig(async () => {
             DB: "kladdecms-test",
             CLOUD_DB: "kladdecms-test-cloud",
             BACKFILL_DB: "kladdecms-test-backfill",
+            MEDIA_DB: "kladdecms-test-media",
           },
         },
       }),

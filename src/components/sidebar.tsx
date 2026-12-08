@@ -7,6 +7,7 @@ import {
   ChevronUpDownIcon,
   FolderIcon,
   GlobeIcon,
+  ImageIcon,
   LogOutIcon,
   PlusIcon,
   SearchIcon,
@@ -104,6 +105,10 @@ export function Sidebar({
         <span>Search…</span>
         <Kbd className="ml-auto">⌘K</Kbd>
       </button>
+      <Link to="/media" className={rowClass} activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}>
+        <ImageIcon />
+        Media
+      </Link>
       <div className="flex items-center justify-between pt-2 pr-1 pb-1 pl-2">
         <span className="font-medium text-fg-subtle text-xs">Collections</span>
         <Link

@@ -107,7 +107,7 @@ describe("validation", () => {
       { path: "body.slug", message: "Expected a lowercase slug like my-post" },
       {
         path: "body.fields.1",
-        message: "Expected a field with type text, markdown, number, boolean, date, reference or slug",
+        message: "Expected a field with type text, markdown, number, boolean, date, reference, slug or media",
       },
     ]);
   });

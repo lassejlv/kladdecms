@@ -15,6 +15,7 @@ import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { createDb, Db } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
+import { Storage } from "../services/storage";
 import { isMember } from "../services/workspaces";
 
 /** Effect Schema as the Standard Schema + JSON Schema pair the MCP SDK takes for tool input. */
@@ -59,7 +60,9 @@ const buildServer = (env: Env, workspaceId: string) => {
     program.pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
-      Effect.provide(contentLayer(workspaceId).pipe(Layer.provide(Db.layer(env.DB)))),
+      Effect.provide(
+        contentLayer(workspaceId).pipe(Layer.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env)))),
+      ),
       Effect.runPromise,
     );
   const read = { readOnlyHint: true, openWorldHint: false } as const;

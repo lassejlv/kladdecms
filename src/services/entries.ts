@@ -4,9 +4,11 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
 import { collections, entries } from "../db/schema";
 import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
-import { entryDataSchema, type FieldDefinition, referencesIn, Slug } from "../domain/fields";
+import { entryDataSchema, type FieldDefinition, mediaIn, referencesIn, Slug } from "../domain/fields";
+import { kindOf } from "../domain/media";
 import { Collections } from "./collections";
 import { Db } from "./db";
+import { expandedMedia, Media } from "./media";
 import { Workspace } from "./workspace";
 
 const Data = Schema.Record(Schema.String, Schema.Unknown);
@@ -27,6 +29,8 @@ export interface PageQuery {
 
 const entryColumns = { ...getTableColumns(entries), collection: collections.slug };
 type EntryRow = typeof entries.$inferSelect & { readonly collection: string };
+const publishedColumns = { ...entryColumns, fields: collections.fields };
+type PublishedRow = EntryRow & { readonly fields: ReadonlyArray<FieldDefinition> };
 export type Entry = ReturnType<typeof toEntry>;
 
 const toEntry = (row: EntryRow) => ({
@@ -90,6 +94,7 @@ export class Entries extends Context.Service<
     Effect.gen(function* () {
       const db = yield* Db;
       const collectionsService = yield* Collections;
+      const mediaService = yield* Media;
       const workspace = yield* Workspace;
       const inWorkspace = eq(entries.organizationId, workspace.id);
 
@@ -166,8 +171,59 @@ export class Entries extends Context.Service<
             }));
           if (issues.length > 0) return yield* new ValidationFailed({ message: "Invalid data", issues });
         }
+        const files = mediaIn(fields, data);
+        if (files.length > 0) {
+          const found = yield* mediaService.findMany(files.map((file) => file.id));
+          const issues = files.flatMap((file) => {
+            const item = found.find((candidate) => candidate.id === file.id);
+            if (!item)
+              return [{ path: `data.${file.field}`, message: "Expected the id of a file in the media library" }];
+            if (file.accept && kindOf(item.mime) !== file.accept) {
+              return [
+                { path: `data.${file.field}`, message: `Expected a file of kind ${file.accept}, got ${item.mime}` },
+              ];
+            }
+            return [];
+          });
+          if (issues.length > 0) return yield* new ValidationFailed({ message: "Invalid data", issues });
+        }
         return data;
       });
+
+      /** Published entries as the public API shows them: media field ids become { id, url, mime, … } or null. */
+      const expand = (rows: ReadonlyArray<PublishedRow>) =>
+        Effect.gen(function* () {
+          const ids = rows.flatMap((row) => mediaIn(row.fields, row.data).map((file) => file.id));
+          const items = yield* mediaService.findMany(ids);
+          const byId = new Map(items.map((item) => [item.id, expandedMedia(item)]));
+          return rows.map((row) => {
+            const entry = toEntry(row);
+            const media = row.fields.filter((field) => field.type === "media" && field.name in row.data);
+            if (media.length === 0) return entry;
+            const data = { ...entry.data };
+            for (const field of media) {
+              const value = data[field.name];
+              data[field.name] = typeof value === "string" ? (byId.get(value) ?? null) : null;
+            }
+            return { ...entry, data };
+          });
+        });
+
+      const findPublished = (where: SQL | undefined, what: string) =>
+        db
+          .run((d) =>
+            d
+              .select(publishedColumns)
+              .from(entries)
+              .innerJoin(collections, eq(collections.id, entries.collectionId))
+              .where(and(inWorkspace, eq(entries.status, "published"), where))
+              .limit(1),
+          )
+          .pipe(
+            Effect.orDie,
+            Effect.flatMap(expand),
+            Effect.flatMap(([entry]) => (entry ? Effect.succeed(entry) : Effect.fail(notFound(what)))),
+          );
 
       const list = Effect.fn("Entries.list")(function* (
         slug: string,
@@ -281,7 +337,7 @@ export class Entries extends Context.Service<
         const rows = yield* db
           .run((d) =>
             d
-              .select(entryColumns)
+              .select(publishedColumns)
               .from(entries)
               .innerJoin(collections, eq(collections.id, entries.collectionId))
               .where(
@@ -301,7 +357,7 @@ export class Entries extends Context.Service<
           query.limit,
           cursorOf((row) => row.publishedAt),
         );
-        return { data: page.data.map(toEntry), nextCursor: page.nextCursor };
+        return { data: yield* expand(page.data), nextCursor: page.nextCursor };
       });
 
       return Entries.of({
@@ -314,10 +370,10 @@ export class Entries extends Context.Service<
         publish: setStatus("published"),
         unpublish: setStatus("draft"),
         listPublished,
-        getPublished: (id) => findOne(and(eq(entries.id, id), eq(entries.status, "published")), id),
+        getPublished: (id) => findPublished(eq(entries.id, id), id),
         getPublishedBySlug: (collection, slug) =>
-          findOne(
-            and(eq(collections.slug, collection), eq(entries.slug, slug), eq(entries.status, "published")),
+          findPublished(
+            and(eq(collections.slug, collection), eq(entries.slug, slug)),
             `"${slug}" in collection "${collection}"`,
           ),
       });

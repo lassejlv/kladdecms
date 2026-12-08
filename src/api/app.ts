@@ -7,6 +7,7 @@ import { internalErrorBody, NotFound, toErrorResponse } from "./errors";
 import type { AppEnv } from "./handler";
 import { account } from "./routes/account";
 import { admin } from "./routes/admin";
+import { delivery } from "./routes/delivery";
 import { publicApi } from "./routes/public";
 
 /** Browser-based MCP clients (e.g. the MCP Inspector) call discovery, token and /mcp cross-origin, without cookies. */
@@ -41,6 +42,7 @@ export const app = new Hono<AppEnv>()
   .all("/mcp", (c) => handleMcp(c.env, c.req.raw))
   .route("/oauth", oauthPages)
   .route("/api", api)
+  .route("/", delivery)
   .notFound((c) => {
     const { status, body } = toErrorResponse(new NotFound({ message: `No route for ${c.req.method} ${c.req.path}` }));
     return c.json(body, status);
@@ -55,6 +57,7 @@ export const servesPath = (pathname: string) =>
   pathname === "/mcp" ||
   pathname === "/api" ||
   pathname.startsWith("/api/") ||
+  pathname.startsWith("/media/") ||
   pathname.startsWith("/oauth/") ||
   pathname.startsWith("/.well-known/oauth-") ||
   pathname.startsWith("/.well-known/openid-configuration");
