@@ -1,12 +1,11 @@
 import { env } from "cloudflare:workers";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
-import { api } from "./api/app";
+import { app, servesPath } from "./api/app";
 
-/** One Worker: Hono serves /api/*, TanStack Start renders everything else. */
+/** One Worker: Hono serves the API, MCP and OAuth screens; TanStack Start renders everything else. */
 export default createServerEntry({
   fetch(request, opts) {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/api" || pathname.startsWith("/api/")) return api.fetch(request, env);
+    if (servesPath(new URL(request.url).pathname)) return app.fetch(request, env);
     return handler.fetch(request, opts);
   },
 });

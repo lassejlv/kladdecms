@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { api } from "../src/api/app";
+import { app as api } from "../src/api/app";
 import { capturedMail } from "../src/services/mailer";
 
 export const origin = "http://localhost:5173";

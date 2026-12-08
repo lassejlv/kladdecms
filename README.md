@@ -75,6 +75,45 @@ Mail (verification, password reset) goes out through Cloudflare Email Sending (t
 | `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
 | `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
 
+## MCP server
+
+kladdecms is a remote MCP server at **`https://app.kladdecms.com/mcp`** (Streamable HTTP). It speaks MCP 2026-07-28 and also serves 2025-era clients that open with `initialize`. Clients connect with OAuth 2.1: they discover the server through `/.well-known/oauth-protected-resource/mcp`, register through a Client ID Metadata Document or dynamic client registration, and then send you through sign-in and a consent screen. There you pick the workspace the client may use and approve or deny the scopes.
+
+| Scope           | Allows                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `content:read`  | `list_collections`, `get_collection`, `list_entries`, `get_entry`                                                                   |
+| `content:write` | Everything above, plus `create_collection`, `update_collection`, `create_entry`, `update_entry`, `publish_entry`, `unpublish_entry` |
+
+Access tokens last 10 minutes and are bound to `https://app.kladdecms.com/mcp`, to you, and to the workspace you approved. Refresh tokens rotate, are stored hashed in D1, and can be revoked at `POST /api/auth/oauth2/revoke`.
+
+### Claude (claude.ai and the desktop app)
+
+Settings → Connectors → Add custom connector. Name it `kladdecms`, set the URL to `https://app.kladdecms.com/mcp`, then Connect. Sign in, pick the workspace and approve.
+
+### Claude Code
+
+```sh
+claude mcp add --transport http kladdecms https://app.kladdecms.com/mcp
+```
+
+Then run `/mcp` in Claude Code, pick `kladdecms` and authenticate in the browser.
+
+### Cursor
+
+Add the server to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project), then click Connect next to it in Settings → MCP:
+
+```json
+{ "mcpServers": { "kladdecms": { "url": "https://app.kladdecms.com/mcp" } } }
+```
+
+### MCP Inspector
+
+```sh
+npx @modelcontextprotocol/inspector
+```
+
+Choose Streamable HTTP, enter `https://app.kladdecms.com/mcp` and connect. It runs the same OAuth flow.
+
 ## API
 
 Errors always have the shape `{ "error": { "code", "message", "issues"? } }` where `code` is `validation_failed` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409) or `internal` (500). `issues` lists `{ path, message }` for validation failures.
