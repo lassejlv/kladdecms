@@ -15,6 +15,9 @@ export const createAuth = (env: Env) => {
   const db = createDb(env.DB);
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,
+    trustedOrigins: env.TRUSTED_ORIGINS.split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
     secret: env.BETTER_AUTH_SECRET,
     basePath: "/api/auth",
     database: drizzleAdapter(db, { provider: "sqlite", schema }),

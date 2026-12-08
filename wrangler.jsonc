@@ -5,9 +5,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/server.ts",
   "observability": { "enabled": true },
+  "routes": [{ "pattern": "app.kladdecms.com", "custom_domain": true }],
   "secrets": { "required": ["BETTER_AUTH_SECRET", "ADMIN_EMAIL"] },
   "vars": {
-    "BETTER_AUTH_URL": "https://kladdecms.lassejlv.workers.dev"
+    "BETTER_AUTH_URL": "https://app.kladdecms.com",
+    "TRUSTED_ORIGINS": "https://kladdecms.lassejlv.workers.dev"
   },
   "d1_databases": [
     {
