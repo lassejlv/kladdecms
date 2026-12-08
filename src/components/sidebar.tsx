@@ -1,8 +1,9 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
 import { useI18n } from "../i18n/context";
-import { api, type Collection, type Session, type Workspace } from "../lib/api";
+import { api, type Branch, type BranchSummary, type Collection, type Session, type Workspace } from "../lib/api";
 import { cn } from "../lib/cn";
 import { firstName } from "../lib/text";
+import { BranchSwitcher } from "./branches";
 import {
   CheckIcon,
   ChevronUpDownIcon,
@@ -81,10 +82,12 @@ function WorkspaceSwitcher({ session }: { readonly session: Session }) {
 export function Sidebar({
   session,
   collections,
+  branches,
   onSearch,
 }: {
   readonly session: Session;
   readonly collections: ReadonlyArray<Collection>;
+  readonly branches: { readonly data: ReadonlyArray<BranchSummary>; readonly current: Branch | null };
   readonly onSearch: () => void;
 }) {
   const params = useParams({ strict: false }) as { collection?: string };
@@ -100,6 +103,7 @@ export function Sidebar({
   return (
     <aside className="flex w-sidebar shrink-0 flex-col gap-1 p-2" aria-label={t("nav.sidebar")}>
       <WorkspaceSwitcher session={session} />
+      <BranchSwitcher branches={branches.data} current={branches.current} />
       <button
         type="button"
         onClick={onSearch}

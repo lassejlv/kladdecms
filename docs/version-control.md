@@ -71,7 +71,7 @@ One events table holds comments, approvals and the timeline. Any workspace membe
 ## API and MCP
 
 - Phase 1: `GET /admin/entries/:id/commits`, `GET /admin/collections/:slug/commits`, `GET /admin/commits/:id`, `POST /admin/entries/:id/restore`, `POST /admin/collections/:slug/restore`; creating or updating an entry and updating a collection accept an optional `message` (the MCP write tools get it too).
-- Phase 2: `GET/POST/DELETE /admin/branches`, `POST /admin/branch` (switch), preview tokens under `/admin/preview-tokens`; `ref` on content routes. MCP: `list_branches`, `create_branch`, `ref` on every read and write tool.
+- Phase 2: `GET/POST /admin/branches`, `DELETE /admin/branches/:name`, `POST /admin/branch` (switch; sets or clears the cookie), `GET/POST/DELETE /admin/preview-tokens`; `?ref=<name>` on every content route (admin with the session, public with a preview token). MCP: `list_branches`, `create_branch`, and an optional `ref` on every collection and entry tool.
 - Phase 3: `/admin/change-requests` (list, open, get with diff, comment, approve, close, merge). MCP: `open_change_request`. Merging is human-only and has no MCP tool.
 
 ## Performance

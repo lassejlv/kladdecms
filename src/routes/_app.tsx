@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { BranchBanner } from "../components/branches";
 import { CommandPalette } from "../components/command-palette";
 import { Sidebar } from "../components/sidebar";
 import { api, signedIn } from "../lib/api";
@@ -8,16 +9,19 @@ import { publicApi } from "../lib/public-api";
 export const Route = createFileRoute("/_app")({
   loader: () =>
     signedIn(
-      Promise.all([api.session(), api.collections(), api.customDomains().catch(() => [])]).then(
-        ([session, collections, customDomains]) => ({ session, collections, customDomains }),
-      ),
+      Promise.all([
+        api.session(),
+        api.collections(),
+        api.customDomains().catch(() => []),
+        api.branches().catch(() => ({ data: [], current: null })),
+      ]).then(([session, collections, customDomains, branches]) => ({ session, collections, customDomains, branches })),
     ),
   staleTime: 30_000,
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { session, collections } = Route.useLoaderData();
+  const { session, collections, branches } = Route.useLoaderData();
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
@@ -33,9 +37,12 @@ function AppLayout() {
 
   return (
     <div className="flex h-dvh min-h-0 bg-ground">
-      <Sidebar session={session} collections={collections} onSearch={() => setPalette(true)} />
+      <Sidebar session={session} collections={collections} branches={branches} onSearch={() => setPalette(true)} />
       <main className="m-2 ml-0 flex min-w-0 flex-1 flex-col overflow-hidden rounded-shell bg-panel shadow-panel">
-        <Outlet />
+        {branches.current ? <BranchBanner branch={branches.current} /> : null}
+        <Fragment key={branches.current?.id ?? "main"}>
+          <Outlet />
+        </Fragment>
       </main>
       <CommandPalette open={palette} onOpenChange={setPalette} collections={collections} />
     </div>

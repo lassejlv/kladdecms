@@ -3,12 +3,14 @@ import { Hono } from "hono";
 import { MediaKind, Slug } from "../../domain/fields";
 import { mimeOf } from "../../domain/media";
 import { Auth } from "../../services/auth";
+import { Branches, BranchName, CreateBranch } from "../../services/branches";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
 import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
 import { History } from "../../services/history";
 import { Media, UpdateMedia } from "../../services/media";
-import { type AppEnv, handler } from "../handler";
+import { CreatePreviewToken, PreviewTokens } from "../../services/preview-tokens";
+import { type AppEnv, branchCookie, handler } from "../handler";
 import { PageQuery } from "./query";
 
 const CollectionParams = Schema.Struct({ collection: Slug });
@@ -17,6 +19,18 @@ const EntryListQuery = Schema.Struct({ ...PageQuery.fields, status: Schema.optio
 const MediaParams = Schema.Struct({ id: Schema.String });
 const CommitParams = Schema.Struct({ id: Schema.String });
 const Restore = Schema.Struct({ commit: Schema.String });
+const BranchParams = Schema.Struct({ name: BranchName });
+const SwitchBranch = Schema.Struct({ name: Schema.NullOr(Schema.String) });
+const TokenParams = Schema.Struct({ id: Schema.String });
+
+/** Sets (or, for main, clears) the cookie that picks the branch the admin works on. */
+const branchResponse = (request: Request, current: { readonly id: string; readonly name: string } | null) => {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const cookie = current
+    ? `${branchCookie}=${current.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`
+    : `${branchCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  return Response.json({ current }, { headers: { "Set-Cookie": cookie, "Cache-Control": "no-store" } });
+};
 const MediaListQuery = Schema.Struct({
   ...PageQuery.fields,
   q: Schema.optionalKey(Schema.String),
@@ -128,6 +142,44 @@ export const admin = new Hono<AppEnv>()
   .post(
     "/entries/:id/unpublish",
     handler({ params: EntryParams }, ({ params }) => Entries.use((entries) => entries.unpublish(params.id))),
+  )
+  .get(
+    "/branches",
+    handler({}, () =>
+      Branches.use((branches) => branches.list.pipe(Effect.map((data) => ({ data, current: branches.current })))),
+    ),
+  )
+  .post(
+    "/branches",
+    handler({ body: CreateBranch, status: 201 }, ({ body }) => Branches.use((branches) => branches.create(body))),
+  )
+  .delete(
+    "/branches/:name",
+    handler({ params: BranchParams }, ({ params }) => Branches.use((branches) => branches.remove(params.name))),
+  )
+  .post(
+    "/branch",
+    handler({ body: SwitchBranch }, ({ body, request }) =>
+      body.name === null || body.name === "main"
+        ? Effect.succeed(branchResponse(request, null))
+        : Branches.use((branches) => branches.byName(body.name ?? "")).pipe(
+            Effect.map((branch) => branchResponse(request, branch)),
+          ),
+    ),
+  )
+  .get(
+    "/preview-tokens",
+    handler({}, () => PreviewTokens.use((tokens) => tokens.list).pipe(Effect.map((data) => ({ data })))),
+  )
+  .post(
+    "/preview-tokens",
+    handler({ body: CreatePreviewToken, status: 201 }, ({ body }) =>
+      PreviewTokens.use((tokens) => tokens.create(body)),
+    ),
+  )
+  .delete(
+    "/preview-tokens/:id",
+    handler({ params: TokenParams }, ({ params }) => PreviewTokens.use((tokens) => tokens.revoke(params.id))),
   )
   .get(
     "/connected-apps",

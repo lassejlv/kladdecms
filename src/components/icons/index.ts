@@ -1,6 +1,7 @@
 export { ArrowDownIcon } from "./ArrowDownIcon";
 export { ArrowUpIcon } from "./ArrowUpIcon";
 export { BoldIcon } from "./BoldIcon";
+export { BranchIcon } from "./BranchIcon";
 export { CalendarIcon } from "./CalendarIcon";
 export { CheckIcon } from "./CheckIcon";
 export { ChevronDownIcon } from "./ChevronDownIcon";

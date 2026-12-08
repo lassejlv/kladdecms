@@ -208,10 +208,10 @@ export function HistoryView({
         <BarTitle>{t("history.title")}</BarTitle>
       </PageBar>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <nav
           aria-label={t("history.versions")}
-          className="w-inspector shrink-0 overflow-y-auto border-line border-r p-2"
+          className="max-h-[40svh] shrink-0 overflow-y-auto border-line border-b p-2 md:max-h-none md:w-inspector md:border-r md:border-b-0"
         >
           <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
             {commits.map((commit) => (
@@ -244,7 +244,7 @@ export function HistoryView({
           ) : null}
         </nav>
 
-        <div className="min-w-0 flex-1 overflow-y-auto px-12 py-10">
+        <div className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-12 md:py-10">
           <div className="mx-auto flex max-w-content flex-col gap-6">
             {error ? (
               <p role="alert" className="m-0 rounded-card bg-danger/12 px-3.5 py-2.5 text-danger">
