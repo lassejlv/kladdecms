@@ -6,6 +6,7 @@
   "main": "./src/server.ts",
   "observability": { "enabled": true },
   "routes": [{ "pattern": "app.kladdecms.com", "custom_domain": true }],
+  "workers_dev": true,
   "secrets": { "required": ["BETTER_AUTH_SECRET", "ADMIN_EMAIL"] },
   "vars": {
     "BETTER_AUTH_URL": "https://app.kladdecms.com",
