@@ -7,6 +7,8 @@ import { Collections } from "../services/collections";
 import { ConnectedApps } from "../services/connected-apps";
 import { Db } from "../services/db";
 import { Entries } from "../services/entries";
+import { Media } from "../services/media";
+import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
 import { type ApiError, NotFound, toErrorResponse, ValidationFailed, validationFailed } from "./errors";
 
@@ -25,25 +27,25 @@ type Access = "member" | "workspace" | "user" | "public";
 
 /** Services a route's program may use: workspace-scoped content only when the route has a workspace. */
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
-  ? Collections | Entries | ConnectedApps | Auth
-  : Auth;
+  ? Collections | Entries | Media | ConnectedApps | Auth | Storage
+  : Auth | Storage;
 
-/** Request-wide services: Db from the D1 binding, Auth from the request headers. */
+/** Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding. */
 const requestLayer = (env: Env, headers: Headers) =>
-  Auth.layer(env, headers).pipe(Layer.provideMerge(Db.layer(env.DB)));
+  Layer.mergeAll(Auth.layer(env, headers), Storage.layer(env)).pipe(Layer.provideMerge(Db.layer(env.DB)));
 
 /** Content services bound to one workspace. */
-export const contentLayer = (workspaceId: string) =>
+export const contentLayer = (workspaceId: string, workspaceSlug?: string) =>
   Layer.mergeAll(Entries.layer, ConnectedApps.layer).pipe(
-    Layer.provideMerge(Collections.layer),
-    Layer.provide(Layer.succeed(Workspace, { id: workspaceId })),
+    Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
+    Layer.provide(Layer.succeed(Workspace, { id: workspaceId, slug: workspaceSlug })),
   );
 
 const workspaceBySlug = (slug: string | undefined) =>
   Db.use((db) =>
     db.run((d) =>
       d
-        .select({ id: organization.id })
+        .select({ id: organization.id, slug: organization.slug })
         .from(organization)
         .where(eq(organization.slug, slug ?? ""))
         .limit(1),
@@ -51,7 +53,7 @@ const workspaceBySlug = (slug: string | undefined) =>
   ).pipe(
     Effect.orDie,
     Effect.flatMap(([row]) =>
-      row ? Effect.succeed(row.id) : Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` })),
+      row ? Effect.succeed(row) : Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` })),
     ),
   );
 
@@ -68,6 +70,8 @@ interface RouteInput<Params, Query, Body> {
   readonly params: Params;
   readonly query: Query;
   readonly body: Body;
+  /** The raw request, for routes that stream their body (uploads) or read its headers. */
+  readonly request: Request;
 }
 
 const decode = <A>(schema: Schema.Decoder<A>, target: string, input: unknown) =>
@@ -88,7 +92,7 @@ const readJson = (c: Context<AppEnv>) =>
 /**
  * The one adapter between Hono and Effect: checks access and resolves the workspace, decodes params,
  * query and body with Effect Schema, runs the program with the request's services, and turns the
- * result into JSON (or 204 when it returns nothing). Typed errors become the JSON error shape here;
+ * result into JSON (or 204 when it returns nothing; a Response passes through as is). Typed errors become the JSON error shape here;
  * defects reach Hono's onError as a 500.
  */
 export const handler =
@@ -100,9 +104,9 @@ export const handler =
     Effect.gen(function* () {
       const access: Access = spec.access ?? "member";
       const { workspace: workspaceSlug, ...routeParams } = c.req.param() as Record<string, string>;
-      const workspaceId =
+      const workspace =
         access === "member"
-          ? (yield* Auth.use((auth) => auth.requireMember)).workspaceId
+          ? { id: (yield* Auth.use((auth) => auth.requireMember)).workspaceId, slug: undefined }
           : access === "workspace"
             ? yield* workspaceBySlug(workspaceSlug)
             : undefined;
@@ -110,20 +114,23 @@ export const handler =
       const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
       const query = spec.query ? yield* decode(spec.query, "query", c.req.query()) : undefined;
       const body = spec.body ? yield* decode(spec.body, "body", yield* readJson(c)) : undefined;
-      const run = program({ params, query, body } as RouteInput<Params, Query, Body>) as Effect.Effect<
-        Out,
-        ApiError,
-        Collections | Entries | ConnectedApps | Auth
-      >;
-      const result = yield* workspaceId === undefined
-        ? (run as Effect.Effect<Out, ApiError, Auth>)
-        : run.pipe(Effect.provide(contentLayer(workspaceId)));
+      const run = program({ params, query, body, request: c.req.raw } as RouteInput<
+        Params,
+        Query,
+        Body
+      >) as Effect.Effect<Out, ApiError, Collections | Entries | Media | ConnectedApps | Auth | Storage>;
+      const result = yield* workspace === undefined
+        ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
+        : run.pipe(Effect.provide(contentLayer(workspace.id, workspace.slug)));
+      if (result instanceof Response) return result;
       if (spec.cacheControl) c.header("Cache-Control", spec.cacheControl);
       return result === undefined ? c.body(null, 204) : c.json(result, spec.status ?? 200);
     }).pipe(
       Effect.catch((error: ApiError) => {
         const { status, body } = toErrorResponse(error);
-        return Effect.succeed(c.json(body, status as 400 | 401 | 403 | 404 | 409, { "Cache-Control": "no-store" }));
+        return Effect.succeed(
+          c.json(body, status as 400 | 401 | 403 | 404 | 409 | 413 | 415, { "Cache-Control": "no-store" }),
+        );
       }),
       Effect.provide(requestLayer(c.env, c.req.raw.headers)),
       Effect.runPromise,

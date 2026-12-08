@@ -20,6 +20,18 @@ export class EmailNotVerified extends Schema.TaggedError<EmailNotVerified>()("Em
   message: Schema.String,
 }) {}
 
+export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", {
+  message: Schema.String,
+}) {}
+
+export class QuotaExceeded extends Schema.TaggedError<QuotaExceeded>()("QuotaExceeded", {
+  message: Schema.String,
+}) {}
+
+export class UnsupportedType extends Schema.TaggedError<UnsupportedType>()("UnsupportedType", {
+  message: Schema.String,
+}) {}
+
 const Issue = Schema.Struct({ path: Schema.String, message: Schema.String });
 
 export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("ValidationFailed", {
@@ -27,7 +39,16 @@ export class ValidationFailed extends Schema.TaggedError<ValidationFailed>()("Va
   issues: Schema.Array(Issue),
 }) {}
 
-export type ApiError = NotFound | Conflict | Unauthorized | Forbidden | EmailNotVerified | ValidationFailed;
+export type ApiError =
+  | NotFound
+  | Conflict
+  | Unauthorized
+  | Forbidden
+  | EmailNotVerified
+  | ValidationFailed
+  | TooLarge
+  | QuotaExceeded
+  | UnsupportedType;
 
 const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
@@ -53,6 +74,9 @@ const errorCodes = {
   Forbidden: [403, "forbidden"],
   EmailNotVerified: [403, "email_not_verified"],
   ValidationFailed: [400, "validation_failed"],
+  TooLarge: [413, "too_large"],
+  QuotaExceeded: [413, "quota_exceeded"],
+  UnsupportedType: [415, "unsupported_type"],
 } as const satisfies Record<ApiError["_tag"], readonly [number, string]>;
 
 export interface ErrorBody {

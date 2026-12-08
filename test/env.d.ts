@@ -6,6 +6,7 @@ declare global {
       TEST_MIGRATIONS: D1Migration[];
       CLOUD_DB: D1Database;
       BACKFILL_DB: D1Database;
+      MEDIA_DB: D1Database;
     }
   }
 }

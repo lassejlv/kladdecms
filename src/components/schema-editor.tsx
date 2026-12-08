@@ -1,6 +1,15 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ComponentType, type FormEvent, type ReactNode, type SVGProps, useRef, useState } from "react";
-import { ApiError, api, type Collection, type FieldDefinition, type FieldType, issuesByPath } from "../lib/api";
+import { kindLabels } from "../domain/media";
+import {
+  ApiError,
+  api,
+  type Collection,
+  type FieldDefinition,
+  type FieldType,
+  issuesByPath,
+  type MediaKind,
+} from "../lib/api";
 import { cn } from "../lib/cn";
 import { fieldNameOf, slugify } from "../lib/text";
 import { useHydrated } from "../lib/use-hydrated";
@@ -12,6 +21,7 @@ import {
   ChevronRightIcon,
   FileTextIcon,
   HashtagIcon,
+  ImageIcon,
   LinkIcon,
   PlusIcon,
   ToggleOnIcon,
@@ -39,7 +49,13 @@ const types: Record<
   date: { label: "Date", description: "A calendar date", icon: CalendarIcon },
   reference: { label: "Reference", description: "Points to an entry in another collection", icon: LinkIcon },
   slug: { label: "Slug", description: "A URL-safe identifier", icon: TypeIcon },
+  media: { label: "Media", description: "An image, video or file from the media library", icon: ImageIcon },
 };
+
+const acceptOptions = [
+  { value: "any", label: "Any file" },
+  ...(Object.keys(kindLabels) as Array<MediaKind>).map((kind) => ({ value: kind, label: kindLabels[kind] })),
+] as const;
 
 interface Draft {
   readonly key: string;
@@ -53,6 +69,7 @@ interface Draft {
   readonly min: string;
   readonly max: string;
   readonly collection: string;
+  readonly accept: MediaKind | "any";
 }
 
 const toDraft = (field: FieldDefinition, index: number): Draft => ({
@@ -67,6 +84,7 @@ const toDraft = (field: FieldDefinition, index: number): Draft => ({
   min: field.type === "number" && field.min !== undefined ? String(field.min) : "",
   max: field.type === "number" && field.max !== undefined ? String(field.max) : "",
   collection: field.type === "reference" ? field.collection : "",
+  accept: field.type === "media" ? (field.accept ?? "any") : "any",
 });
 
 const blank = (key: string, type: FieldType): Draft => ({
@@ -81,6 +99,7 @@ const blank = (key: string, type: FieldType): Draft => ({
   min: "",
   max: "",
   collection: "",
+  accept: "any",
 });
 
 const numberOrNothing = (value: string) => (value.trim() === "" ? undefined : Number(value));
@@ -109,6 +128,8 @@ const toField = (draft: Draft): FieldDefinition => {
     }
     case "reference":
       return { type: "reference", ...base, collection: draft.collection };
+    case "media":
+      return { type: "media", ...base, ...(draft.accept === "any" ? {} : { accept: draft.accept }) };
     default:
       return { type: draft.type, ...base };
   }
@@ -122,6 +143,7 @@ const summary = (draft: Draft, collections: ReadonlyArray<Collection>) => {
       .join(", ")
       .replace(/^./, (first) => first.toUpperCase());
   }
+  if (draft.type === "media" && draft.accept !== "any") return `${kindLabels[draft.accept]} only`;
   if (draft.type === "reference" && draft.collection) {
     return `→ ${collections.find((other) => other.slug === draft.collection)?.name ?? draft.collection}`;
   }
@@ -377,6 +399,7 @@ export function SchemaEditor({
                   at("min"),
                   at("max"),
                   at("collection"),
+                  at("accept"),
                 ].filter((message): message is string => Boolean(message));
                 const expanded = open === field.key;
                 const { label: typeLabel, icon: Icon } = types[field.type];
@@ -493,6 +516,18 @@ export function SchemaEditor({
                                 onChange={(integer) => update(field.key, { integer })}
                               />
                             </>
+                          ) : null}
+                          {field.type === "media" ? (
+                            <Field label="Accepts" htmlFor={id("accept")} error={at("accept")}>
+                              <Select
+                                id={id("accept")}
+                                aria-label="Accepts"
+                                className="w-full"
+                                value={field.accept}
+                                options={acceptOptions}
+                                onChange={(accept) => update(field.key, { accept })}
+                              />
+                            </Field>
                           ) : null}
                           {field.type === "reference" ? (
                             <Field label="Collection" htmlFor={id("collection")} error={at("collection")}>

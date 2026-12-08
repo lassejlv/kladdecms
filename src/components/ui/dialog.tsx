@@ -17,6 +17,7 @@ export function Dialog({
   description,
   children,
   footer,
+  width = "w-[400px]",
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -24,6 +25,7 @@ export function Dialog({
   readonly description?: ReactNode;
   readonly children?: ReactNode;
   readonly footer: ReactNode;
+  readonly width?: string;
 }) {
   return (
     <Base.Root open={open} onOpenChange={onOpenChange}>
@@ -31,7 +33,8 @@ export function Dialog({
         <Base.Backdrop className={backdropClass} />
         <Base.Popup
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 flex w-[400px] max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-dialog bg-dialog p-6 shadow-dialog outline-none",
+            "fixed top-1/2 left-1/2 z-50 flex max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-dialog bg-dialog p-6 shadow-dialog outline-none",
+            width,
             dialogMotion,
           )}
         >

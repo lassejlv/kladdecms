@@ -1,16 +1,26 @@
 import { Effect, Schema } from "effect";
 import { Hono } from "hono";
-import { Slug } from "../../domain/fields";
+import { MediaKind, Slug } from "../../domain/fields";
+import { mimeOf } from "../../domain/media";
 import { Auth } from "../../services/auth";
 import { Collections, CreateCollection, UpdateCollection } from "../../services/collections";
 import { ConnectedApps } from "../../services/connected-apps";
 import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entries";
+import { Media, UpdateMedia } from "../../services/media";
 import { type AppEnv, handler } from "../handler";
 import { PageQuery } from "./query";
 
 const CollectionParams = Schema.Struct({ collection: Slug });
 const EntryParams = Schema.Struct({ id: Schema.String });
 const EntryListQuery = Schema.Struct({ ...PageQuery.fields, status: Schema.optionalKey(Status) });
+const MediaParams = Schema.Struct({ id: Schema.String });
+const MediaListQuery = Schema.Struct({
+  ...PageQuery.fields,
+  q: Schema.optionalKey(Schema.String),
+  kind: Schema.optionalKey(MediaKind),
+});
+const UploadQuery = Schema.Struct({ filename: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)) });
+const DeleteMediaQuery = Schema.Struct({ force: Schema.optionalKey(Schema.Literals(["true", "false"])) });
 
 /** Admin API: every route requires a Better Auth session. */
 export const admin = new Hono<AppEnv>()
@@ -94,5 +104,56 @@ export const admin = new Hono<AppEnv>()
         const { user } = yield* Auth.use((auth) => auth.requireMember);
         yield* ConnectedApps.use((apps) => apps.revoke(user.id, params.clientId));
       }),
+    ),
+  )
+  .get(
+    "/media",
+    handler({ query: MediaListQuery }, ({ query }) =>
+      Media.use((media) =>
+        Effect.all(
+          [media.list({ q: query.q, kind: query.kind, limit: query.limit ?? 50, cursor: query.cursor }), media.storage],
+          { concurrency: 2 },
+        ),
+      ).pipe(Effect.map(([page, storage]) => ({ ...page, storage }))),
+    ),
+  )
+  .post(
+    "/media",
+    handler({ query: UploadQuery, status: 201 }, ({ query, request }) =>
+      Effect.gen(function* () {
+        const { user } = yield* Auth.use((auth) => auth.requireMember);
+        const length = request.headers.get("content-length");
+        return yield* Media.use((media) =>
+          media.upload({
+            filename: query.filename,
+            mime: mimeOf(query.filename, request.headers.get("content-type") ?? ""),
+            size: length && /^\d+$/.test(length) ? Number(length) : undefined,
+            body: request.body,
+            userId: user.id,
+          }),
+        );
+      }),
+    ),
+  )
+  .get(
+    "/media/:id",
+    handler({ params: MediaParams }, ({ params }) =>
+      Media.use((media) =>
+        Effect.all([media.get(params.id), media.usage(params.id)], { concurrency: 2 }).pipe(
+          Effect.map(([item, usage]) => ({ ...item, usage })),
+        ),
+      ),
+    ),
+  )
+  .patch(
+    "/media/:id",
+    handler({ params: MediaParams, body: UpdateMedia }, ({ params, body }) =>
+      Media.use((media) => media.update(params.id, body)),
+    ),
+  )
+  .delete(
+    "/media/:id",
+    handler({ params: MediaParams, query: DeleteMediaQuery }, ({ params, query }) =>
+      Media.use((media) => media.remove(params.id, { force: query.force === "true" })),
     ),
   );
