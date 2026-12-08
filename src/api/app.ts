@@ -51,7 +51,7 @@ export const app = new Hono<AppEnv>()
   })
   .onError((error, c) => {
     console.error(error);
-    return c.json(internalErrorBody, 500);
+    return c.json(internalErrorBody(), 500);
   });
 
 /** Paths the Hono app serves; TanStack Start renders the rest. */

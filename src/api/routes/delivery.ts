@@ -2,6 +2,7 @@ import { waitUntil } from "cloudflare:workers";
 import { Effect, Schema } from "effect";
 import { type Context, Hono } from "hono";
 import { Media, type MediaItem } from "../../services/media";
+import { kladdeHeaders, noteMediaRead } from "../../services/request-context";
 import { edgeCache, Storage } from "../../services/storage";
 import { type AppEnv, handler } from "../handler";
 
@@ -23,6 +24,7 @@ const headersFor = (item: MediaItem, object: R2Object) => {
     "Cache-Control": immutable,
     "X-Content-Type-Options": "nosniff",
     "Access-Control-Allow-Origin": "*",
+    "Access-Control-Expose-Headers": kladdeHeaders.join(", "),
     "Cross-Origin-Resource-Policy": "cross-origin",
   });
   if (item.mime !== "application/pdf") headers.set("Content-Security-Policy", sandbox);
@@ -108,6 +110,7 @@ const fromBucket = handler(
  * from the Cache API, which handles Range and If-None-Match itself, so they never touch D1 or R2.
  */
 export const serveMedia = async (c: Context<AppEnv>) => {
+  noteMediaRead();
   const conditional = new Headers();
   for (const name of ["range", "if-none-match", "if-modified-since"]) {
     const value = c.req.header(name);

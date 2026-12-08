@@ -1,8 +1,51 @@
 import { drizzle } from "drizzle-orm/d1";
 import { Context, Effect, Layer, Schema } from "effect";
 import * as schema from "../db/schema";
+import { noteD1Meta } from "./request-context";
 
-export const createDb = (d1: D1Database) => drizzle(d1, { schema });
+const unwrapped = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+
+/** A statement that reports the region its `all()` and `run()` results were served from. */
+const observeStatement = (statement: D1PreparedStatement): D1PreparedStatement => {
+  const observed = new Proxy(statement, {
+    get(target, key) {
+      if (key === "bind") return (...values: Array<unknown>) => observeStatement(target.bind(...values));
+      if (key === "all" || key === "run") {
+        return () =>
+          target[key]().then((result) => {
+            noteD1Meta(result.meta);
+            return result;
+          });
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  unwrapped.set(observed, statement);
+  return observed;
+};
+
+/**
+ * D1 with its result meta observed, for X-Kladde-StorageRegion. `raw()` (drizzle's typed selects)
+ * returns no meta; without the Sessions API every query runs on the primary anyway.
+ */
+const observeRegion = (d1: D1Database): D1Database =>
+  new Proxy(d1, {
+    get(target, key) {
+      if (key === "prepare") return (query: string) => observeStatement(target.prepare(query));
+      if (key === "batch") {
+        return (statements: Array<D1PreparedStatement>) =>
+          target.batch(statements.map((statement) => unwrapped.get(statement) ?? statement)).then((results) => {
+            for (const result of results) noteD1Meta(result.meta);
+            return results;
+          });
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+export const createDb = (d1: D1Database) => drizzle(observeRegion(d1), { schema });
 export type Database = ReturnType<typeof createDb>;
 
 /** A unique constraint rejected a write. */
