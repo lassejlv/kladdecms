@@ -312,6 +312,7 @@ describe("custom domains API", () => {
       "/mcp",
       "/sign-in",
       "/w/x/entries",
+      "/media/x/y/file.png",
     ]) {
       const response = await onHost("cms.example.com", path);
       expect(response.status, path).toBe(404);
