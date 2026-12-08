@@ -20,10 +20,16 @@ const start = createServerEntry({
 export default {
   /** A customer's custom domain only gets the public content API; every other host gets the app. */
   fetch(request: Request, ...rest: Array<unknown>) {
-    return withRequestContext(request, env, () => {
-      if (isCustomHost(env, new URL(request.url).hostname)) return customHostApi.fetch(request, env);
-      return (start.fetch as (request: Request, ...rest: Array<unknown>) => Promise<Response>)(request, ...rest);
-    });
+    const customHost = isCustomHost(env, new URL(request.url).hostname);
+    return withRequestContext(
+      request,
+      env,
+      () =>
+        customHost
+          ? customHostApi.fetch(request, env)
+          : (start.fetch as (request: Request, ...rest: Array<unknown>) => Promise<Response>)(request, ...rest),
+      { customHost },
+    );
   },
   /** Cron Trigger: pulls custom domain status from Cloudflare so pending domains go live without a visit. */
   scheduled(_controller: ScheduledController, workerEnv: Env, ctx: ExecutionContext) {

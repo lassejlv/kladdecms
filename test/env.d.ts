@@ -15,6 +15,7 @@ declare global {
       VC_MIGRATION_DB: D1Database;
       HEADERS_DB: D1Database;
       FREEZE_DB: D1Database;
+      SESSIONS_DB: D1Database;
     }
   }
 }
