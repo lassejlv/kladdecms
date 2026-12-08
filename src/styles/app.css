@@ -1,0 +1,131 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    background: var(--ground);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-strong) transparent;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0ms;
+    animation-duration: 0ms;
+  }
+}
+
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.3em);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Editor preview typography for rendered Markdown. */
+.prose {
+  color: var(--fg-secondary);
+  font-size: 15px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+.prose > * + * {
+  margin-top: 12px;
+}
+.prose :is(h1, h2, h3, h4) {
+  color: var(--fg);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.prose h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+.prose h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.prose :is(h3, h4) {
+  font-size: 16px;
+  line-height: 24px;
+}
+.prose a {
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+.prose code {
+  font-family: var(--font-code);
+  font-size: 13px;
+  background: var(--fill-selected);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.prose pre {
+  background: var(--ground);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+.prose pre code {
+  background: none;
+  padding: 0;
+}
+.prose :is(ul, ol) {
+  padding-left: 20px;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose blockquote {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 12px;
+  color: var(--fg-muted);
+}

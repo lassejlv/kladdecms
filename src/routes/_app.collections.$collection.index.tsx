@@ -1,0 +1,238 @@
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { Empty, inlineLink } from "../components/empty";
+import { ChevronLeftIcon, ChevronRightIcon, LayersIcon, MoreHorizontalIcon, PlusIcon } from "../components/icons";
+import { BarTitle, PageBar } from "../components/page-bar";
+import { StatusBadge } from "../components/ui/badge";
+import { Button, buttonClass } from "../components/ui/button";
+import { Menu, MenuItem } from "../components/ui/menu";
+import { Select } from "../components/ui/select";
+import { api, type EntryStatus, signedIn } from "../lib/api";
+import { cn } from "../lib/cn";
+import { entryTitle } from "../lib/entry";
+import { timeAgo } from "../lib/text";
+import { useCollection } from "./_app";
+
+const pageSize = 25;
+const statuses = ["draft", "published"] as const;
+
+interface ListSearch {
+  readonly status?: EntryStatus;
+  readonly cursor?: string;
+  readonly back?: ReadonlyArray<string>;
+}
+
+const cardCells = cn(
+  "[&_tbody_td]:border-line [&_tbody_td]:border-t [&_tbody_td]:bg-raised [&_tbody_td]:transition-colors",
+  "[&_tbody_tr:last-child_td]:border-b [&_tbody_td:first-child]:border-l [&_tbody_td:last-child]:border-r",
+  "[&_tbody_tr:first-child_td:first-child]:rounded-tl-[calc(var(--r-shell)-3px)] [&_tbody_tr:first-child_td:last-child]:rounded-tr-[calc(var(--r-shell)-3px)]",
+  "[&_tbody_tr:last-child_td:first-child]:rounded-bl-[calc(var(--r-shell)-3px)] [&_tbody_tr:last-child_td:last-child]:rounded-br-[calc(var(--r-shell)-3px)]",
+);
+const rowHover = "group-hover:bg-[color-mix(in_oklab,var(--raised),var(--fg)_4%)]";
+
+export const Route = createFileRoute("/_app/collections/$collection/")({
+  validateSearch: (search: Record<string, unknown>): ListSearch => ({
+    ...(statuses.includes(search.status as EntryStatus) ? { status: search.status as EntryStatus } : {}),
+    ...(typeof search.cursor === "string" && search.cursor ? { cursor: search.cursor } : {}),
+    ...(Array.isArray(search.back)
+      ? { back: search.back.filter((item): item is string => typeof item === "string") }
+      : {}),
+  }),
+  loaderDeps: ({ search }) => ({ status: search.status, cursor: search.cursor }),
+  loader: ({ params, deps }) =>
+    signedIn(
+      api.entries(params.collection, {
+        limit: pageSize,
+        ...(deps.status ? { status: deps.status } : {}),
+        ...(deps.cursor ? { cursor: deps.cursor } : {}),
+      }),
+    ).catch((error) => {
+      if (error?.status === 404) throw notFound();
+      throw error;
+    }),
+  component: CollectionPage,
+});
+
+function CollectionPage() {
+  const params = Route.useParams();
+  const collection = useCollection(params.collection);
+  const page = Route.useLoaderData();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  if (!collection) return <Empty>This collection doesn't exist.</Empty>;
+
+  const back = search.back ?? [];
+  const first = back.length * pageSize + 1;
+  const last = first + page.data.length - 1;
+  const total = page.total ?? collection.entryCount;
+  const status = search.status;
+
+  const setStatus = (next: "all" | EntryStatus) => navigate({ search: next === "all" ? {} : { status: next } });
+  const next = () =>
+    page.nextCursor &&
+    navigate({
+      search: { ...(status ? { status } : {}), cursor: page.nextCursor, back: [...back, search.cursor ?? ""] },
+    });
+  const previous = () => {
+    const cursor = back.at(-1);
+    navigate({
+      search: {
+        ...(status ? { status } : {}),
+        ...(cursor ? { cursor } : {}),
+        ...(back.length > 1 ? { back: back.slice(0, -1) } : {}),
+      },
+    });
+  };
+
+  return (
+    <>
+      <PageBar
+        actions={
+          <>
+            <Menu
+              trigger={
+                <Button icon aria-label="Collection actions">
+                  <MoreHorizontalIcon />
+                </Button>
+              }
+            >
+              <MenuItem
+                onClick={() =>
+                  navigate({ to: "/collections/$collection/schema", params: { collection: collection.slug } })
+                }
+              >
+                <LayersIcon />
+                Edit schema
+              </MenuItem>
+            </Menu>
+            <Link
+              to="/collections/$collection/entries/new"
+              params={{ collection: collection.slug }}
+              className={buttonClass({ variant: "primary" })}
+            >
+              <PlusIcon />
+              New entry
+            </Link>
+          </>
+        }
+      >
+        <BarTitle>{collection.name}</BarTitle>
+        {total === undefined ? null : <span className="shrink-0 text-fg-subtle tabular-nums">{total}</span>}
+      </PageBar>
+      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+        <Select
+          aria-label="Filter by status"
+          className="w-40"
+          value={status ?? "all"}
+          options={[
+            { value: "all", label: "Status: All" },
+            { value: "draft", label: "Status: Draft" },
+            { value: "published", label: "Status: Published" },
+          ]}
+          onChange={setStatus}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
+          <div className="overflow-x-auto">
+            <table className={cn("w-full table-fixed border-separate border-spacing-0 tabular-nums", cardCells)}>
+              <thead>
+                <tr className="text-left text-fg-muted">
+                  <th className="h-10 px-4 font-normal">Title</th>
+                  <th className="h-10 w-32 px-4 font-normal">Status</th>
+                  <th className="h-10 w-[28%] px-4 font-normal">Slug</th>
+                  <th className="h-10 w-32 px-4 text-right font-normal">Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.data.length === 0 ? (
+                  <tr>
+                    <td colSpan={4}>
+                      <Empty>
+                        {status === "draft" ? (
+                          "No drafts."
+                        ) : status === "published" ? (
+                          "Nothing is published yet."
+                        ) : (
+                          <>
+                            No entries yet.{" "}
+                            <Link
+                              to="/collections/$collection/entries/new"
+                              params={{ collection: collection.slug }}
+                              className={inlineLink}
+                            >
+                              Create the first one
+                            </Link>
+                          </>
+                        )}
+                      </Empty>
+                    </td>
+                  </tr>
+                ) : (
+                  page.data.map((entry) => (
+                    <tr
+                      key={entry.id}
+                      onClick={() =>
+                        navigate({
+                          to: "/collections/$collection/entries/$id",
+                          params: { collection: collection.slug, id: entry.id },
+                        })
+                      }
+                      className="group cursor-pointer"
+                    >
+                      <td className={cn("h-12 truncate px-4", rowHover)}>
+                        <Link
+                          to="/collections/$collection/entries/$id"
+                          params={{ collection: collection.slug, id: entry.id }}
+                          className="font-medium text-fg no-underline focus-visible:underline"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {entryTitle(entry, collection)}
+                        </Link>
+                      </td>
+                      <td className={cn("h-12 px-4", rowHover)}>
+                        <StatusBadge status={entry.status} />
+                      </td>
+                      <td className={cn("h-12 truncate px-4 font-mono text-fg-muted text-xs", rowHover)}>
+                        {entry.slug}
+                      </td>
+                      <td className={cn("h-12 truncate px-4 text-right text-fg-muted", rowHover)}>
+                        <time dateTime={entry.updatedAt} title={new Date(entry.updatedAt).toLocaleString("en")}>
+                          {timeAgo(entry.updatedAt)}
+                        </time>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          {page.data.length > 0 ? (
+            <div className="flex min-h-11 items-center justify-between gap-3 py-1.5 pr-2 pl-3.5">
+              <span className="text-fg-muted text-xs">
+                {total === undefined ? null : `${total} ${total === 1 ? "entry" : "entries"}`}
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="mr-1.5 text-fg-muted text-xs tabular-nums">
+                  {first}–{last}
+                </span>
+                <Button
+                  size="sm"
+                  icon
+                  variant="ghost-muted"
+                  aria-label="Previous page"
+                  disabled={back.length === 0}
+                  onClick={previous}
+                >
+                  <ChevronLeftIcon />
+                </Button>
+                <Button size="sm" icon aria-label="Next page" disabled={!page.nextCursor} onClick={next}>
+                  <ChevronRightIcon />
+                </Button>
+              </span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}

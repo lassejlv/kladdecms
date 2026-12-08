@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
@@ -66,7 +66,7 @@ export class Entries extends Context.Service<
     readonly list: (
       collection: string,
       query: PageQuery & { readonly status?: Status | undefined },
-    ) => Effect.Effect<Page<Entry>, NotFound | ValidationFailed>;
+    ) => Effect.Effect<Page<Entry> & { readonly total: number }, NotFound | ValidationFailed>;
     readonly get: (id: string) => Effect.Effect<Entry, NotFound>;
     readonly create: (
       collection: string,
@@ -165,29 +165,31 @@ export class Entries extends Context.Service<
       ) {
         const collection = yield* collectionsService.get(slug);
         const cursor = query.cursor === undefined ? undefined : yield* decodeCursor(query.cursor);
-        const rows = yield* db
-          .run((d) =>
-            d
-              .select(entryColumns)
-              .from(entries)
-              .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(
-                and(
-                  eq(entries.collectionId, collection.id),
-                  query.status ? eq(entries.status, query.status) : undefined,
-                  after(cursor, entries.updatedAt),
-                ),
-              )
-              .orderBy(desc(entries.updatedAt), desc(entries.id))
-              .limit(query.limit + 1),
-          )
-          .pipe(Effect.orDie);
+        const filter = and(
+          eq(entries.collectionId, collection.id),
+          query.status ? eq(entries.status, query.status) : undefined,
+        );
+        const [rows, [totals]] = yield* Effect.all(
+          [
+            db.run((d) =>
+              d
+                .select(entryColumns)
+                .from(entries)
+                .innerJoin(collections, eq(collections.id, entries.collectionId))
+                .where(and(filter, after(cursor, entries.updatedAt)))
+                .orderBy(desc(entries.updatedAt), desc(entries.id))
+                .limit(query.limit + 1),
+            ),
+            db.run((d) => d.select({ total: count() }).from(entries).where(filter)),
+          ],
+          { concurrency: 2 },
+        ).pipe(Effect.orDie);
         const page = toPage(
           rows,
           query.limit,
           cursorOf((row) => row.updatedAt),
         );
-        return { data: page.data.map(toEntry), nextCursor: page.nextCursor };
+        return { data: page.data.map(toEntry), nextCursor: page.nextCursor, total: totals?.total ?? 0 };
       });
 
       const get = (id: string) => findOne(eq(entries.id, id), id);
