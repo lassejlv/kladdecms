@@ -428,8 +428,8 @@ export function EntryEditor({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-line border-t bg-panel px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] md:hidden">
-        <span className="flex min-w-0 flex-1 items-center [&>span]:ml-0 [&>span]:truncate">
-          <SaveStateLine line={line} />
+        <span className="flex min-w-0 flex-1 items-center">
+          <SaveStateLine line={line} className="max-md:ml-0 max-md:min-w-0 max-md:shrink" />
         </span>
         {buttons}
       </div>
