@@ -10,7 +10,7 @@ Requires [Bun](https://bun.sh).
 
 ```sh
 bun install
-cp .dev.vars.example .dev.vars    # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
+cp .dev.vars.example .dev.vars    # then set BETTER_AUTH_SECRET (openssl rand -base64 32) and ADMIN_EMAIL
 bun run db:migrate:local           # apply drizzle/ migrations to the local D1
 ```
 
@@ -38,13 +38,27 @@ Review the generated SQL before applying it remotely with `bun run db:migrate:re
 
 ## Deploy
 
+Production runs at **https://kladdecms.lassejlv.workers.dev** (Worker `kladdecms`, D1 database `kladdecms`, both ids in `wrangler.jsonc`).
+
+### Redeploy
+
+Authenticate Wrangler (`wrangler login`, or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` with Workers Scripts Write and D1 Write), then:
+
+```sh
+bun run db:migrate:remote   # only when drizzle/ has new migrations; review the SQL first
+bun run deploy              # vite build + wrangler deploy
+```
+
+Secrets live on the Worker, never in the repo. Rotate or change them with `wrangler secret put BETTER_AUTH_SECRET` / `wrangler secret put ADMIN_EMAIL`.
+
+### Fresh install in another account
+
 1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`.
 2. Set `BETTER_AUTH_URL` in `wrangler.jsonc` to the production origin.
-3. `wrangler secret put BETTER_AUTH_SECRET`
-4. `bun run db:migrate:remote`
-5. `bun run deploy`
+3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
+4. `bun run db:migrate:remote`, then `bun run deploy`.
 
-The first account to sign up becomes the admin; sign-up closes after that.
+Only `ADMIN_EMAIL` can sign up, and only while no admin exists; sign-up closes after that.
 
 ## API
 

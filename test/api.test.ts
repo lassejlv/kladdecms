@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { api } from "../src/api/app";
 
 const origin = "http://localhost:5173";
@@ -29,11 +29,22 @@ const signUp = (email: string) =>
     body: { email, password: "correct-horse-battery", name: "Admin" },
   });
 
-beforeAll(async () => {
-  const response = await signUp("admin@example.com");
-  expect(response.status).toBe(200);
-  cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-  expect(cookie).toMatch(/session_token=/);
+describe("sign-up", () => {
+  it("only lets ADMIN_EMAIL sign up", async () => {
+    const intruder = await signUp("intruder@example.com");
+    expect(intruder.status).toBe(403);
+    expect(await json(intruder)).toMatchObject({ message: "Sign-up is restricted to the configured admin email" });
+
+    const response = await signUp("ADMIN@example.com");
+    expect(response.status).toBe(200);
+    cookie = (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    expect(cookie).toMatch(/session_token=/);
+  });
+
+  it("closes sign-up once the admin exists", async () => {
+    expect((await signUp("intruder@example.com")).status).toBe(403);
+    expect((await signUp("admin@example.com")).status).not.toBe(200);
+  });
 });
 
 describe("auth", () => {
@@ -49,11 +60,6 @@ describe("auth", () => {
     const response = await request(`${admin}/me`);
     expect(response.status).toBe(200);
     expect(await json(response)).toMatchObject({ email: "admin@example.com" });
-  });
-
-  it("closes sign-up once the first admin exists", async () => {
-    const response = await signUp("intruder@example.com");
-    expect(response.status).toBe(403);
   });
 
   it("rejects a wrong password", async () => {

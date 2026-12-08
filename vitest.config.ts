@@ -12,6 +12,8 @@ export default defineConfig(async () => {
           bindings: {
             TEST_MIGRATIONS: migrations,
             BETTER_AUTH_SECRET: "test-secret-0123456789abcdefghijklmnopqrstuvwxyz",
+            BETTER_AUTH_URL: "http://localhost:5173",
+            ADMIN_EMAIL: "Admin@Example.com",
           },
         },
       }),
