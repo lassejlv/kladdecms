@@ -1,0 +1,118 @@
+---
+import PlusIcon from "../icons/plus.svg";
+
+const entries = [
+  { title: "Sådan bager du det perfekte rugbrød", slug: "saadan-bager-rugbroed", when: "4 min ago", published: true },
+  { title: "Ti cykelruter rundt om Aarhus", slug: "ti-cykelruter-aarhus", when: "1 h ago", published: false },
+  { title: "Vinterbadning: kom godt i gang", slug: "vinterbadning-kom-i-gang", when: "3 h ago", published: true },
+  {
+    title: "Hvorfor vi flyttede sitet til Cloudflare Workers",
+    slug: "flyttede-til-workers",
+    when: "Yesterday",
+    published: false,
+  },
+  { title: "Æbleskiver uden stress", slug: "aebleskiver-uden-stress", when: "Yesterday", published: true },
+  { title: "Hygge på altanen hele året", slug: "hygge-paa-altanen", when: "2 Dec", published: true },
+  { title: "Smørrebrød, der holder til frokostpausen", slug: "smoerrebroed-frokost", when: "1 Dec", published: true },
+];
+---
+
+<div class="window" aria-hidden="true">
+  <div class="head">
+    <span class="name">Artikler</span>
+    <span class="count">128</span>
+    <span class="add"><PlusIcon width={16} height={16} /></span>
+  </div>
+  {
+    entries.map((e) => (
+      <div class="row">
+        <div class="line">
+          <span class="title ellipsis">{e.title}</span>
+          <span class:list={["badge", { "badge-published": e.published }]}>{e.published ? "Published" : "Draft"}</span>
+        </div>
+        <span class="meta ellipsis">
+          {e.slug} · {e.when}
+        </span>
+      </div>
+    ))
+  }
+</div>
+
+<style>
+  .window {
+    display: flex;
+    flex-direction: column;
+    height: 380px;
+    overflow: clip;
+    border-radius: 20px;
+    corner-shape: squircle;
+    background: var(--panel);
+    box-shadow:
+      0 0 0 1px rgb(var(--ink-rgb) / 0.12),
+      0 24px 64px -16px rgb(0 0 0 / 0.7);
+    font-size: 14px;
+    line-height: 20px;
+    user-select: none;
+  }
+
+  .head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 10px 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .name {
+    font-weight: 500;
+  }
+
+  .count {
+    flex: 1;
+    color: var(--fg-subtle);
+  }
+
+  .add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: var(--fill-strong);
+  }
+
+  .add svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .row {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .title {
+    flex: 1;
+    font-weight: 500;
+  }
+
+  .meta {
+    color: var(--fg-subtle);
+    font-size: 12px;
+    line-height: 16px;
+  }
+</style>
