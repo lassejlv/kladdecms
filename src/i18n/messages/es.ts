@@ -400,4 +400,43 @@ export const es: Dictionary = {
   "oauth.approve": "Permitir",
   "oauth.notYourWorkspace": "Ese espacio de trabajo no es tuyo.",
   "oauth.workspaceUnusable": "No se pudo usar ese espacio de trabajo.",
+  "mcp.tab": "Asistentes de IA",
+  "mcp.intro":
+    "Conecta Claude, Cursor o cualquier cliente MCP a este espacio de trabajo. El asistente inicia sesión como tú y no se conecta nada hasta que lo apruebes.",
+  "mcp.serverTitle": "URL del servidor",
+  "mcp.serverHelp":
+    "Los asistentes pueden leer tus colecciones y entradas. Con acceso de escritura también pueden crearlas, editarlas y publicarlas, solo en el espacio de trabajo que elijas al aprobar.",
+  "mcp.connectTitle": "Conectar un asistente",
+  "mcp.clientLabel": "Clientes",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Otros clientes",
+  "mcp.steps.claude-code.before": "Añade el servidor desde la terminal:",
+  "mcp.steps.claude-code.after":
+    "Después ejecuta /mcp en Claude Code, elige kladdecms y luego Authenticate. Se abrirá el navegador para que lo apruebes.",
+  "mcp.steps.cursor.before": "Añade esto a ~/.cursor/mcp.json, o a .cursor/mcp.json en un proyecto:",
+  "mcp.steps.cursor.after":
+    "Después abre Cursor Settings → MCP y haz clic en Connect junto a kladdecms. Se abrirá el navegador para que lo apruebes.",
+  "mcp.steps.claude.before":
+    "En claude.ai o la app de escritorio de Claude, abre Settings → Connectors → Add custom connector. Llámalo kladdecms y pega esta URL:",
+  "mcp.steps.claude.after": "Haz clic en Add y luego en Connect. Inicia sesión, elige el espacio de trabajo y aprueba.",
+  "mcp.steps.other.before":
+    "Cualquier cliente compatible con servidores MCP remotos mediante Streamable HTTP y OAuth puede usar la URL del servidor de arriba.",
+  "mcp.steps.other.after":
+    "Para probarlo en MCP Inspector, ejecuta esto, elige Streamable HTTP y pega la URL del servidor:",
+  "mcp.appsTitle": "Apps conectadas",
+  "mcp.appsHelp":
+    "Asistentes que aprobaste para este espacio de trabajo. Al revocar uno, se cierra su sesión al instante.",
+  "mcp.emptyTitle": "Todavía no hay asistentes conectados",
+  "mcp.emptyBody": "Conecta Claude Code con un comando. Abre tu navegador para que lo apruebes.",
+  "mcp.copyCommand": "Copiar comando de Claude Code",
+  "mcp.readWrite": "Lectura y escritura",
+  "mcp.readOnly": "Solo lectura",
+  "mcp.connected": "Conectada {when}",
+  "mcp.lastActive": "activa por última vez {when}",
+  "mcp.revoke": "Revocar",
+  "mcp.revokeTitle": "¿Revocar {name}?",
+  "mcp.revokeBody": "Pierde el acceso a este espacio de trabajo al instante. Puedes volver a conectarla más tarde.",
+  "mcp.revokeFailed": "No se pudo revocar la app. Vuelve a intentarlo.",
 };

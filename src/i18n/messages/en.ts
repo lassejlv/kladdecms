@@ -390,4 +390,41 @@ export const en = {
   "oauth.approve": "Approve",
   "oauth.notYourWorkspace": "That workspace is not yours.",
   "oauth.workspaceUnusable": "That workspace could not be used.",
+  "mcp.tab": "AI assistants",
+  "mcp.intro":
+    "Connect Claude, Cursor or any MCP client to this workspace. The assistant signs in as you, and nothing connects until you approve it.",
+  "mcp.serverTitle": "Server URL",
+  "mcp.serverHelp":
+    "Assistants can read your collections and entries. With write access they can also create, edit and publish them, only in the workspace you pick when you approve.",
+  "mcp.connectTitle": "Connect an assistant",
+  "mcp.clientLabel": "Clients",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Other clients",
+  "mcp.steps.claude-code.before": "Add the server from your terminal:",
+  "mcp.steps.claude-code.after":
+    "Then run /mcp in Claude Code, pick kladdecms and choose Authenticate. Your browser opens to approve it.",
+  "mcp.steps.cursor.before": "Add this to ~/.cursor/mcp.json, or .cursor/mcp.json in a project:",
+  "mcp.steps.cursor.after":
+    "Then open Cursor Settings → MCP and click Connect next to kladdecms. Your browser opens to approve it.",
+  "mcp.steps.claude.before":
+    "In claude.ai or the Claude desktop app, open Settings → Connectors → Add custom connector. Name it kladdecms and paste this URL:",
+  "mcp.steps.claude.after": "Click Add, then Connect. Sign in, pick the workspace and approve.",
+  "mcp.steps.other.before":
+    "Any client that supports remote MCP servers over Streamable HTTP with OAuth can use the server URL above.",
+  "mcp.steps.other.after": "To try it in the MCP Inspector, run this, choose Streamable HTTP and paste the server URL:",
+  "mcp.appsTitle": "Connected apps",
+  "mcp.appsHelp": "Assistants you approved for this workspace. Revoking one signs it out at once.",
+  "mcp.emptyTitle": "No assistants connected yet",
+  "mcp.emptyBody": "Connect Claude Code with one command. It opens your browser so you can approve it.",
+  "mcp.copyCommand": "Copy Claude Code command",
+  "mcp.readWrite": "Read and write",
+  "mcp.readOnly": "Read only",
+  "mcp.connected": "Connected {when}",
+  "mcp.lastActive": "last active {when}",
+  "mcp.revoke": "Revoke",
+  "mcp.revokeTitle": "Revoke {name}?",
+  "mcp.revokeBody": "It loses access to this workspace right away. You can connect it again later.",
+  "mcp.revokeFailed": "Couldn't revoke the app. Try again.",
 } as const;

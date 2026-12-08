@@ -10,6 +10,7 @@ import {
   GlobeIcon,
   ImageIcon,
   LogOutIcon,
+  PlugIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
@@ -152,6 +153,16 @@ export function Sidebar({
       >
         <GlobeIcon />
         {t("nav.publicApi")}
+      </Link>
+      <Link
+        to="/settings"
+        search={{ tab: "mcp" }}
+        className={rowClass}
+        activeOptions={{ includeSearch: true }}
+        activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
+      >
+        <PlugIcon />
+        AI assistants
       </Link>
       <Link
         to="/settings"

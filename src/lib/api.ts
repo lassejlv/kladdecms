@@ -94,6 +94,16 @@ export interface Session {
   readonly activeWorkspaceId: string | null;
 }
 
+/** An MCP client (AI assistant) the user authorised for the active workspace. */
+export interface ConnectedApp {
+  readonly clientId: string;
+  readonly name: string;
+  readonly uri: string | null;
+  readonly scopes: ReadonlyArray<string>;
+  readonly connectedAt: string;
+  readonly lastUsedAt: string | null;
+}
+
 export interface Instance {
   readonly cloud: boolean;
   readonly signupOpen: boolean;
@@ -214,6 +224,9 @@ export const api = {
   deleteEntry: (id: string) => request<void>(`${admin}/entries/${enc(id)}`, { method: "DELETE" }),
   publish: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}/publish`, { method: "POST" }),
   unpublish: (id: string) => request<Entry>(`${admin}/entries/${enc(id)}/unpublish`, { method: "POST" }),
+  connectedApps: () => request<{ data: ReadonlyArray<ConnectedApp> }>(`${admin}/connected-apps`).then((r) => r.data),
+  revokeConnectedApp: (clientId: string) =>
+    request<void>(`${admin}/connected-apps/${enc(clientId)}`, { method: "DELETE" }),
   media: (query: MediaQuery = {}) => {
     const params = new URLSearchParams();
     if (query.q?.trim()) params.set("q", query.q.trim());

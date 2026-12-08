@@ -40,6 +40,19 @@ const cachePut = (key: Request, body: ReadableStream, headers: Headers, size: nu
   );
 };
 
+/**
+ * The single byte range a Range header asks for, clamped to the file: undefined when there is none
+ * (or several, which are served whole), null when it can't be satisfied.
+ */
+export const byteRange = (header: string | null, size: number) => {
+  const match = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
+  if (!match || (!match[1] && !match[2])) return undefined;
+  const [, from, to] = match;
+  const start = from ? Number(from) : Math.max(0, size - Number(to));
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+  return start <= end ? { offset: start, length: end - start + 1 } : null;
+};
+
 /** The canonical cache key: the path alone, so query strings (room for future transforms) never split it. */
 const cacheKeyOf = (request: Request) => {
   const url = new URL(request.url);
@@ -56,26 +69,30 @@ const fromBucket = handler(
         return new Response(null, { status: 301, headers: { Location: item.path, "Cache-Control": immutable } });
       }
       const { bucket } = yield* Storage;
-      const ranged = request.headers.has("range");
+      const range = byteRange(request.headers.get("range"), item.size);
+      if (range === null) {
+        return new Response(null, {
+          status: 416,
+          headers: { "Content-Range": `bytes */${item.size}`, "Cache-Control": "no-store" },
+        });
+      }
       const object = yield* Effect.promise(() =>
-        bucket.get(item.key, { onlyIf: request.headers, ...(ranged ? { range: request.headers } : {}) }),
+        bucket.get(item.key, { onlyIf: request.headers, ...(range ? { range } : {}) }),
       );
       if (!object) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
       const headers = headersFor(item, object);
       const key = cacheKeyOf(request);
       if (!("body" in object)) return new Response(null, { status: 304, headers });
 
-      if (!ranged || !object.range) {
+      if (!range) {
         headers.set("Content-Length", String(object.size));
         const [client, cache] = object.body.tee();
         cachePut(key, cache, headers, object.size);
         return new Response(client, { status: 200, headers });
       }
 
-      const start = "suffix" in object.range ? object.size - object.range.suffix : (object.range.offset ?? 0);
-      const length = "suffix" in object.range ? object.range.suffix : (object.range.length ?? object.size - start);
-      headers.set("Content-Range", `bytes ${start}-${start + length - 1}/${object.size}`);
-      headers.set("Content-Length", String(length));
+      headers.set("Content-Range", `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}`);
+      headers.set("Content-Length", String(range.length));
       waitUntil(
         bucket.get(item.key).then((full) => {
           if (full) cachePut(key, full.body, headersFor(item, full), full.size);

@@ -393,4 +393,42 @@ export const da: Dictionary = {
   "oauth.approve": "Godkend",
   "oauth.notYourWorkspace": "Det arbejdsområde er ikke dit.",
   "oauth.workspaceUnusable": "Det arbejdsområde kunne ikke bruges.",
+  "mcp.tab": "AI-assistenter",
+  "mcp.intro":
+    "Forbind Claude, Cursor eller en anden MCP-klient til arbejdsområdet. Assistenten logger ind som dig, og intet bliver forbundet, før du har godkendt det.",
+  "mcp.serverTitle": "Server-URL",
+  "mcp.serverHelp":
+    "Assistenter kan læse dine samlinger og poster. Med skriveadgang kan de også oprette, redigere og udgive dem, men kun i det arbejdsområde, du vælger, når du godkender.",
+  "mcp.connectTitle": "Forbind en assistent",
+  "mcp.clientLabel": "Klienter",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Andre klienter",
+  "mcp.steps.claude-code.before": "Tilføj serveren fra din terminal:",
+  "mcp.steps.claude-code.after":
+    "Kør derefter /mcp i Claude Code, vælg kladdecms og vælg Authenticate. Din browser åbner, så du kan godkende.",
+  "mcp.steps.cursor.before": "Tilføj dette til ~/.cursor/mcp.json eller .cursor/mcp.json i et projekt:",
+  "mcp.steps.cursor.after":
+    "Åbn derefter Cursor Settings → MCP, og klik på Connect ud for kladdecms. Din browser åbner, så du kan godkende.",
+  "mcp.steps.claude.before":
+    "Åbn Settings → Connectors → Add custom connector i claude.ai eller Claude-appen. Kald den kladdecms, og indsæt denne URL:",
+  "mcp.steps.claude.after": "Klik på Add og derefter Connect. Log ind, vælg arbejdsområdet, og godkend.",
+  "mcp.steps.other.before":
+    "Alle klienter, der understøtter eksterne MCP-servere over Streamable HTTP med OAuth, kan bruge server-URL'en ovenfor.",
+  "mcp.steps.other.after": "Vil du prøve i MCP Inspector, så kør dette, vælg Streamable HTTP, og indsæt server-URL'en:",
+  "mcp.appsTitle": "Forbundne apps",
+  "mcp.appsHelp":
+    "Assistenter, du har godkendt til arbejdsområdet. Tilbagekalder du en, bliver den logget ud med det samme.",
+  "mcp.emptyTitle": "Ingen assistenter forbundet endnu",
+  "mcp.emptyBody": "Forbind Claude Code med én kommando. Den åbner din browser, så du kan godkende.",
+  "mcp.copyCommand": "Kopiér Claude Code-kommando",
+  "mcp.readWrite": "Læse og skrive",
+  "mcp.readOnly": "Kun læse",
+  "mcp.connected": "Forbundet {when}",
+  "mcp.lastActive": "sidst aktiv {when}",
+  "mcp.revoke": "Tilbagekald",
+  "mcp.revokeTitle": "Tilbagekald {name}?",
+  "mcp.revokeBody": "Den mister adgangen til arbejdsområdet med det samme. Du kan forbinde den igen senere.",
+  "mcp.revokeFailed": "Kunne ikke tilbagekalde appen. Prøv igen.",
 };

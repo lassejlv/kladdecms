@@ -405,4 +405,45 @@ export const fr: Dictionary = {
   "oauth.approve": "Autoriser",
   "oauth.notYourWorkspace": "Cet espace de travail ne vous appartient pas.",
   "oauth.workspaceUnusable": "Cet espace de travail n’a pas pu être utilisé.",
+  "mcp.tab": "Assistants IA",
+  "mcp.intro":
+    "Connectez Claude, Cursor ou tout client MCP à cet espace de travail. L’assistant se connecte en votre nom, et rien n’est relié tant que vous n’avez pas donné votre accord.",
+  "mcp.serverTitle": "URL du serveur",
+  "mcp.serverHelp":
+    "Les assistants peuvent lire vos collections et entrées. Avec l’accès en écriture, ils peuvent aussi les créer, les modifier et les publier, uniquement dans l’espace de travail choisi lors de l’autorisation.",
+  "mcp.connectTitle": "Connecter un assistant",
+  "mcp.clientLabel": "Clients",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Autres clients",
+  "mcp.steps.claude-code.before": "Ajoutez le serveur depuis votre terminal :",
+  "mcp.steps.claude-code.after":
+    "Lancez ensuite /mcp dans Claude Code, choisissez kladdecms puis Authenticate. Votre navigateur s’ouvre pour que vous donniez votre accord.",
+  "mcp.steps.cursor.before": "Ajoutez ceci à ~/.cursor/mcp.json, ou à .cursor/mcp.json dans un projet :",
+  "mcp.steps.cursor.after":
+    "Ouvrez ensuite Cursor Settings → MCP et cliquez sur Connect à côté de kladdecms. Votre navigateur s’ouvre pour que vous donniez votre accord.",
+  "mcp.steps.claude.before":
+    "Dans claude.ai ou l’app de bureau Claude, ouvrez Settings → Connectors → Add custom connector. Nommez-le kladdecms et collez cette URL :",
+  "mcp.steps.claude.after":
+    "Cliquez sur Add, puis sur Connect. Connectez-vous, choisissez l’espace de travail et autorisez.",
+  "mcp.steps.other.before":
+    "Tout client compatible avec les serveurs MCP distants via Streamable HTTP et OAuth peut utiliser l’URL du serveur ci-dessus.",
+  "mcp.steps.other.after":
+    "Pour essayer dans MCP Inspector, lancez ceci, choisissez Streamable HTTP et collez l’URL du serveur :",
+  "mcp.appsTitle": "Apps connectées",
+  "mcp.appsHelp":
+    "Les assistants que vous avez autorisés pour cet espace de travail. En révoquer un le déconnecte aussitôt.",
+  "mcp.emptyTitle": "Aucun assistant connecté pour l’instant",
+  "mcp.emptyBody":
+    "Connectez Claude Code en une commande. Elle ouvre votre navigateur pour que vous donniez votre accord.",
+  "mcp.copyCommand": "Copier la commande Claude Code",
+  "mcp.readWrite": "Lecture et écriture",
+  "mcp.readOnly": "Lecture seule",
+  "mcp.connected": "Connectée {when}",
+  "mcp.lastActive": "active {when}",
+  "mcp.revoke": "Révoquer",
+  "mcp.revokeTitle": "Révoquer {name} ?",
+  "mcp.revokeBody": "Elle perd aussitôt l’accès à cet espace de travail. Vous pourrez la reconnecter plus tard.",
+  "mcp.revokeFailed": "Impossible de révoquer l’app. Réessayez.",
 };

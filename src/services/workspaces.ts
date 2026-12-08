@@ -1,5 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
-import { member, organization } from "../db/schema";
+import { member, oauthConsent, organization } from "../db/schema";
 import type { Database } from "./db";
 
 /** Lowercase ASCII slug from a display name: "Lasse Vestergaard" -> "lasse-vestergaard". */
@@ -67,3 +67,23 @@ export const listWorkspaces = (db: Database, userId: string) =>
     .innerJoin(organization, eq(organization.id, member.organizationId))
     .where(eq(member.userId, userId))
     .orderBy(asc(member.createdAt));
+
+/** True while the user belongs to the workspace and still has a consent for the client there. */
+export const hasClientAccess = async (db: Database, userId: string, clientId: string, organizationId: string) =>
+  (
+    await db
+      .select({ id: oauthConsent.id })
+      .from(oauthConsent)
+      .innerJoin(
+        member,
+        and(eq(member.userId, oauthConsent.userId), eq(member.organizationId, oauthConsent.referenceId)),
+      )
+      .where(
+        and(
+          eq(oauthConsent.userId, userId),
+          eq(oauthConsent.clientId, clientId),
+          eq(oauthConsent.referenceId, organizationId),
+        ),
+      )
+      .limit(1)
+  ).length > 0;

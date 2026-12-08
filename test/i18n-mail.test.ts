@@ -23,7 +23,11 @@ describe("localised mail and the language preference", () => {
   });
 
   it("saves a supported language and rejects anything else", async () => {
-    const saved = await ines.request("/api/auth/update-user", { method: "POST", body: { language: "de" }, headers: ip });
+    const saved = await ines.request("/api/auth/update-user", {
+      method: "POST",
+      body: { language: "de" },
+      headers: ip,
+    });
     expect(saved.status).toBe(200);
     const session = await json(await ines.request("/api/auth/get-session", { headers: ip }));
     expect(session.user.language).toBe("de");
@@ -47,7 +51,11 @@ describe("localised mail and the language preference", () => {
   });
 
   it("goes back to automatic when the language is cleared", async () => {
-    const cleared = await ines.request("/api/auth/update-user", { method: "POST", body: { language: null }, headers: ip });
+    const cleared = await ines.request("/api/auth/update-user", {
+      method: "POST",
+      body: { language: null },
+      headers: ip,
+    });
     expect(cleared.status).toBe(200);
     await ines.request("/api/auth/request-password-reset", {
       method: "POST",

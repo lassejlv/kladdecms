@@ -397,4 +397,42 @@ export const nl: Dictionary = {
   "oauth.approve": "Toestaan",
   "oauth.notYourWorkspace": "Die werkruimte is niet van jou.",
   "oauth.workspaceUnusable": "Die werkruimte kon niet worden gebruikt.",
+  "mcp.tab": "AI-assistenten",
+  "mcp.intro":
+    "Verbind Claude, Cursor of een andere MCP-client met deze werkruimte. De assistent logt in als jou, en er wordt niets verbonden voordat jij het goedkeurt.",
+  "mcp.serverTitle": "Server-URL",
+  "mcp.serverHelp":
+    "Assistenten kunnen je collecties en items lezen. Met schrijfrechten kunnen ze ze ook maken, bewerken en publiceren, maar alleen in de werkruimte die je kiest bij het goedkeuren.",
+  "mcp.connectTitle": "Een assistent verbinden",
+  "mcp.clientLabel": "Clients",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Andere clients",
+  "mcp.steps.claude-code.before": "Voeg de server toe vanuit je terminal:",
+  "mcp.steps.claude-code.after":
+    "Voer daarna /mcp uit in Claude Code, kies kladdecms en kies Authenticate. Je browser opent zodat je het kunt goedkeuren.",
+  "mcp.steps.cursor.before": "Voeg dit toe aan ~/.cursor/mcp.json, of aan .cursor/mcp.json in een project:",
+  "mcp.steps.cursor.after":
+    "Open daarna Cursor Settings → MCP en klik op Connect naast kladdecms. Je browser opent zodat je het kunt goedkeuren.",
+  "mcp.steps.claude.before":
+    "Open in claude.ai of de Claude-desktopapp Settings → Connectors → Add custom connector. Noem hem kladdecms en plak deze URL:",
+  "mcp.steps.claude.after": "Klik op Add en daarna op Connect. Log in, kies de werkruimte en keur goed.",
+  "mcp.steps.other.before":
+    "Elke client die externe MCP-servers via Streamable HTTP met OAuth ondersteunt, kan de server-URL hierboven gebruiken.",
+  "mcp.steps.other.after":
+    "Om het te proberen in MCP Inspector: voer dit uit, kies Streamable HTTP en plak de server-URL:",
+  "mcp.appsTitle": "Verbonden apps",
+  "mcp.appsHelp": "Assistenten die je voor deze werkruimte hebt goedgekeurd. Intrekken logt een assistent meteen uit.",
+  "mcp.emptyTitle": "Nog geen assistenten verbonden",
+  "mcp.emptyBody": "Verbind Claude Code met één opdracht. Die opent je browser zodat je het kunt goedkeuren.",
+  "mcp.copyCommand": "Claude Code-opdracht kopiëren",
+  "mcp.readWrite": "Lezen en schrijven",
+  "mcp.readOnly": "Alleen lezen",
+  "mcp.connected": "Verbonden {when}",
+  "mcp.lastActive": "laatst actief {when}",
+  "mcp.revoke": "Intrekken",
+  "mcp.revokeTitle": "{name} intrekken?",
+  "mcp.revokeBody": "De app verliest meteen de toegang tot deze werkruimte. Je kunt hem later opnieuw verbinden.",
+  "mcp.revokeFailed": "Kan de app niet intrekken. Probeer het opnieuw.",
 };

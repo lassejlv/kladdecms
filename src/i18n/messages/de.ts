@@ -404,4 +404,43 @@ export const de: Dictionary = {
   "oauth.approve": "Erlauben",
   "oauth.notYourWorkspace": "Dieser Arbeitsbereich gehört nicht dir.",
   "oauth.workspaceUnusable": "Dieser Arbeitsbereich konnte nicht verwendet werden.",
+  "mcp.tab": "KI-Assistenten",
+  "mcp.intro":
+    "Verbinde Claude, Cursor oder einen anderen MCP-Client mit diesem Arbeitsbereich. Der Assistent meldet sich als du an, und nichts wird verbunden, bevor du zustimmst.",
+  "mcp.serverTitle": "Server-URL",
+  "mcp.serverHelp":
+    "Assistenten können deine Sammlungen und Einträge lesen. Mit Schreibzugriff können sie sie auch anlegen, bearbeiten und veröffentlichen, aber nur im Arbeitsbereich, den du bei der Freigabe wählst.",
+  "mcp.connectTitle": "Assistenten verbinden",
+  "mcp.clientLabel": "Clients",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Andere Clients",
+  "mcp.steps.claude-code.before": "Füge den Server im Terminal hinzu:",
+  "mcp.steps.claude-code.after":
+    "Führe dann /mcp in Claude Code aus, wähle kladdecms und dann Authenticate. Dein Browser öffnet sich zur Freigabe.",
+  "mcp.steps.cursor.before": "Füge das in ~/.cursor/mcp.json ein, oder in .cursor/mcp.json eines Projekts:",
+  "mcp.steps.cursor.after":
+    "Öffne dann Cursor Settings → MCP und klicke neben kladdecms auf Connect. Dein Browser öffnet sich zur Freigabe.",
+  "mcp.steps.claude.before":
+    "Öffne in claude.ai oder der Claude-Desktop-App Settings → Connectors → Add custom connector. Nenne ihn kladdecms und füge diese URL ein:",
+  "mcp.steps.claude.after": "Klicke auf Add, dann auf Connect. Melde dich an, wähle den Arbeitsbereich und stimme zu.",
+  "mcp.steps.other.before":
+    "Jeder Client, der entfernte MCP-Server über Streamable HTTP mit OAuth unterstützt, kann die Server-URL oben verwenden.",
+  "mcp.steps.other.after":
+    "Zum Ausprobieren im MCP Inspector führe das aus, wähle Streamable HTTP und füge die Server-URL ein:",
+  "mcp.appsTitle": "Verbundene Apps",
+  "mcp.appsHelp":
+    "Assistenten, die du für diesen Arbeitsbereich freigegeben hast. Beim Widerrufen wird ein Assistent sofort abgemeldet.",
+  "mcp.emptyTitle": "Noch keine Assistenten verbunden",
+  "mcp.emptyBody": "Verbinde Claude Code mit einem Befehl. Er öffnet deinen Browser zur Freigabe.",
+  "mcp.copyCommand": "Claude-Code-Befehl kopieren",
+  "mcp.readWrite": "Lesen und schreiben",
+  "mcp.readOnly": "Nur lesen",
+  "mcp.connected": "Verbunden {when}",
+  "mcp.lastActive": "zuletzt aktiv {when}",
+  "mcp.revoke": "Widerrufen",
+  "mcp.revokeTitle": "{name} widerrufen?",
+  "mcp.revokeBody": "Der Zugriff auf diesen Arbeitsbereich endet sofort. Du kannst ihn später wieder verbinden.",
+  "mcp.revokeFailed": "Die App konnte nicht widerrufen werden. Versuch es erneut.",
 };

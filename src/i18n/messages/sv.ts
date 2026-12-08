@@ -392,4 +392,42 @@ export const sv: Dictionary = {
   "oauth.approve": "Godkänn",
   "oauth.notYourWorkspace": "Den arbetsytan är inte din.",
   "oauth.workspaceUnusable": "Den arbetsytan kunde inte användas.",
+  "mcp.tab": "AI-assistenter",
+  "mcp.intro":
+    "Anslut Claude, Cursor eller en annan MCP-klient till arbetsytan. Assistenten loggar in som du, och inget ansluts förrän du godkänner det.",
+  "mcp.serverTitle": "Server-URL",
+  "mcp.serverHelp":
+    "Assistenter kan läsa dina samlingar och poster. Med skrivåtkomst kan de också skapa, redigera och publicera dem, men bara i den arbetsyta du väljer när du godkänner.",
+  "mcp.connectTitle": "Anslut en assistent",
+  "mcp.clientLabel": "Klienter",
+  "mcp.clients.claude-code": "Claude Code",
+  "mcp.clients.cursor": "Cursor",
+  "mcp.clients.claude": "Claude",
+  "mcp.clients.other": "Andra klienter",
+  "mcp.steps.claude-code.before": "Lägg till servern från terminalen:",
+  "mcp.steps.claude-code.after":
+    "Kör sedan /mcp i Claude Code, välj kladdecms och välj Authenticate. Webbläsaren öppnas så att du kan godkänna.",
+  "mcp.steps.cursor.before": "Lägg till detta i ~/.cursor/mcp.json, eller .cursor/mcp.json i ett projekt:",
+  "mcp.steps.cursor.after":
+    "Öppna sedan Cursor Settings → MCP och klicka på Connect bredvid kladdecms. Webbläsaren öppnas så att du kan godkänna.",
+  "mcp.steps.claude.before":
+    "Öppna Settings → Connectors → Add custom connector i claude.ai eller Claude-appen. Döp den till kladdecms och klistra in den här URL:en:",
+  "mcp.steps.claude.after": "Klicka på Add och sedan Connect. Logga in, välj arbetsyta och godkänn.",
+  "mcp.steps.other.before":
+    "Alla klienter som stöder fjärranslutna MCP-servrar över Streamable HTTP med OAuth kan använda server-URL:en ovan.",
+  "mcp.steps.other.after":
+    "För att prova i MCP Inspector, kör detta, välj Streamable HTTP och klistra in server-URL:en:",
+  "mcp.appsTitle": "Anslutna appar",
+  "mcp.appsHelp": "Assistenter du har godkänt för arbetsytan. Återkallar du en loggas den ut direkt.",
+  "mcp.emptyTitle": "Inga assistenter anslutna än",
+  "mcp.emptyBody": "Anslut Claude Code med ett kommando. Det öppnar webbläsaren så att du kan godkänna.",
+  "mcp.copyCommand": "Kopiera Claude Code-kommandot",
+  "mcp.readWrite": "Läsa och skriva",
+  "mcp.readOnly": "Bara läsa",
+  "mcp.connected": "Ansluten {when}",
+  "mcp.lastActive": "senast aktiv {when}",
+  "mcp.revoke": "Återkalla",
+  "mcp.revokeTitle": "Återkalla {name}?",
+  "mcp.revokeBody": "Den förlorar åtkomsten till arbetsytan direkt. Du kan ansluta den igen senare.",
+  "mcp.revokeFailed": "Kunde inte återkalla appen. Försök igen.",
 };
