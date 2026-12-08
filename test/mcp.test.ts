@@ -31,7 +31,28 @@ const claims = (jwt: string) => JSON.parse(atob(jwt.split(".")[1]?.replaceAll("-
 let clientId = "";
 let workspaceId = "";
 
-/** Runs authorization code + PKCE through the real consent screen and returns the token response. */
+/** Approves on the consent screen in the token's workspace and returns the client callback URL. */
+const approve = async (consentUrl: URL) => {
+  const consentPage = await admin.request(`${consentUrl.pathname}${consentUrl.search}`);
+  expect(consentPage.status).toBe(200);
+  const pageHtml = await consentPage.text();
+  expect(pageHtml).toContain("Allow Test agent to use kladde?");
+  expect(pageHtml).toContain(`value="${workspaceId}"`);
+  const oauthQuery = pageHtml.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
+  const approved = await app.request(
+    "/oauth/consent",
+    {
+      method: "POST",
+      headers: { origin, cookie: admin.cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ oauth_query: oauthQuery, workspace: workspaceId, decision: "approve" }).toString(),
+    },
+    env,
+  );
+  expect(approved.status).toBe(302);
+  return new URL(approved.headers.get("location") ?? "");
+};
+
+/** Runs authorization code + PKCE (through the consent screen when consent is not yet stored) and returns the tokens. */
 const authorize = async (scope: string) => {
   const { verifier, challenge } = await pkce();
   const params = new URLSearchParams({
@@ -46,27 +67,8 @@ const authorize = async (scope: string) => {
   });
   const authorized = await admin.request(`/api/auth/oauth2/authorize?${params}`);
   expect(authorized.status).toBe(302);
-  const consentUrl = new URL(authorized.headers.get("location") ?? "", origin);
-  expect(consentUrl.pathname).toBe("/oauth/consent");
-
-  const consentPage = await admin.request(`${consentUrl.pathname}${consentUrl.search}`);
-  expect(consentPage.status).toBe(200);
-  const pageHtml = await consentPage.text();
-  expect(pageHtml).toContain("Allow Test agent to use kladde?");
-  expect(pageHtml).toContain(`value="${workspaceId}"`);
-  const oauthQuery = pageHtml.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
-
-  const approved = await app.request(
-    "/oauth/consent",
-    {
-      method: "POST",
-      headers: { origin, cookie: admin.cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ oauth_query: oauthQuery, workspace: workspaceId, decision: "approve" }).toString(),
-    },
-    env,
-  );
-  expect(approved.status).toBe(302);
-  const callback = new URL(approved.headers.get("location") ?? "");
+  const next = new URL(authorized.headers.get("location") ?? "", origin);
+  const callback = next.pathname === "/oauth/consent" ? await approve(next) : next;
   expect(`${callback.origin}${callback.pathname}`).toBe(redirectUri);
   expect(callback.searchParams.get("state")).toBe("xyz");
   expect(callback.searchParams.get("iss")).toBe(`${origin}/api/auth`);
@@ -87,7 +89,7 @@ const authorize = async (scope: string) => {
   return (await token.json()) as { access_token: string; refresh_token?: string; scope: string; expires_in: number };
 };
 
-const mcpFetch = (url: string | URL, init?: RequestInit) => app.request(String(url), init, env);
+const mcpFetch = async (url: string | URL, init?: RequestInit) => app.request(String(url), init, env);
 
 const connect = async (accessToken: string, mode: "auto" | "legacy") => {
   const client = new Client({ name: "kladde-test", version: "1.0.0" }, { versionNegotiation: { mode } });
@@ -167,7 +169,33 @@ describe("MCP over OAuth", () => {
       env,
     );
     expect(unauthenticated.status).toBe(302);
-    expect(new URL(unauthenticated.headers.get("location") ?? "", origin).pathname).toBe("/oauth/sign-in");
+    const signInUrl = new URL(unauthenticated.headers.get("location") ?? "", origin);
+    expect(signInUrl.pathname).toBe("/oauth/sign-in");
+    const signInPage = await (await app.request(`${signInUrl.pathname}${signInUrl.search}`, {}, env)).text();
+    const signedQuery = signInPage.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
+    const signInForm = (password: string) =>
+      app.request(
+        "/oauth/sign-in",
+        {
+          method: "POST",
+          headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ email: "admin@example.com", password, oauth_query: signedQuery }).toString(),
+        },
+        env,
+      );
+    const wrong = await signInForm("wrong-password");
+    expect(wrong.status).toBe(401);
+    expect(await wrong.text()).toContain("Invalid email or password.");
+    const signedIn = await signInForm("correct-horse-battery");
+    expect(signedIn.status).toBe(302);
+    expect(new URL(signedIn.headers.get("location") ?? "", origin).pathname).toBe("/oauth/consent");
+    expect(signedIn.headers.get("set-cookie")).toContain("session_token=");
+    const crossSite = await app.request(
+      "/oauth/sign-in",
+      { method: "POST", headers: { origin: "https://evil.example" }, body: new URLSearchParams({}) },
+      env,
+    );
+    expect(crossSite.status).toBe(403);
 
     const tokens = await authorize("content:read content:write offline_access");
     expect(tokens.scope.split(" ").sort()).toEqual(["content:read", "content:write", "offline_access"]);
