@@ -242,7 +242,7 @@ function DomainDetails({
 }
 
 function StatusLine({ domain }: { readonly domain: CustomDomain }) {
-  const checked = domain.checkedAt ? `Checked ${timeAgo(domain.checkedAt)}.` : "";
+  const checked = domain.checkedAt ? `Last checked: ${timeAgo(domain.checkedAt)}.` : "";
   if (domain.status === "active") {
     return <p className="m-0 text-fg-muted">Live with a Cloudflare certificate. {checked}</p>;
   }
