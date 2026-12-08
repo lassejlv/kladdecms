@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { CustomDomainSettings } from "../components/custom-domain-settings";
 import { LanguagePicker } from "../components/language-picker";
 import { type McpClient, McpSettings, mcpClients } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
@@ -13,7 +14,7 @@ import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { Route as AppRoute } from "./_app";
 
-type Tab = "account" | "api" | "mcp";
+type Tab = "account" | "api" | "mcp" | "domain";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
@@ -26,20 +27,32 @@ const currentOrigin = createIsomorphicFn()
 export const Route = createFileRoute("/_app/settings")({
   head: pageTitle("nav.settings"),
   validateSearch: (search: Record<string, unknown>): Search => ({
-    tab: search.tab === "api" || search.tab === "mcp" ? search.tab : "account",
+    tab: search.tab === "api" || search.tab === "mcp" || search.tab === "domain" ? search.tab : "account",
     ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
-  loader: async ({ deps }) => ({
-    origin: await currentOrigin(),
-    apps: deps.tab === "mcp" ? await signedIn(api.connectedApps()) : [],
-  }),
+  loader: async ({ deps }) => {
+    const [origin, apps, instance] = await Promise.all([
+      currentOrigin(),
+      deps.tab === "mcp" ? signedIn(api.connectedApps()) : [],
+      api.instance().catch(() => null),
+    ]);
+    return { origin, apps, cloud: instance?.cloud === true };
+  },
   component: Settings,
 });
 
 function Settings() {
-  const { tab } = Route.useSearch();
+  const { tab: requested } = Route.useSearch();
+  const { cloud } = Route.useLoaderData();
   const { t } = useI18n();
+  const tab = requested === "domain" && !cloud ? "account" : requested;
+  const tabs: ReadonlyArray<readonly [Tab, string]> = [
+    ["account", t("settings.account")],
+    ["api", t("nav.publicApi")],
+    ["mcp", t("mcp.tab")],
+    ...(cloud ? ([["domain", t("domain.tab")]] as const) : []),
+  ];
   return (
     <>
       <PageBar>
@@ -48,13 +61,7 @@ function Settings() {
       <div className="min-h-0 flex-1 overflow-y-auto px-12 py-10">
         <div className="mx-auto flex max-w-content flex-col gap-8">
           <nav className="flex gap-5 border-line border-b" aria-label={t("settings.sections")}>
-            {(
-              [
-                ["account", t("settings.account")],
-                ["api", t("nav.publicApi")],
-                ["mcp", t("mcp.tab")],
-              ] as const
-            ).map(([value, label]) => (
+            {tabs.map(([value, label]) => (
               <Link
                 key={value}
                 to="/settings"
@@ -69,7 +76,15 @@ function Settings() {
               </Link>
             ))}
           </nav>
-          {tab === "api" ? <PublicApi /> : tab === "mcp" ? <Assistants /> : <Account />}
+          {tab === "api" ? (
+            <PublicApi />
+          ) : tab === "mcp" ? (
+            <Assistants />
+          ) : tab === "domain" ? (
+            <CustomDomainSettings />
+          ) : (
+            <Account />
+          )}
         </div>
       </div>
     </>

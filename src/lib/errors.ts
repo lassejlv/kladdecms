@@ -50,6 +50,17 @@ export const errorText = (error: unknown, t: Translate): string => {
 export const issueText = (message: string, t: Translate): string => {
   if (t.locale === defaultLocale) return message;
   if (/lowercase slug/i.test(message)) return t("validation.slug");
+  if (/^Enter a hostname/i.test(message)) return t("domain.hostnameRequired");
+  if (/isn't a valid hostname/i.test(message)) return t("domain.hostnameInvalid");
+  if (/without a port or path/i.test(message)) return t("domain.hostnameOnly");
+  if (/already has a custom domain/i.test(message)) return t("domain.onlyOne");
+  const host = /^(?:Cloudflare rejected )?(\S+?)(?::| is reserved| is an apex domain| is already connected)/i.exec(
+    message,
+  );
+  if (host?.[1] && /is reserved/i.test(message)) return t("domain.hostnameReserved", { hostname: host[1] });
+  if (host?.[1] && /is an apex domain/i.test(message)) return t("domain.hostnameApex", { hostname: host[1] });
+  if (host?.[1] && /is already connected/i.test(message)) return t("domain.hostnameTaken", { hostname: host[1] });
+  if (host?.[1] && /^Cloudflare rejected/i.test(message)) return t("domain.cloudflareRejected", { hostname: host[1] });
   if (/field name of letters/i.test(message)) return t("validation.fieldName");
   if (/field names must be unique/i.test(message)) return t("validation.uniqueNames");
   if (/already exists in this collection/i.test(message)) return t("validation.slugTaken");
