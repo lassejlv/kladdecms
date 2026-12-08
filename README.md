@@ -172,6 +172,10 @@ Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<work
 - **Delivery.** Every file is public at `<BETTER_AUTH_URL>/media/<workspace slug>/<media id>/<safe-filename>`; the random id makes it unguessable. Responses carry `Cache-Control: public, max-age=31536000, immutable`, an `ETag` (`If-None-Match` → 304) and `Accept-Ranges` (`Range` → 206, for video). The Worker answers repeat requests from the Cache API, so they touch neither D1 nor R2; the edge copy lives a day, which bounds how long a deleted file keeps resolving in other locations. Every file except PDFs is served with a sandboxing `Content-Security-Policy` and `nosniff`, because uploads share the app's origin. Query strings are ignored (and kept out of the cache key), which leaves `?w=…` free for image transforms later.
 - **Delete.** Removes the row, then the R2 object and the local cache entry. Without `force`, a file that entries use is refused.
 
+## Languages
+
+The admin speaks English, Danish, Swedish, Norwegian Bokmål, German, Dutch, French and Spanish. It starts in the visitor's language (account setting, then cookie, then `Accept-Language`, then country) and anyone can switch in Settings → Account or on the sign-in pages. Dictionaries live in `src/i18n/messages/`; see [src/i18n/GLOSSARY.md](src/i18n/GLOSSARY.md) for how to add a string and the terms each language uses.
+
 ## License
 
 [MIT](LICENSE)
