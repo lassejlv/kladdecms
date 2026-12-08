@@ -1,10 +1,11 @@
 import { and, count, desc, eq, inArray, lt, or, type SQL, sql, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, QuotaExceeded, TooLarge, UnsupportedType, ValidationFailed } from "../api/errors";
-import { collections, entries, media, organization } from "../db/schema";
+import { collections, customDomains, entries, media, organization } from "../db/schema";
 import { decodeCursor, toPage } from "../domain/cursor";
 import type { FieldDefinition, MediaKind } from "../domain/fields";
 import { displayFilename, formatBytes, inspect, kindOf, mediaTypes, safeFilename } from "../domain/media";
+import { mediaPath, mediaUrl, type PublicSite } from "../domain/public-url";
 import { Db } from "./db";
 import { edgeCache, Storage } from "./storage";
 import { Workspace } from "./workspace";
@@ -17,11 +18,10 @@ export type UpdateMedia = typeof UpdateMedia.Type;
 type MediaRow = typeof media.$inferSelect;
 export type MediaItem = ReturnType<ReturnType<typeof toMedia>>;
 
-/** The public URL of a file: /media/<workspace slug>/<id>/<safe filename>. */
-export const mediaPath = (workspaceSlug: string, row: Pick<MediaRow, "id" | "key">) =>
-  `/media/${encodeURIComponent(workspaceSlug)}/${row.id}/${row.key.slice(row.key.lastIndexOf("/") + 1)}`;
+/** The safe filename a file is stored and served under: the last segment of its R2 key. */
+const fileOf = (row: Pick<MediaRow, "key">) => row.key.slice(row.key.lastIndexOf("/") + 1);
 
-const toMedia = (origin: string, workspaceSlug: string) => (row: MediaRow) => ({
+const toMedia = (site: PublicSite) => (row: MediaRow) => ({
   id: row.id,
   filename: row.filename,
   mime: row.mime,
@@ -29,7 +29,7 @@ const toMedia = (origin: string, workspaceSlug: string) => (row: MediaRow) => ({
   width: row.width,
   height: row.height,
   alt: row.alt,
-  url: origin + mediaPath(workspaceSlug, row),
+  url: mediaUrl(site, row.id, fileOf(row)),
   createdAt: row.createdAt.toISOString(),
 });
 
@@ -124,7 +124,7 @@ export class Media extends Context.Service<
     /** The stored object behind a file, for delivery. */
     readonly object: (
       id: string,
-    ) => Effect.Effect<MediaItem & { readonly key: string; readonly path: string }, NotFound>;
+    ) => Effect.Effect<MediaItem & { readonly key: string; readonly path: string; readonly appPath: string }, NotFound>;
     readonly findMany: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<MediaItem>>;
     readonly usage: (id: string) => Effect.Effect<ReadonlyArray<MediaUsage>>;
     readonly upload: (
@@ -142,26 +142,34 @@ export class Media extends Context.Service<
       const workspace = yield* Workspace;
       const inWorkspace = eq(media.organizationId, workspace.id);
 
-      const workspaceSlug =
-        workspace.slug === undefined
-          ? yield* Effect.cached(
-              db
-                .run((d) =>
-                  d
-                    .select({ slug: organization.slug })
-                    .from(organization)
-                    .where(eq(organization.id, workspace.id))
-                    .limit(1),
-                )
-                .pipe(
-                  Effect.orDie,
-                  Effect.map(([row]) => row?.slug ?? ""),
+      /**
+       * Where this workspace's files are public: on a custom-domain request the host itself; otherwise
+       * the slug and the active custom domain, if any, in one read that runs only when a URL is built.
+       */
+      const site = workspace.host
+        ? Effect.succeed<PublicSite>({ origin: storage.origin, slug: workspace.slug ?? "", host: workspace.host })
+        : yield* Effect.cached(
+            db
+              .run((d) =>
+                d
+                  .select({ slug: organization.slug, host: customDomains.hostname })
+                  .from(organization)
+                  .leftJoin(
+                    customDomains,
+                    and(eq(customDomains.organizationId, organization.id), eq(customDomains.status, "active")),
+                  )
+                  .where(eq(organization.id, workspace.id))
+                  .limit(1),
+              )
+              .pipe(
+                Effect.orDie,
+                Effect.map(
+                  ([row]): PublicSite => ({ origin: storage.origin, slug: row?.slug ?? "", host: row?.host ?? null }),
                 ),
-            )
-          : Effect.succeed(workspace.slug);
+              ),
+          );
 
-      const toItems = (rows: ReadonlyArray<MediaRow>) =>
-        workspaceSlug.pipe(Effect.map((slug) => rows.map(toMedia(storage.origin, slug))));
+      const toItems = (rows: ReadonlyArray<MediaRow>) => site.pipe(Effect.map((current) => rows.map(toMedia(current))));
 
       const findRow = (id: string) =>
         db
@@ -186,8 +194,15 @@ export class Media extends Context.Service<
       const object = (id: string) =>
         Effect.gen(function* () {
           const row = yield* findRow(id);
-          const slug = yield* workspaceSlug;
-          return { ...toMedia(storage.origin, slug)(row), key: row.key, path: mediaPath(slug, row) };
+          const current = yield* site;
+          /** The path this request's host serves the file at: no slug on a custom domain, the slug form elsewhere. */
+          const path = mediaPath(workspace.host ? current : { slug: current.slug }, row.id, fileOf(row));
+          return {
+            ...toMedia(current)(row),
+            key: row.key,
+            path,
+            appPath: mediaPath({ slug: current.slug }, row.id, fileOf(row)),
+          };
         });
 
       const usedBytes = db
@@ -419,7 +434,8 @@ export class Media extends Context.Service<
         yield* Effect.promise(() =>
           Promise.all([
             storage.bucket.delete(item.key),
-            edgeCache().delete(new Request(storage.origin + item.path)),
+            edgeCache().delete(new Request(storage.origin + item.appPath)),
+            ...(item.url.startsWith(storage.origin) ? [] : [edgeCache().delete(new Request(item.url))]),
           ]).catch((error) => console.error("Media cleanup failed", item.key, error)),
         );
       });

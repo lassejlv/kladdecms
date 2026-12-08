@@ -3,6 +3,7 @@ import { isCloudInstance } from "../services/auth";
 import { workspaceForHost } from "../services/custom-domains";
 import { createDb } from "../services/db";
 import type { AppEnv } from "./handler";
+import { serveMedia } from "./routes/delivery";
 import { publicApi } from "./routes/public";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -28,8 +29,8 @@ export const isCustomHost = (env: Env, hostname: string) => {
 
 /**
  * The public content API of one workspace at the root of its custom domain (/entries, /entries/:id,
- * /collections/:collection/entries/:slug): the same handlers and cache headers as /api/v1/w/:workspace.
- * Nothing else answers here. Unknown, pending and failed hosts get a plain 404.
+ * /collections/:collection/entries/:slug), with the same handlers and cache headers as /api/v1/w/:workspace,
+ * plus its media at /media/:id/:filename. Nothing else answers here. Unknown, pending and failed hosts get a plain 404.
  */
 export const customHostApi = new Hono<AppEnv>()
   .use(async (c, next) => {
@@ -38,6 +39,7 @@ export const customHostApi = new Hono<AppEnv>()
     c.set("hostWorkspace", workspace);
     return next();
   })
+  .get("/media/:id/:filename", serveMedia)
   .route("/", publicApi)
   .notFound(notFound)
   .onError((error) => {

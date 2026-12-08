@@ -342,9 +342,3 @@ export async function signedIn<T>(promise: Promise<T>): Promise<T> {
     throw error;
   }
 }
-
-/** Base path of the public read API, scoped to the active workspace when the instance has tenancy. */
-export const publicApiBase = (session: Session) => {
-  const active = session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId);
-  return active ? `/api/v1/w/${active.slug}` : "/api/v1";
-};

@@ -6,9 +6,9 @@ import { type McpClient, McpSettings, mcpClients, mcpCopy } from "../components/
 import { BarTitle, PageBar } from "../components/page-bar";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
-import { ApiError, api, publicApiBase, signedIn } from "../lib/api";
+import { ApiError, api, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
-import { Route as AppRoute } from "./_app";
+import { Route as AppRoute, usePublicApi } from "./_app";
 
 type Tab = "account" | "api" | "mcp" | "domain";
 interface Search {
@@ -214,9 +214,9 @@ function Account() {
 }
 
 function PublicApi() {
-  const { session, collections } = AppRoute.useLoaderData();
+  const { collections } = AppRoute.useLoaderData();
   const { origin } = Route.useLoaderData();
-  const base = `${origin}${publicApiBase(session)}`;
+  const { base, appBase, domain } = usePublicApi(origin);
   const example = collections[0]?.slug ?? "posts";
   const endpoints = [
     ["GET", "/entries?collection=:collection&limit=20&cursor=:cursor", "Published entries, newest first"],
@@ -232,6 +232,19 @@ function PublicApi() {
         description="Published entries are public and need no key. Responses are cached at the edge for 60 seconds."
       >
         <CodeLine value={base} />
+        {base !== appBase ? (
+          <p className="m-0 flex min-w-0 items-baseline gap-2 text-fg-muted">
+            <span className="shrink-0">Also available at</span>
+            <code className="min-w-0 truncate font-mono text-xs">{appBase}</code>
+          </p>
+        ) : domain ? (
+          <p className="m-0 text-fg-muted">
+            {domain.hostname} isn't live yet.{" "}
+            <Link to="/settings" search={{ tab: "domain" }} className="text-fg underline decoration-fg/30">
+              Check its status
+            </Link>
+          </p>
+        ) : null}
       </Section>
       <Section title="Endpoints">
         <div className="rounded-shell bg-ground p-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
