@@ -8,8 +8,8 @@ import * as schema from "../db/schema";
 import { createDb } from "./db";
 
 /**
- * Better Auth for admin users (email + password). Sign-up is open only until the first
- * user exists; that user is the first admin. Further admins need an invite flow (not built yet).
+ * Better Auth for admin users (email + password). Sign-up only accepts ADMIN_EMAIL and only
+ * until the first user exists; that user is the admin. Further admins need an invite flow (not built yet).
  */
 export const createAuth = (env: Env) => {
   const db = createDb(env.DB);
@@ -22,7 +22,10 @@ export const createAuth = (env: Env) => {
     databaseHooks: {
       user: {
         create: {
-          before: async () => {
+          before: async (user) => {
+            if (user.email.toLowerCase() !== env.ADMIN_EMAIL.trim().toLowerCase()) {
+              throw new APIError("FORBIDDEN", { message: "Sign-up is restricted to the configured admin email" });
+            }
             const [row] = await db.select({ users: count() }).from(schema.user);
             if ((row?.users ?? 0) > 0) {
               throw new APIError("FORBIDDEN", { message: "Sign-up is closed" });

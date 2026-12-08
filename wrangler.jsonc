@@ -5,15 +5,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/server.ts",
   "observability": { "enabled": true },
-  "secrets": { "required": ["BETTER_AUTH_SECRET"] },
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "ADMIN_EMAIL"] },
   "vars": {
-    "BETTER_AUTH_URL": "http://localhost:5173"
+    "BETTER_AUTH_URL": "https://kladdecms.lassejlv.workers.dev"
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "kladdecms",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d841598d-35a6-4dd1-97fb-2963b01fe8d3",
       "migrations_dir": "drizzle"
     }
   ]
