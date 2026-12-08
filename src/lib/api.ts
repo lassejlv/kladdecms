@@ -1,7 +1,9 @@
 import { redirect } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import type { FieldDefinition, MediaKind } from "../domain/fields";
+import type { Snapshot } from "../domain/history";
 import { mimeOf } from "../domain/media";
+import type { DocPlan, Resolutions } from "../domain/merge";
 
 export type { FieldDefinition, MediaKind };
 export type FieldType = FieldDefinition["type"];
@@ -125,6 +127,53 @@ export interface PreviewToken {
   readonly name: string;
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
+}
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+export type ChangeRequestStatus = "open" | "merged" | "closed";
+
+export interface ChangeRequestSummary {
+  readonly number: number;
+  readonly title: string;
+  readonly status: ChangeRequestStatus;
+  readonly branch: string;
+  readonly branchExists: boolean;
+  readonly author: Person | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly mergedAt: string | null;
+  readonly comments: number;
+  readonly approvals: ReadonlyArray<Person>;
+}
+
+/** One document in a change request, as the server planned its merge (see domain/merge). */
+export type ChangeRequestDoc = DocPlan & {
+  readonly base: Snapshot | undefined;
+  readonly mainMoved: boolean;
+  readonly collection: {
+    readonly id: string;
+    readonly slug: string;
+    readonly name: string;
+    readonly fields: ReadonlyArray<FieldDefinition>;
+  } | null;
+};
+
+export interface ChangeRequest extends ChangeRequestSummary {
+  readonly description: string;
+  readonly mergedBy: Person | null;
+  readonly events: ReadonlyArray<{
+    readonly id: string;
+    readonly kind: "comment" | "approve" | "merge" | "close" | "reopen";
+    readonly body: string;
+    readonly author: Person | null;
+    readonly createdAt: string;
+  }>;
+  readonly docs: ReadonlyArray<ChangeRequestDoc>;
+  readonly unresolved: number;
 }
 
 export interface AdminUser {
@@ -316,6 +365,21 @@ export const api = {
   createPreviewToken: (name: string) =>
     request<PreviewToken & { readonly token: string }>(`${admin}/preview-tokens`, { method: "POST", body: { name } }),
   revokePreviewToken: (id: string) => request<void>(`${admin}/preview-tokens/${enc(id)}`, { method: "DELETE" }),
+  changeRequests: (status: ChangeRequestStatus = "open") =>
+    request<{ data: ReadonlyArray<ChangeRequestSummary> }>(`${admin}/change-requests?status=${status}`).then(
+      (r) => r.data,
+    ),
+  changeRequest: (number: number) => request<ChangeRequest>(`${admin}/change-requests/${number}`),
+  openChangeRequest: (input: { readonly branch: string; readonly title: string; readonly description?: string }) =>
+    request<ChangeRequestSummary>(`${admin}/change-requests`, { method: "POST", body: input }),
+  commentOnChangeRequest: (number: number, body: string) =>
+    request<void>(`${admin}/change-requests/${number}/comments`, { method: "POST", body: { body } }),
+  approveChangeRequest: (number: number) =>
+    request<void>(`${admin}/change-requests/${number}/approve`, { method: "POST" }),
+  setChangeRequestOpen: (number: number, open: boolean) =>
+    request<void>(`${admin}/change-requests/${number}/${open ? "reopen" : "close"}`, { method: "POST" }),
+  mergeChangeRequest: (number: number, resolutions: Resolutions) =>
+    request<ChangeRequest>(`${admin}/change-requests/${number}/merge`, { method: "POST", body: { resolutions } }),
   restoreEntry: (id: string, commit: string) =>
     request<Entry>(`${admin}/entries/${enc(id)}/restore`, { method: "POST", body: { commit } }),
   restoreCollection: (slug: string, commit: string) =>

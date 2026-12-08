@@ -13,6 +13,7 @@ import {
   LogOutIcon,
   PlugIcon,
   PlusIcon,
+  PullRequestIcon,
   SearchIcon,
   SettingsIcon,
 } from "./icons";
@@ -83,11 +84,13 @@ export function Sidebar({
   session,
   collections,
   branches,
+  openRequests,
   onSearch,
 }: {
   readonly session: Session;
   readonly collections: ReadonlyArray<Collection>;
   readonly branches: { readonly data: ReadonlyArray<BranchSummary>; readonly current: Branch | null };
+  readonly openRequests: number;
   readonly onSearch: () => void;
 }) {
   const params = useParams({ strict: false }) as { collection?: string };
@@ -116,6 +119,16 @@ export function Sidebar({
       <Link to="/media" className={rowClass} activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}>
         <ImageIcon />
         {t("nav.media")}
+      </Link>
+      <Link
+        to="/change-requests"
+        search={{ status: "open" }}
+        className={rowClass}
+        activeProps={{ className: "bg-fill-selected text-fg [&_svg]:text-fg" }}
+      >
+        <PullRequestIcon />
+        <span className="min-w-0 flex-1 truncate">{t("nav.changeRequests")}</span>
+        {openRequests > 0 ? <span className="shrink-0 text-fg-subtle text-xs tabular-nums">{openRequests}</span> : null}
       </Link>
       <div className="flex items-center justify-between pt-2 pr-1 pb-1 pl-2">
         <span className="font-medium text-fg-subtle text-xs">{t("nav.collections")}</span>

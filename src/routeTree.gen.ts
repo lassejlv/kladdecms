@@ -18,6 +18,8 @@ import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppMediaRouteImport } from './routes/_app.media'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppChangeRequestsIndexRouteImport } from './routes/_app.change-requests.index'
+import { Route as AppChangeRequestsNumberRouteImport } from './routes/_app.change-requests.$number'
 import { Route as AppCollectionsNewRouteImport } from './routes/_app.collections.new'
 import { Route as AppCollectionsCollectionIndexRouteImport } from './routes/_app.collections.$collection.index'
 import { Route as AppCollectionsCollectionSchemaRouteImport } from './routes/_app.collections.$collection.schema'
@@ -68,6 +70,16 @@ const AppMediaRoute = AppMediaRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChangeRequestsIndexRoute = AppChangeRequestsIndexRouteImport.update({
+  id: '/change-requests/',
+  path: '/change-requests/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppChangeRequestsNumberRoute = AppChangeRequestsNumberRouteImport.update({
+  id: '/change-requests/$number',
+  path: '/change-requests/$number',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCollectionsNewRoute = AppCollectionsNewRouteImport.update({
@@ -121,7 +133,9 @@ export interface FileRoutesByFullPath {
   '/verify-email': typeof VerifyEmailRoute
   '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
+  '/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/collections/new': typeof AppCollectionsNewRoute
+  '/change-requests/': typeof AppChangeRequestsIndexRoute
   '/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
   '/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
   '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
@@ -138,7 +152,9 @@ export interface FileRoutesByTo {
   '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
+  '/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/collections/new': typeof AppCollectionsNewRoute
+  '/change-requests': typeof AppChangeRequestsIndexRoute
   '/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
   '/collections/$collection': typeof AppCollectionsCollectionIndexRoute
   '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
@@ -157,7 +173,9 @@ export interface FileRoutesById {
   '/_app/media': typeof AppMediaRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/_app/collections/new': typeof AppCollectionsNewRoute
+  '/_app/change-requests/': typeof AppChangeRequestsIndexRoute
   '/_app/collections/$collection/schema': typeof AppCollectionsCollectionSchemaRoute
   '/_app/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
   '/_app/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
@@ -176,7 +194,9 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/media'
     | '/settings'
+    | '/change-requests/$number'
     | '/collections/new'
+    | '/change-requests/'
     | '/collections/$collection/schema'
     | '/collections/$collection/'
     | '/collections/$collection/entries/$id'
@@ -193,7 +213,9 @@ export interface FileRouteTypes {
     | '/media'
     | '/settings'
     | '/'
+    | '/change-requests/$number'
     | '/collections/new'
+    | '/change-requests'
     | '/collections/$collection/schema'
     | '/collections/$collection'
     | '/collections/$collection/entries/$id'
@@ -211,7 +233,9 @@ export interface FileRouteTypes {
     | '/_app/media'
     | '/_app/settings'
     | '/_app/'
+    | '/_app/change-requests/$number'
     | '/_app/collections/new'
+    | '/_app/change-requests/'
     | '/_app/collections/$collection/schema'
     | '/_app/collections/$collection/'
     | '/_app/collections/$collection/entries/$id'
@@ -294,6 +318,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/change-requests/': {
+      id: '/_app/change-requests/'
+      path: '/change-requests'
+      fullPath: '/change-requests/'
+      preLoaderRoute: typeof AppChangeRequestsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/change-requests/$number': {
+      id: '/_app/change-requests/$number'
+      path: '/change-requests/$number'
+      fullPath: '/change-requests/$number'
+      preLoaderRoute: typeof AppChangeRequestsNumberRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/collections/new': {
       id: '/_app/collections/new'
       path: '/collections/new'
@@ -350,7 +388,9 @@ interface AppRouteChildren {
   AppMediaRoute: typeof AppMediaRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppChangeRequestsNumberRoute: typeof AppChangeRequestsNumberRoute
   AppCollectionsNewRoute: typeof AppCollectionsNewRoute
+  AppChangeRequestsIndexRoute: typeof AppChangeRequestsIndexRoute
   AppCollectionsCollectionSchemaRoute: typeof AppCollectionsCollectionSchemaRoute
   AppCollectionsCollectionIndexRoute: typeof AppCollectionsCollectionIndexRoute
   AppCollectionsCollectionEntriesIdRoute: typeof AppCollectionsCollectionEntriesIdRoute
@@ -363,7 +403,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppMediaRoute: AppMediaRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppChangeRequestsNumberRoute: AppChangeRequestsNumberRoute,
   AppCollectionsNewRoute: AppCollectionsNewRoute,
+  AppChangeRequestsIndexRoute: AppChangeRequestsIndexRoute,
   AppCollectionsCollectionSchemaRoute: AppCollectionsCollectionSchemaRoute,
   AppCollectionsCollectionIndexRoute: AppCollectionsCollectionIndexRoute,
   AppCollectionsCollectionEntriesIdRoute:
