@@ -17,6 +17,7 @@ export { FolderPlusIcon } from "./FolderPlusIcon";
 export { GlobeIcon } from "./GlobeIcon";
 export { HashtagIcon } from "./HashtagIcon";
 export { HeadingIcon } from "./HeadingIcon";
+export { HistoryIcon } from "./HistoryIcon";
 export { ImageIcon } from "./ImageIcon";
 export { ItalicIcon } from "./ItalicIcon";
 export { LayersIcon } from "./LayersIcon";

@@ -23,6 +23,8 @@ import { Route as AppCollectionsCollectionIndexRouteImport } from './routes/_app
 import { Route as AppCollectionsCollectionSchemaRouteImport } from './routes/_app.collections.$collection.schema'
 import { Route as AppCollectionsCollectionEntriesIdRouteImport } from './routes/_app.collections.$collection.entries.$id'
 import { Route as AppCollectionsCollectionEntriesNewRouteImport } from './routes/_app.collections.$collection.entries.new'
+import { Route as AppCollectionsCollectionSchemaHistoryRouteImport } from './routes/_app.collections.$collection.schema_.history'
+import { Route as AppCollectionsCollectionEntriesIdHistoryRouteImport } from './routes/_app.collections.$collection.entries.$id_.history'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -97,6 +99,18 @@ const AppCollectionsCollectionEntriesNewRoute =
     path: '/collections/$collection/entries/new',
     getParentRoute: () => AppRoute,
   } as any)
+const AppCollectionsCollectionSchemaHistoryRoute =
+  AppCollectionsCollectionSchemaHistoryRouteImport.update({
+    id: '/collections/$collection/schema_/history',
+    path: '/collections/$collection/schema/history',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCollectionsCollectionEntriesIdHistoryRoute =
+  AppCollectionsCollectionEntriesIdHistoryRouteImport.update({
+    id: '/collections/$collection/entries/$id_/history',
+    path: '/collections/$collection/entries/$id/history',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -112,6 +126,8 @@ export interface FileRoutesByFullPath {
   '/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
   '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
   '/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
+  '/collections/$collection/schema/history': typeof AppCollectionsCollectionSchemaHistoryRoute
+  '/collections/$collection/entries/$id/history': typeof AppCollectionsCollectionEntriesIdHistoryRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
@@ -127,6 +143,8 @@ export interface FileRoutesByTo {
   '/collections/$collection': typeof AppCollectionsCollectionIndexRoute
   '/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
   '/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
+  '/collections/$collection/schema/history': typeof AppCollectionsCollectionSchemaHistoryRoute
+  '/collections/$collection/entries/$id/history': typeof AppCollectionsCollectionEntriesIdHistoryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -144,6 +162,8 @@ export interface FileRoutesById {
   '/_app/collections/$collection/': typeof AppCollectionsCollectionIndexRoute
   '/_app/collections/$collection/entries/$id': typeof AppCollectionsCollectionEntriesIdRoute
   '/_app/collections/$collection/entries/new': typeof AppCollectionsCollectionEntriesNewRoute
+  '/_app/collections/$collection/schema_/history': typeof AppCollectionsCollectionSchemaHistoryRoute
+  '/_app/collections/$collection/entries/$id_/history': typeof AppCollectionsCollectionEntriesIdHistoryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -161,6 +181,8 @@ export interface FileRouteTypes {
     | '/collections/$collection/'
     | '/collections/$collection/entries/$id'
     | '/collections/$collection/entries/new'
+    | '/collections/$collection/schema/history'
+    | '/collections/$collection/entries/$id/history'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -176,6 +198,8 @@ export interface FileRouteTypes {
     | '/collections/$collection'
     | '/collections/$collection/entries/$id'
     | '/collections/$collection/entries/new'
+    | '/collections/$collection/schema/history'
+    | '/collections/$collection/entries/$id/history'
   id:
     | '__root__'
     | '/_app'
@@ -192,6 +216,8 @@ export interface FileRouteTypes {
     | '/_app/collections/$collection/'
     | '/_app/collections/$collection/entries/$id'
     | '/_app/collections/$collection/entries/new'
+    | '/_app/collections/$collection/schema_/history'
+    | '/_app/collections/$collection/entries/$id_/history'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -303,6 +329,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCollectionsCollectionEntriesNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/collections/$collection/schema_/history': {
+      id: '/_app/collections/$collection/schema_/history'
+      path: '/collections/$collection/schema/history'
+      fullPath: '/collections/$collection/schema/history'
+      preLoaderRoute: typeof AppCollectionsCollectionSchemaHistoryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/collections/$collection/entries/$id_/history': {
+      id: '/_app/collections/$collection/entries/$id_/history'
+      path: '/collections/$collection/entries/$id/history'
+      fullPath: '/collections/$collection/entries/$id/history'
+      preLoaderRoute: typeof AppCollectionsCollectionEntriesIdHistoryRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -315,6 +355,8 @@ interface AppRouteChildren {
   AppCollectionsCollectionIndexRoute: typeof AppCollectionsCollectionIndexRoute
   AppCollectionsCollectionEntriesIdRoute: typeof AppCollectionsCollectionEntriesIdRoute
   AppCollectionsCollectionEntriesNewRoute: typeof AppCollectionsCollectionEntriesNewRoute
+  AppCollectionsCollectionSchemaHistoryRoute: typeof AppCollectionsCollectionSchemaHistoryRoute
+  AppCollectionsCollectionEntriesIdHistoryRoute: typeof AppCollectionsCollectionEntriesIdHistoryRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -328,6 +370,10 @@ const AppRouteChildren: AppRouteChildren = {
     AppCollectionsCollectionEntriesIdRoute,
   AppCollectionsCollectionEntriesNewRoute:
     AppCollectionsCollectionEntriesNewRoute,
+  AppCollectionsCollectionSchemaHistoryRoute:
+    AppCollectionsCollectionSchemaHistoryRoute,
+  AppCollectionsCollectionEntriesIdHistoryRoute:
+    AppCollectionsCollectionEntriesIdHistoryRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

@@ -143,6 +143,34 @@ test("the command palette jumps to an entry", async ({ page }) => {
   await expect(page.getByLabel("Title")).toHaveValue("Blåbærgrød på Færøerne");
 });
 
+test("history lists each version, diffs it and restores an earlier one", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("link", { name: /Blåbærgrød på Færøerne/ }).first().click();
+  await page.getByLabel("Rating").fill("5");
+  await page.getByRole("button", { name: "Update" }).click();
+  await expect(page.getByRole("button", { name: "Update" })).toBeDisabled();
+
+  const inspector = page.getByRole("complementary", { name: "Entry properties" });
+  await expect(inspector.getByRole("link", { name: /Edited Rating/ })).toBeVisible();
+  await inspector.getByRole("link", { name: "View all history" }).click();
+  await expect(page).toHaveURL(/\/history$/);
+
+  const versions = page.getByRole("navigation", { name: "Versions" });
+  await expect(versions.getByRole("button")).toHaveText([/Edited Rating.*Current/, /Published/, /Created/]);
+  await expect(page.getByRole("heading", { name: "Rating", exact: true })).toBeVisible();
+  await expect(page.locator("del")).toHaveText("4");
+  await expect(page.locator("ins")).toHaveText("5");
+
+  await versions.getByRole("button", { name: /Published/ }).click();
+  await expect(page.getByRole("heading", { name: "Status", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Restore this version" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Restore this version" }).click();
+
+  await expect(page).toHaveURL(/\/entries\/[^/]+$/);
+  await expect(page.getByLabel("Rating")).toHaveValue("4");
+  await expect(inspector.getByRole("link", { name: /Restored/ })).toBeVisible();
+});
+
 test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {
   const target = "customers.kladdecms.com";
   type Domain = { id: string; hostname: string; status: string; [key: string]: unknown };

@@ -16,6 +16,7 @@ import {
   ChevronRightIcon,
   FileTextIcon,
   HashtagIcon,
+  HistoryIcon,
   ImageIcon,
   LinkIcon,
   PlusIcon,
@@ -26,7 +27,7 @@ import {
 import { BarTitle, PageBar } from "./page-bar";
 import { lineFor, type SaveState, SaveStateLine } from "./save-state";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
+import { Button, buttonClass } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
 import { Field, Input, InputGroup } from "./ui/field";
 import { Menu, MenuItem, MenuLabel } from "./ui/menu";
@@ -273,6 +274,16 @@ export function SchemaEditor({
               <Button variant="ghost-muted" onClick={discard}>
                 {t("editor.discard")}
               </Button>
+            ) : null}
+            {collection ? (
+              <Link
+                to="/collections/$collection/schema/history"
+                params={{ collection: collection.slug }}
+                className={buttonClass({ variant: "neutral" }, "no-underline")}
+              >
+                <HistoryIcon />
+                {t("history.title")}
+              </Link>
             ) : null}
             <Button
               type="submit"

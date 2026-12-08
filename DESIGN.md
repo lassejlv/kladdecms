@@ -396,6 +396,14 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 3. Inspector 320px: Status, Slug, Author, Publish date, Tags, Created; then History (version, who, when; click to compare); danger-ghost "Delete entry" at the bottom.
 4. Autosave every few seconds; ⌘S saves now; leaving with unsaved changes asks via dialog.
 
+### History (/collections/:id/entries/:entryId/history, /collections/:id/schema/history)
+
+1. Bar: breadcrumb Collection › Entry (or Schema) › History; one primary "Restore this version" only when an older version is selected, behind a confirm dialog that says what changes (a published entry's API response changes at once).
+2. Versions column on the left, 320px (`w-inspector`), `border-r border-line`, padding 8: rows `rounded-item` padding 8px 10px, the label (message, or one written from what changed: "Edited Title and Body", "Published") 14px `text-fg` truncating, then 12px `text-fg-subtle` meta "Author · 4 min ago · 3f2a1b9" (short id in mono). Selected row `bg-fill-selected`; the newest carries a neutral "Current" badge.
+3. Diff column: the 672px content column. Header: the label at 18/28 weight 500, a 14px muted line with author, full date and short id, then "Compared with" and a sm select (previous version by default, or any other version).
+4. One block per changed field: the label 14/20 weight 500 with an Added / Removed / Moved sm badge, over a `bg-ground rounded-card` box with an inset 1px `line`, padding 12px 16px. Text and slug: inline word diff, deletions struck through. Markdown: line diff with a 24px `+`/`−` gutter, line tints `diff-inserted-line`/`diff-removed-line` and word highlights `diff-inserted`/`diff-removed` inside them, unchanged runs folded to two lines of context ("12 unchanged lines", 12px subtle). Other values: old → new as `del`/`ins` chips. Unchanged fields are not shown.
+5. The entry inspector has a History section between the dates and API: the three newest versions as the same rows (each opens History on it) and a "View all history" link. The schema bar has a neutral "History" button.
+
 ### Settings pages (Schema, API keys, Webhooks, Members)
 
 Same shell. Bar title 14/20 weight 500. Content in the 672px column with 20/28 weight 500 section titles and dualtone cards for lists (API keys, webhooks, fields). Revoke and delete per row are danger-ghost; "Delete collection" at the end of the schema page is solid danger.
@@ -421,7 +429,7 @@ The Paper kit is a dashboard kit for an AI-visibility product; these CMS pieces 
 | Breadcrumbs                                                  | Missing                                               | Bar breadcrumb above                                                                           |
 | Underline tabs                                               | Missing                                               | Specified above                                                                                |
 | Side sheet (mobile nav, quick edit)                          | Missing                                               | Dialog surface anchored right, width 400                                                       |
-| Version diff / history compare                               | Missing                                               | Diff colours from Cursor: inserted #14C16F24, removed #FE324138                                |
+| Version diff / history compare                               | Missing                                               | Built: see History below. Tokens `diff-inserted`/`diff-removed` (+ `-line` tints)              |
 | Schema field builder (drag reorder)                          | Missing                                               | Card rows with a grip icon, 40px rows                                                          |
 | Pagination standalone                                        | Inside table only                                     | Reuse the table footer                                                                         |
 | Skeleton                                                     | Shimmer only                                          | `bg-fill` bars                                                                                 |
