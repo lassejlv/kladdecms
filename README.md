@@ -102,9 +102,9 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 
 The Deploy to Cloudflare button at the top does all of this: it creates the D1 database and R2 bucket from `wrangler.jsonc`, prompts for the two secrets (described in `package.json` → `cloudflare.bindings`), and sets up Workers Builds with `npm run build` as the build command and `npm run deploy` (D1 migrations, then `wrangler deploy`) as the deploy command, so every push to your copy redeploys it. By hand, on D1 (for Postgres, see "Self-hosting on PostgreSQL"):
 
-1. `wrangler d1 create kladde` and put the returned `database_id` in `wrangler.jsonc`; `wrangler r2 bucket create kladde-media` (or change `bucket_name`).
-2. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
-3. `bun run build && bun run deploy`.
+1. `wrangler d1 create kladde` and put the returned `database_id` in `wrangler.jsonc`. The R2 bucket (`bucket_name`) is created on the first deploy.
+2. `cp .dev.vars.example .dev.vars` and set `ADMIN_EMAIL` and `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+3. `bun run build && bun run deploy --secrets-file .dev.vars`. A Worker that doesn't exist yet can't take `wrangler secret put`, so the first deploy brings its secrets along; later deploys are `bun run build && bun run deploy`.
 4. Open the Worker's workers.dev URL and sign up with `ADMIN_EMAIL`.
 
 What the template leaves out, and how to add it:
