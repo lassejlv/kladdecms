@@ -1,4 +1,6 @@
 export const APP_URL = "https://app.kladdecms.com";
+export const SIGN_UP_URL = `${APP_URL}/sign-in?mode=sign-up`;
+export const BILLING_URL = `${APP_URL}/settings?tab=billing`;
 export const MCP_URL = `${APP_URL}/mcp`;
 export const REPO_URL = "https://github.com/lassejlv/kladdecms";
 export const DOCS_URL = `${REPO_URL}#readme`;

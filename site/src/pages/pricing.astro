@@ -1,0 +1,746 @@
+---
+import PricingScript from "../components/PricingScript.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import ArrowRightIcon from "../icons/arrow-right.svg";
+import CheckIcon from "../icons/check.svg";
+import PlusIcon from "../icons/plus.svg";
+import Base from "../layouts/Base.astro";
+import { BILLING_URL, LICENSE_URL, SELF_HOST_URL, SIGN_UP_URL } from "../lib/links";
+import { count, PLANS, PRO_PRICES, plans, size } from "../lib/plans";
+
+const usd = (minor: number) => `$${minor / 100}`;
+const cta = {
+  free: { label: "Start free", href: SIGN_UP_URL, primary: false },
+  pro: { label: "Upgrade to Pro", href: BILLING_URL, primary: true },
+};
+
+type Cell = boolean | string;
+const both = (value: Cell): [Cell, Cell] => [value, value];
+const compare: ReadonlyArray<{ group: string; rows: ReadonlyArray<[string, [Cell, Cell]]> }> = [
+  {
+    group: "Content",
+    rows: [
+      ["Entries", [count(PLANS.free.entries), count(PLANS.pro.entries)]],
+      ["Typed collections, drafts and publishing", both(true)],
+      ["History and restore", both(true)],
+    ],
+  },
+  { group: "Media", rows: [["Media storage", [size(PLANS.free.storageBytes), size(PLANS.pro.storageBytes)]]] },
+  {
+    group: "API and MCP",
+    rows: [
+      ["Public API requests per month", [count(PLANS.free.requests), count(PLANS.pro.requests)]],
+      ["Custom domain for the content API", [PLANS.free.customDomains > 0 && String(PLANS.free.customDomains), PLANS.pro.customDomains > 0 && String(PLANS.pro.customDomains)]],
+      ["MCP server for Claude and Cursor", both(true)],
+    ],
+  },
+  {
+    group: "Version control",
+    rows: [
+      ["Branches", [PLANS.free.branches, PLANS.pro.branches]],
+      ["Change requests with review and merge", [PLANS.free.branches, PLANS.pro.branches]],
+      ["Preview tokens for drafts", [PLANS.free.branches, PLANS.pro.branches]],
+    ],
+  },
+  {
+    group: "Admin and support",
+    rows: [
+      ["Admin in 8 languages", both(true)],
+      ["Support", ["GitHub issues", "Email"]],
+    ],
+  },
+];
+
+const faq = [
+  {
+    q: "What counts as an API request?",
+    a: "Every request to the public content API, on app.kladdecms.com or your custom domain, whatever the response and even when it is served from the edge cache. Requests from the admin, the MCP server and media file downloads don't count. The count resets on the 1st of each month (UTC).",
+  },
+  {
+    q: "What happens when I reach a limit?",
+    a: "Limits are hard caps, so there is never an overage charge. At the entry or storage limit you can still read and edit everything, but you can't add entries or files until you upgrade or make room. Past the request limit the public API answers 429 until the 1st of next month, or until you upgrade, which lifts the limit within about two minutes.",
+  },
+  {
+    q: "What happens if I downgrade to Free?",
+    a: "Nothing is deleted. Your custom domain keeps serving until the paid period ends. Branches and change requests stay readable and can still be merged or closed, existing preview tokens keep working, and only new branches and preview tokens need Pro again. A workspace over Free's limits keeps working but can't add more until it is under them.",
+  },
+  {
+    q: "How is VAT handled?",
+    a: "Polar is our merchant of record: it charges your card, works out and collects VAT or sales tax for your country, and sends the receipts. Prices are shown without VAT and the tax is added and itemised at checkout, so a Danish customer pays 75 kr plus 25% moms. Businesses with a valid VAT number get the reverse charge.",
+  },
+  {
+    q: "Which currency do I pay in?",
+    a: "Denmark pays in kroner, the rest of the EU and EEA in euro, and everyone else in US dollars. The prices are set in each currency, not converted, and you can pick another currency on this page or at checkout.",
+  },
+  {
+    q: "How do I cancel?",
+    a: "Open Settings → Plan & billing in the app and manage your subscription there, where you also switch between monthly and yearly and download invoices. Pro stays active until the end of the period you paid for, then the workspace moves to Free.",
+  },
+  {
+    q: "Can I export my data?",
+    a: "There is no export button yet. Every collection, entry (drafts included) and media file is readable through the admin API and the MCP server, and media files download from their own URLs.",
+  },
+  {
+    q: "Can I self-host instead?",
+    a: "Yes. kladde is MIT licensed and runs on Workers with D1 or Postgres in your own Cloudflare account. A self-hosted instance has no plans and no limits beyond its own config, and you only pay Cloudflare.",
+  },
+];
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "kladdecms",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Web",
+  url: "https://kladdecms.com/pricing",
+  offers: [
+    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD" },
+    { "@type": "Offer", name: "Pro, monthly", price: String(PRO_PRICES.usd.month / 100), priceCurrency: "USD" },
+    { "@type": "Offer", name: "Pro, yearly", price: String(PRO_PRICES.usd.year / 100), priceCurrency: "USD" },
+  ],
+};
+---
+
+<Base
+  title="Pricing · kladdecms"
+  description={`Free for small sites. Pro is $${PRO_PRICES.usd.month / 100} a month per workspace for ${count(PLANS.pro.entries)} entries, ${size(PLANS.pro.storageBytes)} of media, a custom domain and version control. Hard limits, no overage, and self-hosting is free.`}
+  path="/pricing"
+>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+  <SiteHeader />
+  <main>
+    <section class="hero container" aria-labelledby="pricing-title">
+      <div class="copy">
+        <h1 id="pricing-title">Start free, pay when a workspace grows</h1>
+        <p class="lede">
+          Plans are per workspace. Limits are hard caps with a prompt to upgrade, so there is never a surprise bill.
+        </p>
+      </div>
+      <div class="switches">
+        <div class="segmented" role="group" aria-label="Billing period">
+          <button type="button" data-interval="month" aria-pressed="true">Monthly</button>
+          <button type="button" data-interval="year" aria-pressed="false">
+            Yearly <span class="save">2 months free</span>
+          </button>
+        </div>
+        <div class="segmented" role="group" aria-label="Currency" data-currency-switch>
+          <button type="button" data-currency="usd" aria-pressed="true">USD</button>
+          <button type="button" data-currency="eur" aria-pressed="false">EUR</button>
+          <button type="button" data-currency="dkk" aria-pressed="false">DKK</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="container plans" aria-label="Plans">
+      {
+        plans.map((plan) => (
+          <article class:list={["shell", "plan", { pro: cta[plan.id].primary }]}>
+            <div class="plan-head">
+              <h2>{plan.name}</h2>
+              <p>{plan.lede}</p>
+            </div>
+            <div class="inner">
+              <p class="price month">
+                <span class="amount tnum" data-price={JSON.stringify(plan.month)}>{usd(plan.month.usd)}</span>
+                <span class="per">per month</span>
+              </p>
+              <p class="price year">
+                <span class="amount tnum" data-price={JSON.stringify(plan.year)}>{usd(plan.year.usd)}</span>
+                <span class="per">per year</span>
+              </p>
+              {plan.id === "pro" ? (
+                <>
+                  <p class="note month">
+                    or <span class="tnum" data-price={JSON.stringify(plan.year)}>{usd(plan.year.usd)}</span> a year,
+                    two months free
+                  </p>
+                  <p class="note year">
+                    Billed yearly, two months free over
+                    <span class="tnum" data-price={JSON.stringify(plan.month)}>{usd(plan.month.usd)}</span> a month
+                  </p>
+                </>
+              ) : (
+                <p class="note">Free for as long as you like, no card needed</p>
+              )}
+              <ul>
+                {plan.features.map((feature) => (
+                  <li>
+                    <CheckIcon width={16} height={16} aria-hidden="true" />
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <a class:list={["btn", cta[plan.id].primary ? "btn-primary" : "btn-neutral"]} href={cta[plan.id].href}>
+                {cta[plan.id].label}
+              </a>
+            </div>
+          </article>
+        ))
+      }
+      <article class="shell plan self-host" aria-labelledby="self-host-title">
+        <div class="plan-head">
+          <h2 id="self-host-title">Self-hosted</h2>
+          <p>For running kladde on your own Cloudflare account.</p>
+        </div>
+        <div class="inner quiet">
+          <p class="price">
+            <span class="amount">Free</span>
+            <span class="per">forever</span>
+          </p>
+          <p class="note">You pay Cloudflare, not us</p>
+          <ul>
+            <li><CheckIcon width={16} height={16} aria-hidden="true" />MIT licensed, the same code as the cloud</li>
+            <li><CheckIcon width={16} height={16} aria-hidden="true" />No plans and no limits beyond your config</li>
+            <li><CheckIcon width={16} height={16} aria-hidden="true" />Workers with D1 or Postgres</li>
+            <li><CheckIcon width={16} height={16} aria-hidden="true" />Your data in your account</li>
+          </ul>
+          <a class="btn btn-neutral" href={SELF_HOST_URL}>
+            Self-hosting guide
+            <ArrowRightIcon aria-hidden="true" />
+          </a>
+        </div>
+      </article>
+      <p class="fine">
+        Prices exclude VAT, which Polar adds at checkout where it applies. Self-hosting is free under the
+        <a href={LICENSE_URL}>MIT license</a>.
+      </p>
+    </section>
+
+    <section class="section" aria-labelledby="compare-title">
+      <div class="container block">
+        <div class="section-head">
+          <h2 id="compare-title" class="h2">Compare plans</h2>
+          <p class="lede">Every limit is per workspace and per month where it says so.</p>
+        </div>
+        <div class="shell table-shell">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">Feature</span></th>
+                <th scope="col">Free</th>
+                <th scope="col">Pro</th>
+              </tr>
+            </thead>
+            {
+              compare.map((group) => (
+                <tbody>
+                  <tr class="group">
+                    <th scope="rowgroup" colspan="3">{group.group}</th>
+                  </tr>
+                  {group.rows.map(([label, cells]) => (
+                    <tr>
+                      <th scope="row">{label}</th>
+                      {cells.map((cell) => (
+                        <td class="tnum">
+                          {cell === true ? (
+                            <>
+                              <CheckIcon width={16} height={16} aria-hidden="true" />
+                              <span class="sr-only">Included</span>
+                            </>
+                          ) : cell === false ? (
+                            <>
+                              <span class="none" aria-hidden="true">–</span>
+                              <span class="sr-only">Not included</span>
+                            </>
+                          ) : (
+                            cell
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              ))
+            }
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="faq-title">
+      <div class="container block faq">
+        <div class="section-head">
+          <h2 id="faq-title" class="h2">Questions</h2>
+          <p class="lede">The details behind the limits, billing and tax.</p>
+        </div>
+        <div class="faq-list">
+          {
+            faq.map((item) => (
+              <details>
+                <summary>
+                  {item.q}
+                  <PlusIcon width={16} height={16} aria-hidden="true" />
+                </summary>
+                <p>{item.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="cta-title">
+      <div class="container cta">
+        <div class="section-head">
+          <h2 id="cta-title" class="h2">Start on Free today</h2>
+          <p class="lede">No card needed. Upgrade a workspace from Plan & billing when it outgrows Free.</p>
+        </div>
+        <div class="actions">
+          <a class="btn btn-primary" href={SIGN_UP_URL}>Start free</a>
+          <a class="btn btn-ghost" href={SELF_HOST_URL}>
+            Self-host
+            <ArrowRightIcon aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <SiteFooter />
+  <PricingScript />
+  <script is:inline>
+    const menu = document.getElementById("mobile-menu");
+    menu.addEventListener("click", (e) => {
+      if (e.target.closest("a")) menu.hidePopover();
+    });
+  </script>
+</Base>
+
+<style>
+  .hero {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding-top: 88px;
+    padding-bottom: 40px;
+  }
+
+  .copy {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  h1 {
+    font-size: 40px;
+    font-weight: 500;
+    line-height: 44px;
+    letter-spacing: -0.02em;
+  }
+
+  .copy .lede {
+    max-width: 640px;
+  }
+
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 2px;
+    height: 36px;
+    padding: 2px;
+    border-radius: 12px;
+    corner-shape: squircle;
+    background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .segmented button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: 10px;
+    corner-shape: squircle;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+
+  .segmented button[aria-pressed="true"] {
+    background: var(--fill-selected);
+    color: var(--fg);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.3),
+      inset 0 0 0 1px var(--line);
+  }
+
+  @media (hover: hover) {
+    .segmented button:hover {
+      color: var(--fg);
+    }
+  }
+
+  .save {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding-inline: 7px;
+    border-radius: 999px;
+    background: rgb(115 214 151 / 0.12);
+    color: var(--success);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  .plans {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding-bottom: 96px;
+  }
+
+  .plan-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px 18px 16px;
+  }
+
+  .plan h2 {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
+  }
+
+  .plan-head p,
+  .note {
+    color: var(--fg-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .pro {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+
+  .inner {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px;
+    border-radius: 14px;
+    corner-shape: squircle;
+    background: var(--raised);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.05),
+      inset 0 0 0 1px var(--line);
+  }
+
+  .inner.quiet {
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .amount {
+    font-size: 32px;
+    font-weight: 500;
+    line-height: 40px;
+    letter-spacing: -0.02em;
+  }
+
+  .per {
+    color: var(--fg-muted);
+    font-size: 14px;
+  }
+
+  :global(:root[data-interval="year"]) .month,
+  :global(:root:not([data-interval="year"])) .year {
+    display: none;
+  }
+
+  .plan ul {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    margin: 20px 0 24px;
+  }
+
+  .plan li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .plan li svg {
+    margin-top: 2px;
+    color: var(--fg-icon);
+  }
+
+  .inner .btn {
+    align-self: flex-start;
+  }
+
+  .fine {
+    grid-column: 1 / -1;
+    color: var(--fg-subtle);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .fine a {
+    color: var(--fg-muted);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 3px;
+  }
+
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    padding-block: 96px;
+  }
+
+  .table-shell {
+    padding: 2px;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
+    border-radius: 14px;
+    corner-shape: squircle;
+    background: var(--panel);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  thead th {
+    height: 48px;
+    padding: 0 16px;
+    font-weight: 500;
+    text-align: left;
+  }
+
+  th,
+  td {
+    height: 48px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  thead th {
+    border-top: 0;
+  }
+
+  thead th:first-child,
+  tbody th[scope="row"] {
+    width: 50%;
+  }
+
+  tbody th[scope="row"] {
+    color: var(--fg-secondary);
+    font-weight: 400;
+  }
+
+  td {
+    width: 25%;
+  }
+
+  td svg {
+    display: block;
+    color: var(--fg);
+  }
+
+  .none {
+    color: var(--fg-subtle);
+  }
+
+  .group th {
+    height: 40px;
+    padding-top: 12px;
+    background: var(--ground);
+    color: var(--fg-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .faq {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 48px;
+  }
+
+  .faq .section-head {
+    align-self: start;
+    position: sticky;
+    top: 24px;
+  }
+
+  .faq-list {
+    border-top: 1px solid var(--line);
+  }
+
+  details {
+    border-bottom: 1px solid var(--line);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 0;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary svg {
+    color: var(--fg-icon);
+    transition: transform 150ms ease;
+  }
+
+  details[open] summary svg {
+    transform: rotate(45deg);
+  }
+
+  details p {
+    max-width: 680px;
+    padding-bottom: 20px;
+    color: var(--fg-muted);
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  .cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+    padding-block: 96px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    summary svg {
+      transition: none;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .plans {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .self-host {
+      grid-column: 1 / -1;
+    }
+
+    .faq {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+
+    .faq .section-head {
+      position: static;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .hero {
+      gap: 24px;
+      padding-top: 40px;
+      padding-bottom: 24px;
+    }
+
+    .copy {
+      gap: 14px;
+    }
+
+    h1 {
+      font-size: 30px;
+      line-height: 36px;
+    }
+
+    .switches {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .plans {
+      grid-template-columns: minmax(0, 1fr);
+      padding-bottom: 48px;
+    }
+
+    .inner .btn {
+      align-self: stretch;
+    }
+
+    .block,
+    .cta {
+      gap: 24px;
+      padding-block: 48px;
+    }
+
+    th,
+    td {
+      padding: 0 12px;
+    }
+
+    thead th:first-child,
+    tbody th[scope="row"] {
+      width: auto;
+    }
+
+    td {
+      width: 88px;
+    }
+
+    summary {
+      font-size: 15px;
+      line-height: 22px;
+    }
+
+    details p {
+      font-size: 14px;
+      line-height: 22px;
+    }
+
+    .actions {
+      align-self: stretch;
+    }
+
+    .actions .btn-primary {
+      flex: 1;
+    }
+  }
+</style>

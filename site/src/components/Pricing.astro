@@ -1,32 +1,9 @@
 ---
+import ArrowRightIcon from "../icons/arrow-right.svg";
 import CheckIcon from "../icons/check.svg";
 import { APP_URL } from "../lib/links";
-import { PRO_PRICES } from "../lib/pricing";
-
-const plans = [
-  {
-    name: "Free",
-    lede: "For trying kladde and small sites.",
-    price: { usd: 0, eur: 0, dkk: 0 },
-    yearly: null,
-    features: ["1,000 entries", "500 MB media storage", "5,000 API requests / month", "MCP, history and restore"],
-    primary: false,
-  },
-  {
-    name: "Pro",
-    lede: "For production sites with a review workflow.",
-    price: { usd: PRO_PRICES.usd.month, eur: PRO_PRICES.eur.month, dkk: PRO_PRICES.dkk.month },
-    yearly: { usd: PRO_PRICES.usd.year, eur: PRO_PRICES.eur.year, dkk: PRO_PRICES.dkk.year },
-    features: [
-      "25,000 entries",
-      "25 GB media storage",
-      "500,000 API requests / month",
-      "A custom domain for the content API",
-      "Branches, change requests and preview tokens",
-    ],
-    primary: true,
-  },
-];
+import { plans } from "../lib/plans";
+import PricingScript from "./PricingScript.astro";
 
 const usd = (minor: number) => `$${minor / 100}`;
 ---
@@ -54,15 +31,15 @@ const usd = (minor: number) => `$${minor / 100}`;
             </div>
             <div class="inner">
               <p class="price">
-                <span class="amount tnum" data-price={JSON.stringify(plan.price)}>
-                  {usd(plan.price.usd)}
+                <span class="amount tnum" data-price={JSON.stringify(plan.month)}>
+                  {usd(plan.month.usd)}
                 </span>
                 <span class="per">per month</span>
               </p>
               <p class="note">
-                {plan.yearly ? (
+                {plan.id === "pro" ? (
                   <>
-                    or <span class="tnum" data-price={JSON.stringify(plan.yearly)}>{usd(plan.yearly.usd)}</span> per
+                    or <span class="tnum" data-price={JSON.stringify(plan.year)}>{usd(plan.year.usd)}</span> per
                     year, two months free
                   </>
                 ) : (
@@ -77,7 +54,7 @@ const usd = (minor: number) => `$${minor / 100}`;
                   </li>
                 ))}
               </ul>
-              <a class:list={["btn", plan.primary ? "btn-primary" : "btn-neutral"]} href={APP_URL}>
+              <a class:list={["btn", plan.id === "pro" ? "btn-primary" : "btn-neutral"]} href={APP_URL}>
                 Get started
               </a>
             </div>
@@ -85,46 +62,17 @@ const usd = (minor: number) => `$${minor / 100}`;
         ))
       }
     </div>
-    <p class="fine">Prices exclude VAT, added at checkout where it applies. Self-hosting is free and has no limits.</p>
+    <div class="foot">
+      <p class="fine">Prices exclude VAT, added at checkout where it applies. Self-hosting is free and has no limits.</p>
+      <a class="btn btn-ghost" href="/pricing">
+        Compare plans
+        <ArrowRightIcon aria-hidden="true" />
+      </a>
+    </div>
   </div>
 </section>
 
-<script is:inline>
-  (() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    const euro =
-      /^Europe\/(Amsterdam|Athens|Berlin|Bratislava|Brussels|Bucharest|Budapest|Dublin|Helsinki|Lisbon|Ljubljana|Luxembourg|Madrid|Malta|Oslo|Paris|Prague|Riga|Rome|Sofia|Stockholm|Tallinn|Vaduz|Vienna|Vilnius|Warsaw|Zagreb)$|^Atlantic\/Reykjavik$/;
-    const guess = zone === "Europe/Copenhagen" ? "dkk" : euro.test(zone) ? "eur" : "usd";
-    const locale = navigator.language || "en";
-    const switcher = document.querySelector("[data-currency-switch]");
-    const show = (currency) => {
-      for (const node of document.querySelectorAll("[data-price]")) {
-        const minor = JSON.parse(node.dataset.price)[currency];
-        const amount = minor / 100;
-        node.textContent = new Intl.NumberFormat(locale, {
-          style: "currency",
-          currency: currency.toUpperCase(),
-          minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-        }).format(amount);
-      }
-      for (const button of switcher.querySelectorAll("button")) {
-        button.setAttribute("aria-pressed", String(button.dataset.currency === currency));
-      }
-    };
-    switcher.addEventListener("click", (event) => {
-      const button = event.target.closest("button[data-currency]");
-      if (button) show(button.dataset.currency);
-    });
-    show(guess);
-    fetch("https://app.kladdecms.com/api/v1/pricing")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body) => {
-        const picked = switcher.querySelector('[aria-pressed="true"]')?.dataset.currency;
-        if (body && body.currency && picked === guess) show(body.currency);
-      })
-      .catch(() => {});
-  })();
-</script>
+<PricingScript />
 
 <style>
   .pricing {
@@ -267,6 +215,19 @@ const usd = (minor: number) => `$${minor / 100}`;
     align-self: flex-start;
   }
 
+  .foot {
+    display: flex;
+    max-width: 880px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: -24px;
+  }
+
+  .foot .btn {
+    margin-right: -8px;
+  }
+
   .fine {
     color: var(--fg-subtle);
     font-size: 13px;
@@ -287,6 +248,17 @@ const usd = (minor: number) => `$${minor / 100}`;
 
     .plans {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .foot {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: -8px;
+    }
+
+    .foot .btn {
+      margin-left: -8px;
     }
 
     .inner .btn {
