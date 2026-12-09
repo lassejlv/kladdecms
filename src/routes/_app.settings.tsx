@@ -10,6 +10,7 @@ import { MemberSettings } from "../components/member-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { ProBadge, usePlan } from "../components/plan";
 import { PreviewTokens } from "../components/preview-tokens";
+import { ProjectSettings } from "../components/projects";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
 import { WorkspaceSettings } from "../components/workspace-settings";
@@ -19,9 +20,9 @@ import { pageTitle } from "../i18n/head";
 import { api, roleIn, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { Route as AppRoute, usePublicApi, useVersionControl } from "./_app";
+import { Route as AppRoute, useProjects, usePublicApi, useVersionControl } from "./_app";
 
-type Tab = "account" | "workspace" | "members" | "api" | "mcp" | "domain" | "billing";
+type Tab = "account" | "workspace" | "project" | "members" | "api" | "mcp" | "domain" | "billing";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
@@ -29,7 +30,7 @@ interface Search {
   readonly checkout?: "success";
 }
 
-const tabNames: ReadonlyArray<Tab> = ["account", "workspace", "members", "api", "mcp", "domain", "billing"];
+const tabNames: ReadonlyArray<Tab> = ["account", "workspace", "project", "members", "api", "mcp", "domain", "billing"];
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -58,15 +59,21 @@ export const Route = createFileRoute("/_app/settings")({
 function Settings() {
   const { tab: requested, checkout } = Route.useSearch();
   const { cloud, billing: billingData } = Route.useLoaderData();
-  const { session } = AppRoute.useLoaderData();
+  const { session, projects } = AppRoute.useLoaderData();
   const { t } = useI18n();
   const role = roleIn(session);
   const billing = session.billing === true && role === "owner";
   const domain = cloud && atLeast(role, "admin");
-  const tab = (requested === "domain" && !domain) || (requested === "billing" && !billing) ? "account" : requested;
+  const tab =
+    (requested === "domain" && !domain) ||
+    (requested === "billing" && !billing) ||
+    (requested === "project" && !projects.current)
+      ? "account"
+      : requested;
   const tabs: ReadonlyArray<readonly [Tab, string]> = [
     ["account", t("settings.account")],
     ["workspace", t("workspace.tab")],
+    ...(projects.current ? ([["project", t("project.tab")]] as const) : []),
     ["members", t("members.tab")],
     ["api", t("nav.publicApi")],
     ["mcp", t("mcp.tab")],
@@ -109,6 +116,8 @@ function Settings() {
             <CustomDomainSettings />
           ) : tab === "workspace" ? (
             <WorkspaceSettings />
+          ) : tab === "project" ? (
+            <Project />
           ) : tab === "members" ? (
             <MemberSettings />
           ) : (
@@ -258,6 +267,34 @@ function Account() {
         </>
       ) : null}
     </>
+  );
+}
+
+function Project() {
+  const { session, branches } = AppRoute.useLoaderData();
+  const { origin } = Route.useLoaderData();
+  const { current } = useProjects();
+  const { t } = useI18n();
+  const { base, appBase } = usePublicApi(origin);
+  if (!current) return null;
+  return (
+    <ProjectSettings
+      key={current.id}
+      project={current}
+      canManage={atLeast(roleIn(session), "admin")}
+      onBranch={branches.current !== null}
+      apiBase={
+        <>
+          <CodeLine value={base} />
+          {base !== appBase ? (
+            <p className="m-0 flex min-w-0 items-baseline gap-2 text-fg-muted">
+              <span className="shrink-0">{t("api.alsoAvailable")}</span>
+              <code className="min-w-0 truncate font-mono text-xs">{appBase}</code>
+            </p>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 

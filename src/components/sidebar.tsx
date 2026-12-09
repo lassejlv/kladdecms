@@ -6,6 +6,7 @@ import {
   type Branch,
   type BranchSummary,
   type Collection,
+  type ProjectList,
   roleIn,
   type Session,
   type Workspace,
@@ -27,6 +28,7 @@ import {
   SettingsIcon,
 } from "./icons";
 import { KladdeMark } from "./logo";
+import { ProjectSwitcher } from "./projects";
 import { Kbd } from "./ui/badge";
 import { buttonClass } from "./ui/button";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
@@ -94,6 +96,7 @@ export function Sidebar({
   session,
   collections,
   branches,
+  projects,
   openRequests,
   versionControl,
   onSearch,
@@ -102,6 +105,8 @@ export function Sidebar({
   readonly session: Session;
   readonly collections: ReadonlyArray<Collection>;
   readonly branches: { readonly data: ReadonlyArray<BranchSummary>; readonly current: Branch | null };
+  /** The workspace's projects; the collections listed are the current one's. */
+  readonly projects: ProjectList;
   readonly openRequests: number;
   /** Off hides the branch switcher and change requests. */
   readonly versionControl: boolean;
@@ -122,6 +127,7 @@ export function Sidebar({
     <aside className={cn("flex w-sidebar shrink-0 flex-col gap-1 p-2", className)} aria-label={t("nav.sidebar")}>
       <WorkspaceSwitcher session={session} />
       {versionControl ? <BranchSwitcher branches={branches.data} current={branches.current} /> : null}
+      <ProjectSwitcher projects={projects} canManage={atLeast(roleIn(session), "admin")} />
       <button
         type="button"
         onClick={onSearch}

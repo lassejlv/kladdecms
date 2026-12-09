@@ -40,7 +40,7 @@ workspace and an optional description. Unlimited on every plan (Lasse: "No limit
   `?project=<slug>` on any admin route. A missing or foreign project falls back to the default one. Collections,
   entries, schema and the collection list are scoped to it.
   - `GET /admin/projects` returns the projects with collection and entry counts, plus `current`.
-  - `POST /admin/projects` creates one (admin+). `POST /admin/projects/switch` sets the cookie.
+  - `POST /admin/projects` creates one (admin+). `POST /admin/project { slug }` sets the cookie (`null` is the default project).
   - `GET|PATCH /admin/projects/:project`: rename, slug, description (admin+).
   - `DELETE /admin/projects/:project?confirm=<name>` (admin+, main only, never the default project). It records a
     `delete` commit per collection, then deletes the project, cascading collections and entries.
@@ -52,7 +52,7 @@ workspace and an optional description. Unlimited on every plan (Lasse: "No limit
   project is gone at merge time, the collection lands in the default project. CR diffs return each document's project,
   and the UI groups them by project.
 - Media is one library per workspace. Uploads record the current project. The library lists all files by default,
-  with a project filter (`?project=<slug>`).
+  with a project filter (`?projectId=<id>`; `?project=` on an admin route picks the project the request acts in).
 
 ## Custom domains
 

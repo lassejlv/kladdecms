@@ -2,10 +2,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/context";
-import { api, type Collection, type Entry } from "../lib/api";
+import { api, type Collection, type Entry, type ProjectList } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle } from "../lib/entry";
-import { FileTextIcon, LayersIcon, PlusIcon, SearchIcon } from "./icons";
+import { CubeIcon, FileTextIcon, LayersIcon, PlusIcon, SearchIcon } from "./icons";
+import { useSwitchProject } from "./projects";
 import { Kbd } from "./ui/badge";
 import { buttonClass } from "./ui/button";
 import { backdropClass, dialogMotion } from "./ui/dialog";
@@ -38,20 +39,24 @@ const highlight = (label: string, query: string) => {
   );
 };
 
-/** ⌘K: jump to a collection or one of its recent entries, or start something new. */
+/** ⌘K: jump to a collection or one of its recent entries, start something new, or switch project. */
 export function CommandPalette({
   open,
   onOpenChange,
   collections,
+  projects,
   canEditSchema,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** The current project's collections. */
   readonly collections: ReadonlyArray<Collection>;
+  readonly projects: ProjectList;
   /** Admins and owners get the New collection action. */
   readonly canEditSchema: boolean;
 }) {
   const navigate = useNavigate();
+  const switchProject = useSwitchProject();
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -123,10 +128,19 @@ export function CommandPalette({
             },
           ]
         : []),
+      ...projects.data
+        .filter((project) => project.id !== projects.current?.id)
+        .map((project) => ({
+          id: `p:${project.id}`,
+          group: "Actions" as const,
+          label: t("palette.switchProject", { project: project.name }),
+          icon: <CubeIcon />,
+          run: go(() => void switchProject(project.isDefault ? null : project.slug)),
+        })),
     ];
     const needle = query.trim().toLowerCase();
     return needle ? all.filter((command) => command.label.toLowerCase().includes(needle)) : all;
-  }, [collections, entries, query, navigate, onOpenChange, t, canEditSchema]);
+  }, [collections, projects, entries, query, navigate, switchProject, onOpenChange, t, canEditSchema]);
 
   useEffect(() => {
     list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });

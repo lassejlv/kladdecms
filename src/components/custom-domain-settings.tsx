@@ -5,11 +5,13 @@ import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, api, type CustomDomain, type DnsRecord } from "../lib/api";
 import { errorText, issueText } from "../lib/errors";
 import { relativeTime } from "../lib/text";
+import { useProjects } from "../routes/_app";
 import { ProBadge, UpgradePrompt, usePlan } from "./plan";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
 import { Field, Input } from "./ui/field";
+import { Select } from "./ui/select";
 
 /** A quiet "Copy" text action that says "Copied" for 1.5s. */
 export function CopyButton({ value, label }: { readonly value: string; readonly label?: string }) {
@@ -231,6 +233,8 @@ function DomainDetails({
         ) : null}
       </section>
 
+      <DomainProject domain={domain} onChange={onChange} />
+
       {domain.status === "active" ? (
         <Section title={t("domain.contentApi")} description={t("domain.contentApiHelp")}>
           <div className="flex h-10 items-center gap-3 rounded-card bg-ground px-4 shadow-[inset_0_0_0_1px_var(--line)]">
@@ -263,6 +267,58 @@ function DomainDetails({
         pending={removing}
       />
     </>
+  );
+}
+
+/** Which project the domain serves at its root; no project is the default one. */
+function DomainProject({
+  domain,
+  onChange,
+}: {
+  readonly domain: CustomDomain;
+  readonly onChange: (domain: CustomDomain) => void;
+}) {
+  const { t } = useI18n();
+  const projects = useProjects().data;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const selected = projects.find((project) => project.id === domain.projectId) ?? projects.find((p) => p.isDefault);
+  if (!selected) return null;
+
+  const pick = async (slug: string) => {
+    const project = projects.find((candidate) => candidate.slug === slug);
+    if (!project || project.id === selected.id) return;
+    setPending(true);
+    setError(undefined);
+    try {
+      onChange(await api.setCustomDomainProject(domain.id, project.isDefault ? null : project.slug));
+    } catch (failure) {
+      setError(message(failure, "domain.projectFailed", t));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <Section title={t("domain.project")} description={t("domain.projectHelp", { hostname: domain.hostname })}>
+      <div className="flex flex-col gap-2">
+        <Select
+          aria-label={t("domain.project")}
+          className={pending ? "w-72 opacity-50 max-md:w-full" : "w-72 max-md:w-full"}
+          value={selected.slug}
+          options={projects.map((project) => ({
+            value: project.slug,
+            label: project.isDefault ? t("domain.projectDefault", { name: project.name }) : project.name,
+          }))}
+          onChange={(slug) => void pick(slug)}
+        />
+        {error ? (
+          <p role="alert" className="m-0 text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </Section>
   );
 }
 

@@ -5,7 +5,7 @@ import { CommandPalette } from "../components/command-palette";
 import { MobileNav } from "../components/mobile-nav";
 import { Sidebar } from "../components/sidebar";
 import { atLeast } from "../domain/roles";
-import { api, roleIn, signedIn } from "../lib/api";
+import { api, type ProjectList, roleIn, signedIn } from "../lib/api";
 import { publicApi } from "../lib/public-api";
 
 export const Route = createFileRoute("/_app")({
@@ -17,12 +17,14 @@ export const Route = createFileRoute("/_app")({
         api.customDomains().catch(() => []),
         api.branches().catch(() => ({ data: [], current: null })),
         api.changeRequests("open").catch(() => []),
-      ]).then(([session, collections, customDomains, branches, requests]) => ({
+        api.projects().catch((): ProjectList => ({ data: [], current: null })),
+      ]).then(([session, collections, customDomains, branches, requests, projects]) => ({
         session,
         collections,
         customDomains,
         branches,
         requests,
+        projects,
       })),
     ),
   staleTime: 30_000,
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/_app")({
 });
 
 function AppLayout() {
-  const { session, collections, branches, requests } = Route.useLoaderData();
+  const { session, collections, branches, requests, projects } = Route.useLoaderData();
   const versionControl = useVersionControl();
   const [palette, setPalette] = useState(false);
   const [nav, setNav] = useState(false);
@@ -59,6 +61,7 @@ function AppLayout() {
           session={session}
           collections={collections}
           branches={branches}
+          projects={projects}
           openRequests={requests.length}
           versionControl={versionControl}
           onSearch={() => {
@@ -74,6 +77,7 @@ function AppLayout() {
           session={session}
           collections={collections}
           branches={branches}
+          projects={projects}
           openRequests={requests.length}
           versionControl={versionControl}
           onSearch={() => setPalette(true)}
@@ -89,7 +93,7 @@ function AppLayout() {
               request={requests.find((request) => request.branch === branches.current?.name)?.number}
             />
           ) : null}
-          <Fragment key={branches.current?.id ?? "main"}>
+          <Fragment key={`${branches.current?.id ?? "main"}:${projects.current?.id ?? ""}`}>
             <Outlet />
           </Fragment>
         </main>
@@ -97,6 +101,7 @@ function AppLayout() {
           open={palette}
           onOpenChange={setPalette}
           collections={collections}
+          projects={projects}
           canEditSchema={atLeast(roleIn(session), "admin")}
         />
       </div>
@@ -104,12 +109,14 @@ function AppLayout() {
   );
 }
 
-/** The collection for a route param, from the shell's already-loaded list. */
-/** The active workspace's public content API: its active custom domain, else the app path. */
+/** The current project's public content API: its active custom domain, else the app path. */
 export const usePublicApi = (origin?: string) => {
-  const { session, customDomains } = Route.useLoaderData();
-  return publicApi(session, customDomains, origin);
+  const { session, customDomains, projects } = Route.useLoaderData();
+  return publicApi(session, customDomains, origin, projects.current);
 };
+
+/** The workspace's projects (default first) and the one the admin works in. */
+export const useProjects = () => Route.useLoaderData().projects;
 
 /** Whether the active workspace has version control (history, branches, change requests) turned on. */
 export const useVersionControl = () => {
@@ -123,6 +130,7 @@ export const useRole = () => roleIn(Route.useLoaderData().session);
 /** Whether the signed-in user may change collections (admins and owners). */
 export const useCanEditSchema = () => atLeast(useRole(), "admin");
 
+/** The collection for a route param, from the shell's already-loaded list. */
 export const useCollection = (slug: string) => {
   const { collections } = Route.useLoaderData();
   return collections.find((collection) => collection.slug === slug);
