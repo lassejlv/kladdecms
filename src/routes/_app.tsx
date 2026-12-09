@@ -118,6 +118,9 @@ export const usePublicApi = (origin?: string) => {
 /** The workspace's projects (default first) and the one the admin works in. */
 export const useProjects = () => Route.useLoaderData().projects;
 
+/** The workspace's custom domains, as the shell loaded them. */
+export const useCustomDomains = () => Route.useLoaderData().customDomains;
+
 /** Whether the active workspace has version control (history, branches, change requests) turned on. */
 export const useVersionControl = () => {
   const { session } = Route.useLoaderData();

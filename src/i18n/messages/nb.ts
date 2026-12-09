@@ -818,7 +818,6 @@ export const nb: Dictionary = {
   "project.wrongName": "Det er ikke prosjektets navn.",
   "project.overviewLede": "Samlinger i dette prosjektet. Bytt prosjekt i sidepanelet.",
   "domain.project": "Prosjekt",
-  "domain.projectHelp": "Velg prosjektet {hostname} leverer fra roten.",
   "domain.projectFailed": "Kunne ikke bytte prosjekt. Prøv igjen.",
   "domain.projectDefault": "{name} (standard)",
   "media.filterByProject": "Filtrer på prosjekt",
@@ -826,4 +825,16 @@ export const nb: Dictionary = {
   "media.project": "Prosjekt",
   "media.noProject": "Slettet prosjekt",
   "palette.switchProject": "Bytt til {project}",
+  "domain.serves": "Leverer",
+  "domain.servesPublished": { one: "{count} publisert oppføring", other: "{count} publiserte oppføringer" },
+  "domain.emptyProject": {
+    one: "{hostname} leverer {project}, som ikke har noe publisert, så domenet svarer med en tom liste. {other} har {count} publisert oppføring.",
+    other:
+      "{hostname} leverer {project}, som ikke har noe publisert, så domenet svarer med en tom liste. {other} har {count} publiserte oppføringer.",
+  },
+  "domain.serveInstead": "Lever {project} i stedet",
+  "project.serveOnDomain": "Lever prosjektet på {hostname}",
+  "project.servedOn": "Leveres på {hostname}",
+  "project.notOnDomain": "Ikke på et eget domene",
+  "project.domainSettings": "Domeneinnstillinger",
 };

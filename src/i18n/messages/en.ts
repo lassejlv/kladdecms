@@ -803,7 +803,6 @@ export const en = {
   "project.wrongName": "That isn't the project's name.",
   "project.overviewLede": "Collections in this project. Switch projects in the sidebar.",
   "domain.project": "Project",
-  "domain.projectHelp": "Pick the project {hostname} serves at its root.",
   "domain.projectFailed": "Couldn't change the project. Try again.",
   "domain.projectDefault": "{name} (default)",
   "media.filterByProject": "Filter by project",
@@ -811,4 +810,16 @@ export const en = {
   "media.project": "Project",
   "media.noProject": "Deleted project",
   "palette.switchProject": "Switch to {project}",
+  "domain.serves": "Serves",
+  "domain.servesPublished": { one: "{count} published entry", other: "{count} published entries" },
+  "domain.emptyProject": {
+    one: "{hostname} serves {project}, which has nothing published, so it answers with an empty list. {other} has {count} published entry.",
+    other:
+      "{hostname} serves {project}, which has nothing published, so it answers with an empty list. {other} has {count} published entries.",
+  },
+  "domain.serveInstead": "Serve {project} instead",
+  "project.serveOnDomain": "Serve this project on {hostname}",
+  "project.servedOn": "Served on {hostname}",
+  "project.notOnDomain": "Not on a custom domain",
+  "project.domainSettings": "Domain settings",
 } as const;
