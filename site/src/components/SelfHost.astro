@@ -1,23 +1,28 @@
 ---
 import ArrowRightIcon from "../icons/arrow-right.svg";
-import { REPO_URL, SELF_HOST_URL } from "../lib/links";
+import { DEPLOY_URL, REPO_URL, SELF_HOST_URL } from "../lib/links";
 import CodeBlock from "./CodeBlock.astro";
 
-const commands = `git clone ${REPO_URL}
-cd kladdecms && bun install && bun run deploy`;
+const commands = `git clone ${REPO_URL} && cd kladdecms && bun install
+bunx wrangler d1 create kladde   # put its database_id in wrangler.jsonc
+cp .dev.vars.example .dev.vars   # set ADMIN_EMAIL and BETTER_AUTH_SECRET
+bun run build && bun run deploy --secrets-file .dev.vars`;
 
-const code = `<span class="k-fn">git </span>clone ${REPO_URL}
-<span class="k-fn">cd </span>kladdecms &amp;&amp; <span class="k-fn">bun </span>install &amp;&amp; <span class="k-fn">bun </span>run deploy`;
+const code = `<span class="k-fn">git </span>clone ${REPO_URL} &amp;&amp; <span class="k-fn">cd </span>kladdecms &amp;&amp; <span class="k-fn">bun </span>install
+<span class="k-fn">bunx </span>wrangler d1 create kladde   <span class="k-muted"># put its database_id in wrangler.jsonc</span>
+<span class="k-fn">cp </span>.dev.vars.example .dev.vars   <span class="k-muted"># set ADMIN_EMAIL and BETTER_AUTH_SECRET</span>
+<span class="k-fn">bun </span>run build &amp;&amp; <span class="k-fn">bun </span>run deploy --secrets-file .dev.vars`;
 ---
 
 <section id="self-host" class="section" aria-labelledby="self-host-title">
   <div class="self-host container">
     <div class="section-head">
       <h2 id="self-host-title" class="h2">Your content, on your Cloudflare account</h2>
-      <p class="lede">Clone it, deploy it, sign in. The first account becomes the admin.</p>
+      <p class="lede">Deploy it in one click, or clone it and deploy from your terminal. The first account becomes the admin.</p>
     </div>
     <CodeBlock label="Terminal" code={code} copy={commands} class="terminal" />
     <div class="actions">
+      <a class="btn btn-primary" href={DEPLOY_URL}>Deploy to Cloudflare</a>
       <a class="btn btn-neutral" href={SELF_HOST_URL}>
         Self-hosting guide
         <ArrowRightIcon aria-hidden="true" />
@@ -45,6 +50,10 @@ const code = `<span class="k-fn">git </span>clone ${REPO_URL}
   }
 
   .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
     padding-top: 12px;
   }
 
@@ -69,6 +78,7 @@ const code = `<span class="k-fn">git </span>clone ${REPO_URL}
     }
 
     .actions {
+      flex-direction: column;
       padding-top: 0;
     }
 

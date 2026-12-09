@@ -27,6 +27,7 @@ import { ChangeRequests, OpenChangeRequest } from "../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
 import { Db, databaseFor } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
+import { instanceUrl } from "../services/instance";
 import { isReadOnly, readOnlyMessage } from "../services/maintenance";
 import { Storage } from "../services/storage";
 import { hasClientAccess } from "../services/workspaces";
@@ -355,7 +356,7 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
         !userId ||
         !(await hasClientAccess(databaseFor(env), userId, clientId, workspaceId))
       ) {
-        const metadata = new URL("/.well-known/oauth-protected-resource/mcp", env.BETTER_AUTH_URL).href;
+        const metadata = new URL("/.well-known/oauth-protected-resource/mcp", instanceUrl(env)).href;
         return Response.json(
           { error: "invalid_token", error_description: "Access to this workspace was revoked" },
           {

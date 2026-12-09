@@ -1,0 +1,54 @@
+// Production: app.kladdecms.com on Neon Postgres (kladdecms-prod, aws-eu-central-1) through Hyperdrive.
+// Deploy with `bun run deploy:prod`, which builds with WRANGLER_CONFIG=wrangler.prod.jsonc and deploys that
+// build. wrangler.jsonc is the self-host template (the Deploy to Cloudflare button, local dev and tests).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kladdecms",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./src/server.ts",
+  "observability": { "enabled": true },
+  "routes": [
+    { "pattern": "app.kladdecms.com", "custom_domain": true },
+    // Cloudflare for SaaS: custom hostnames reach the Worker through the catch-all route. The zone also has
+    // kladdecms.com/* and *.kladdecms.com/* routes with no Worker, so the landing site and app keep their own.
+    { "pattern": "customers.kladdecms.com/*", "zone_name": "kladdecms.com" },
+    { "pattern": "*/*", "zone_name": "kladdecms.com" }
+  ],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "workers_dev": true,
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "ADMIN_EMAIL"] },
+  "vars": {
+    "BETTER_AUTH_URL": "https://app.kladdecms.com",
+    "TRUSTED_ORIGINS": "https://kladdecms.lassejlv.workers.dev",
+    "MAIL_FROM": "noreply@kladdecms.com",
+    "MAIL_TRANSPORT": "cloudflare",
+    "CF_ZONE_ID": "e754106ae8b8a471185cb10e8dd1d159",
+    "CUSTOM_DOMAIN_TARGET": "customers.kladdecms.com",
+    "MEDIA_MAX_FILE_MB": "25",
+    "MEDIA_QUOTA_MB": "1024",
+    "DB_DRIVER": "postgres",
+    // X-Kladde-StorageRegion: Hyperdrive reports no region, so the database's (Neon aws-eu-central-1, Frankfurt)
+    // and the media bucket's location.
+    "DB_REGION": "FRA",
+    "R2_REGION": "WEUR",
+    // Polar (production org "Kladde CMS"): kladde Pro, monthly and yearly. Billing turns on once the
+    // POLAR_ACCESS_TOKEN and POLAR_WEBHOOK_SECRET Worker secrets are set (docs/billing.md).
+    "POLAR_PRODUCT_PRO_MONTHLY": "44b8829d-da82-4b84-9ae8-b6f135150435",
+    "POLAR_PRODUCT_PRO_YEARLY": "af2b44d3-c06f-478b-81a5-9e0a5a823b26"
+  },
+  // Public content API requests per workspace and month (docs/billing.md).
+  "durable_objects": { "bindings": [{ "name": "REQUEST_COUNTER", "class_name": "RequestCounter" }] },
+  "migrations": [{ "tag": "v1-request-counter", "new_sqlite_classes": ["RequestCounter"] }],
+  "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
+  "hyperdrive": [
+    // kladdecms-prod with query caching off: the admin, auth and MCP read their own writes.
+    { "binding": "DB", "id": "bf1a47dd95184eaba509cd8f7f35ec0b" },
+    // kladdecms-prod-cached with caching on: public reads without a bookmark (public API, custom domains, media).
+    { "binding": "DB_CACHED", "id": "a522aca5cbc44e53ac02931a50b7ca28" }
+  ]
+  // D1 until 2026-12-09 (LAS-442), kept untouched as a backup: "kladdecms-weur"
+  // (a2e9674b-3fd1-4a36-8734-f0e293fb061d), and before 2026-12-08 the ENAM "kladdecms"
+  // (d841598d-35a6-4dd1-97fb-2963b01fe8d3).
+}

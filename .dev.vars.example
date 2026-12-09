@@ -1,7 +1,5 @@
-BETTER_AUTH_SECRET=replace-with-output-of-openssl-rand-base64-32
+# The Deploy to Cloudflare button asks for each of these; for local development copy this file to .dev.vars.
+# Only this address can create the first (admin) account.
 ADMIN_EMAIL=you@example.com
-BETTER_AUTH_URL=http://localhost:5173
-TRUSTED_ORIGINS=
-# "capture" keeps mail in memory instead of sending it
-MAIL_TRANSPORT=capture
-IS_CLOUD_INSTANCE=false
+# Generate with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-with-output-of-openssl-rand-base64-32

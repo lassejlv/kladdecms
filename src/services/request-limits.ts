@@ -51,8 +51,12 @@ export class RequestCounter extends DurableObject<Env> {
   }
 }
 
-const counter = (env: Env, workspaceId: string) => env.REQUEST_COUNTER.get(env.REQUEST_COUNTER.idFromName(workspaceId));
+/** Billing is on and the instance binds the counter (self-host templates may leave it out). */
 const counting = (env: Env) => billingEnabled(env) && Boolean(env.REQUEST_COUNTER);
+const counter = (env: Env, workspaceId: string) => {
+  const namespace = env.REQUEST_COUNTER as NonNullable<Env["REQUEST_COUNTER"]>;
+  return namespace.get(namespace.idFromName(workspaceId));
+};
 
 /** This month's public API requests for a workspace (for the usage bar). */
 export const requestCount = (env: Env, workspaceId: string, now = Date.now()) =>

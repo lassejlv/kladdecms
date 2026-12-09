@@ -5,6 +5,7 @@ import { entries, media, member, organization, user, workspacePlan } from "../db
 import { type BillingInterval, type Currency, PLANS, type PlanId, type PlanLimits } from "../domain/plans";
 import { isCloudInstance } from "./auth";
 import { type Database, Db } from "./db";
+import { instanceUrl } from "./instance";
 import { mediaEgressCount, requestCount } from "./request-limits";
 import { mediaLimits } from "./storage";
 
@@ -297,7 +298,7 @@ export interface CheckoutInput {
  */
 export const createCheckout = async (env: Env, input: CheckoutInput) => {
   const products = proProducts(env);
-  const app = new URL(env.BETTER_AUTH_URL).origin;
+  const app = new URL(instanceUrl(env)).origin;
   const other: BillingInterval = input.interval === "month" ? "year" : "month";
   const session = {
     products: [products[input.interval], products[other]],
@@ -324,7 +325,7 @@ export const createPortalSession = (
 ) =>
   polarPost<{ customer_portal_url: string }>(env, "/v1/customer-sessions/", {
     ...(input.customerId ? { customer_id: input.customerId } : { external_customer_id: input.workspaceId }),
-    return_url: `${new URL(env.BETTER_AUTH_URL).origin}/settings?tab=billing`,
+    return_url: `${new URL(instanceUrl(env)).origin}/settings?tab=billing`,
   });
 
 const decodeBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));

@@ -6,7 +6,7 @@ import ArrowRightIcon from "../icons/arrow-right.svg";
 import CheckIcon from "../icons/check.svg";
 import PlusIcon from "../icons/plus.svg";
 import Base from "../layouts/Base.astro";
-import { BILLING_URL, LICENSE_URL, SELF_HOST_URL, SIGN_UP_URL } from "../lib/links";
+import { BILLING_URL, DEPLOY_URL, LICENSE_URL, SELF_HOST_URL, SIGN_UP_URL } from "../lib/links";
 import { count, PLANS, PRO_PRICES, plans, size } from "../lib/pricing";
 
 const usd = (minor: number) => `$${minor / 100}`;
@@ -209,10 +209,7 @@ const structuredData = {
             <li><CheckIcon width={16} height={16} aria-hidden="true" />Workers with D1 or Postgres</li>
             <li><CheckIcon width={16} height={16} aria-hidden="true" />Your data in your account</li>
           </ul>
-          <a class="btn btn-neutral" href={SELF_HOST_URL}>
-            Self-hosting guide
-            <ArrowRightIcon aria-hidden="true" />
-          </a>
+          <a class="btn btn-neutral" href={DEPLOY_URL}>Deploy to Cloudflare</a>
         </div>
       </article>
       <p class="fine">

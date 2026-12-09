@@ -5,7 +5,7 @@ Each **instance** runs on one backend, chosen by config:
 - `DB_DRIVER` unset or `d1` (the default): the `DB` binding is a D1 database.
 - `DB_DRIVER=postgres`: the `DB` binding is Hyperdrive in front of any Postgres (Neon, Supabase, RDS, self-run).
 
-app.kladdecms.com runs on D1. The backend is fixed for the life of an isolate; there is no per-workspace
+app.kladdecms.com runs on Postgres (`wrangler.prod.jsonc`, deployed with `bun run deploy:prod`); the self-host template `wrangler.jsonc` runs on D1. The backend is fixed for the life of an isolate; there is no per-workspace
 routing.
 
 ## Boundary: where dialect differences live

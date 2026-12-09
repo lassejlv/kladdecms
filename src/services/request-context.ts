@@ -10,6 +10,8 @@ export const kladdeHeaders = [requestIdHeader, storageRegionHeader];
 
 interface RequestState {
   readonly id: string;
+  /** The request's origin; the instance URL when BETTER_AUTH_URL is unset (src/services/instance.ts). */
+  readonly origin: string | undefined;
   /** A caller's own X-Kladde-RequestId, sanitized: logged as the parent, never used as this request's id. */
   readonly parentId: string | undefined;
   /** The region the last D1 query reported serving from (`meta.served_by_region`). */
@@ -100,6 +102,7 @@ export const publicReadRequest = () => requests.getStore()?.d1 === "first-uncons
 const scopeOf = (id: string, d1: D1SessionConstraint | D1SessionBookmark, options: { readonly readOnly: boolean }) =>
   ({
     id,
+    origin: undefined,
     parentId: undefined,
     d1Region: undefined,
     media: false,
@@ -189,6 +192,7 @@ export const withRequestContext = async (
     ...scopeOf(request.headers.get("cf-ray") || crypto.randomUUID(), d1.constraint, {
       readOnly: env.MAINTENANCE_READONLY === "true",
     }),
+    origin: new URL(request.url).origin,
     parentId: parentIdOf(request.headers.get(requestIdHeader)),
     rememberBookmark: d1.remember,
   };
