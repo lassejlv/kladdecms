@@ -42,6 +42,9 @@ jobs:
       - run: bun run test:pg
         env:
           TEST_POSTGRES_URL: postgres://kladde:kladde@localhost:5432/kladde
+      - run: bun run test:copy
+        env:
+          TEST_POSTGRES_URL: postgres://kladde:kladde@localhost:5432/kladde
 
   site:
     runs-on: ubuntu-latest

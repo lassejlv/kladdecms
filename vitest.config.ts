@@ -1,5 +1,5 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { prepareTemplate, template } from "./test/postgres";
 
 /** KLADDE_TEST_DRIVER=postgres runs the suite on Postgres (TEST_POSTGRES_URL, default: the local Docker one). */
@@ -52,6 +52,7 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ["./test/setup.ts"], fsModuleCache: false },
+    // scripts/ holds Bun tests for the Node-side tools (`bun run test:copy`), not Worker tests.
+    test: { setupFiles: ["./test/setup.ts"], fsModuleCache: false, exclude: [...configDefaults.exclude, "scripts/**"] },
   };
 });
