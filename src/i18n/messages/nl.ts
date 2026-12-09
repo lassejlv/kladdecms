@@ -294,6 +294,11 @@ export const nl: Dictionary = {
   "mail.inviteExpires": { one: "De link werkt {count} dag.", other: "De link werkt {count} dagen." },
   "mail.inviteAction": "Uitnodiging accepteren",
   "mail.inviteIgnore": "Had je dit niet verwacht? Dan kun je deze e-mail negeren.",
+  "mail.deletedSubject": "Je kladde-account is verwijderd",
+  "mail.deletedBody":
+    "Je account en de werkruimtes die alleen van jou waren, zijn verwijderd, met hun items, media en eigen domeinen. Abonnementen daarop zijn beëindigd.",
+  "mail.deletedBackups": "Databaseback-ups kunnen nog tot 7 dagen een kopie bevatten, daarna is die voorgoed weg.",
+  "mail.deletedFooter": "Je krijgt deze e-mail omdat je je kladde-account hebt verwijderd.",
   "nav.media": "Media",
   "types.media": "Media",
   "types.mediaHelp": "Een afbeelding, video of bestand uit de mediabibliotheek",
@@ -761,4 +766,26 @@ export const nl: Dictionary = {
   "invite.createAndJoin": "Account maken en lid worden",
   "invite.ledeAdmin": "{name} heeft je uitgenodigd als beheerder.",
   "invite.ledeMember": "{name} heeft je uitgenodigd als lid.",
+  "deletion.title": "Account verwijderen",
+  "deletion.lede":
+    "Verwijdert je account en elke werkruimte die alleen van jou is. Dit kan niet ongedaan worden gemaakt.",
+  "deletion.open": "Account verwijderen…",
+  "deletion.dialogTitle": "Je account verwijderen?",
+  "deletion.loading": "Je werkruimtes worden gecontroleerd…",
+  "deletion.deletes":
+    "Worden verwijderd met alles erin: items, collecties, geschiedenis, branches, wijzigingsverzoeken, media en eigen domeinen. Een Pro-abonnement erop stopt meteen.",
+  "deletion.size": { one: "{count} item · {size} media", other: "{count} items · {size} media" },
+  "deletion.leaves": "Deze verlaat je. Wat je erin hebt geschreven blijft, zonder je naam.",
+  "deletion.blocked":
+    "Je bent de enige eigenaar hiervan en anderen werken erin. Maak eerst iemand anders eigenaar, of verwijder de andere leden.",
+  "deletion.manageMembers": "Leden openen",
+  "deletion.alsoGone":
+    "Je profiel, aanmeldingen, gekoppelde AI-apps en de uitnodigingen die je hebt verstuurd, verdwijnen ook.",
+  "deletion.typeEmail": "Typ {email} om te bevestigen",
+  "deletion.password": "Je wachtwoord",
+  "deletion.confirm": "Account verwijderen",
+  "deletion.wrongPassword": "Dat wachtwoord klopt niet.",
+  "deletion.doneTitle": "Je account wordt verwijderd",
+  "deletion.doneLede": "Je bent overal uitgelogd. We sturen nog één e-mail zodra alles weg is.",
+  "deletion.doneHome": "Naar kladdecms.com",
 };

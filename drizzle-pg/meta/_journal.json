@@ -22,6 +22,13 @@
       "when": 1796823108552,
       "tag": "0002_member_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796824797222,
+      "tag": "0003_account_deletion",
+      "breakpoints": true
     }
   ]
 }

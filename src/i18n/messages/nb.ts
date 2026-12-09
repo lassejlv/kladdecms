@@ -291,6 +291,12 @@ export const nb: Dictionary = {
   "mail.inviteExpires": { one: "Lenken virker i {count} dag.", other: "Lenken virker i {count} dager." },
   "mail.inviteAction": "Godta invitasjonen",
   "mail.inviteIgnore": "Hvis du ikke ventet dette, kan du se bort fra denne e-posten.",
+  "mail.deletedSubject": "kladde-kontoen din er slettet",
+  "mail.deletedBody":
+    "Kontoen din og arbeidsområdene du eide alene er slettet, med oppføringer, medier og egne domener. Abonnementer på dem er avsluttet.",
+  "mail.deletedBackups":
+    "Databasesikkerhetskopier kan inneholde en kopi i opptil 7 dager til, deretter er den borte for godt.",
+  "mail.deletedFooter": "Du får denne e-posten fordi du har slettet kladde-kontoen din.",
   "nav.media": "Medier",
   "types.media": "Medier",
   "types.mediaHelp": "Et bilde, en video eller en fil fra mediebiblioteket",
@@ -753,4 +759,24 @@ export const nb: Dictionary = {
   "invite.createAndJoin": "Opprett konto og bli med",
   "invite.ledeAdmin": "{name} har invitert deg som administrator.",
   "invite.ledeMember": "{name} har invitert deg som medlem.",
+  "deletion.title": "Slett konto",
+  "deletion.lede": "Sletter kontoen din og alle arbeidsområder du eier alene. Dette kan ikke angres.",
+  "deletion.open": "Slett konto…",
+  "deletion.dialogTitle": "Slette kontoen din?",
+  "deletion.loading": "Sjekker arbeidsområdene dine…",
+  "deletion.deletes":
+    "Slettes med alt innhold: oppføringer, samlinger, historikk, grener, endringsforespørsler, medier og egne domener. Et Pro-abonnement på dem avsluttes med en gang.",
+  "deletion.size": { one: "{count} oppføring · {size} medier", other: "{count} oppføringer · {size} medier" },
+  "deletion.leaves": "Du forlater disse. Det du har skrevet i dem blir værende, uten navnet ditt.",
+  "deletion.blocked":
+    "Du er eneste eier av disse, og andre jobber i dem. Gjør noen andre til eier først, eller fjern de andre medlemmene.",
+  "deletion.manageMembers": "Åpne medlemmer",
+  "deletion.alsoGone": "Profilen din, innlogginger, tilkoblede AI-apper og invitasjonene du har sendt, slettes også.",
+  "deletion.typeEmail": "Skriv {email} for å bekrefte",
+  "deletion.password": "Passordet ditt",
+  "deletion.confirm": "Slett konto",
+  "deletion.wrongPassword": "Passordet er feil.",
+  "deletion.doneTitle": "Kontoen din slettes",
+  "deletion.doneLede": "Du er logget ut overalt. Vi sender en siste e-post når alt er borte.",
+  "deletion.doneHome": "Gå til kladdecms.com",
 };

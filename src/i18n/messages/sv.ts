@@ -290,6 +290,12 @@ export const sv: Dictionary = {
   "mail.inviteExpires": { one: "Länken fungerar i {count} dag.", other: "Länken fungerar i {count} dagar." },
   "mail.inviteAction": "Acceptera inbjudan",
   "mail.inviteIgnore": "Om du inte väntade dig det här kan du bortse från mejlet.",
+  "mail.deletedSubject": "Ditt kladde-konto är raderat",
+  "mail.deletedBody":
+    "Ditt konto och de arbetsytor du ägde ensam är raderade, med deras poster, media och egna domäner. Abonnemang på dem har avslutats.",
+  "mail.deletedBackups":
+    "Databassäkerhetskopior kan innehålla en kopia i upp till 7 dagar till, sedan är den borta för gott.",
+  "mail.deletedFooter": "Du får det här mejlet eftersom du har raderat ditt kladde-konto.",
   "nav.media": "Media",
   "types.media": "Media",
   "types.mediaHelp": "En bild, en video eller en fil från mediebiblioteket",
@@ -753,4 +759,25 @@ export const sv: Dictionary = {
   "invite.createAndJoin": "Skapa konto och gå med",
   "invite.ledeAdmin": "{name} har bjudit in dig som administratör.",
   "invite.ledeMember": "{name} har bjudit in dig som medlem.",
+  "deletion.title": "Radera konto",
+  "deletion.lede": "Raderar ditt konto och alla arbetsytor du äger ensam. Det går inte att ångra.",
+  "deletion.open": "Radera konto…",
+  "deletion.dialogTitle": "Radera ditt konto?",
+  "deletion.loading": "Kontrollerar dina arbetsytor…",
+  "deletion.deletes":
+    "Raderas med allt innehåll: poster, samlingar, historik, grenar, ändringsförfrågningar, media och egna domäner. Ett Pro-abonnemang på dem avslutas direkt.",
+  "deletion.size": { one: "{count} post · {size} media", other: "{count} poster · {size} media" },
+  "deletion.leaves": "Du lämnar dessa. Det du har skrivit i dem finns kvar, utan ditt namn.",
+  "deletion.blocked":
+    "Du är enda ägare av dessa och andra arbetar i dem. Gör någon annan till ägare först, eller ta bort de andra medlemmarna.",
+  "deletion.manageMembers": "Öppna medlemmar",
+  "deletion.alsoGone":
+    "Din profil, dina inloggningar, anslutna AI-appar och inbjudningarna du har skickat försvinner också.",
+  "deletion.typeEmail": "Skriv {email} för att bekräfta",
+  "deletion.password": "Ditt lösenord",
+  "deletion.confirm": "Radera konto",
+  "deletion.wrongPassword": "Lösenordet är fel.",
+  "deletion.doneTitle": "Ditt konto raderas",
+  "deletion.doneLede": "Du är utloggad överallt. Vi skickar ett sista mejl när allt är borta.",
+  "deletion.doneHome": "Gå till kladdecms.com",
 };

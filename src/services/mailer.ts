@@ -77,18 +77,22 @@ const message = (
   to: string,
   subject: string,
   lines: ReadonlyArray<string>,
-  action: { label: string; url: string },
+  action: { label: string; url: string } | { origin: string },
   ignore: string,
-) => ({
-  to,
-  subject,
-  text: [...lines, "", `${action.label}: ${action.url}`, "", ignore].join("\n"),
-  html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:14px;line-height:20px;color:#191919"><p><img src="${escapeHtml(new URL("/email-mark.png", action.url).href)}" width="32" height="32" alt="kladde" style="display:block;border:0"></p>${lines
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
-    .join(
-      "",
-    )}<p><a href="${escapeHtml(action.url)}">${escapeHtml(action.label)}</a></p><p style="color:#6b6b6b">${escapeHtml(ignore)}</p></body></html>`,
-});
+) => {
+  const link = "label" in action ? action : undefined;
+  const origin = "label" in action ? action.url : action.origin;
+  return {
+    to,
+    subject,
+    text: [...lines, ...(link ? ["", `${link.label}: ${link.url}`] : []), "", ignore].join("\n"),
+    html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:14px;line-height:20px;color:#191919"><p><img src="${escapeHtml(new URL("/email-mark.png", origin).href)}" width="32" height="32" alt="kladde" style="display:block;border:0"></p>${lines
+      .map((line) => `<p>${escapeHtml(line)}</p>`)
+      .join(
+        "",
+      )}${link ? `<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>` : ""}<p style="color:#6b6b6b">${escapeHtml(ignore)}</p></body></html>`,
+  };
+};
 
 export const verifyEmailMail = (to: string, url: string, t: Translate): Mail =>
   message(
@@ -114,4 +118,14 @@ export const invitationMail = (
     [t("mail.inviteBody", { workspace: invite.workspace }), t("mail.inviteExpires", { count: invite.days })],
     { label: t("mail.inviteAction"), url },
     t("mail.inviteIgnore"),
+  );
+
+/** Sent once an account deletion has finished: there is nothing left to link to. */
+export const accountDeletedMail = (to: string, origin: string, t: Translate): Mail =>
+  message(
+    to,
+    t("mail.deletedSubject"),
+    [t("mail.deletedBody"), t("mail.deletedBackups")],
+    { origin },
+    t("mail.deletedFooter"),
   );

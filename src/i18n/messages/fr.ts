@@ -300,6 +300,12 @@ export const fr: Dictionary = {
   "mail.inviteExpires": { one: "Le lien est valable {count} jour.", other: "Le lien est valable {count} jours." },
   "mail.inviteAction": "Accepter l’invitation",
   "mail.inviteIgnore": "Si vous ne vous y attendiez pas, ignorez cet e-mail.",
+  "mail.deletedSubject": "Votre compte kladde est supprimé",
+  "mail.deletedBody":
+    "Votre compte et les espaces de travail dont vous étiez le seul propriétaire sont supprimés, avec leurs entrées, médias et domaines personnalisés. Les abonnements associés ont pris fin.",
+  "mail.deletedBackups":
+    "Les sauvegardes de la base de données peuvent en garder une copie jusqu’à 7 jours de plus, puis elle disparaît définitivement.",
+  "mail.deletedFooter": "Vous recevez cet e-mail parce que vous avez supprimé votre compte kladde.",
   "nav.media": "Médias",
   "types.media": "Média",
   "types.mediaHelp": "Une image, une vidéo ou un fichier de la médiathèque",
@@ -774,4 +780,26 @@ export const fr: Dictionary = {
   "invite.createAndJoin": "Créer un compte et rejoindre",
   "invite.ledeAdmin": "{name} vous invite en tant qu’administrateur.",
   "invite.ledeMember": "{name} vous invite en tant que membre.",
+  "deletion.title": "Supprimer le compte",
+  "deletion.lede":
+    "Supprime votre compte et chaque espace de travail dont vous êtes le seul propriétaire. C’est irréversible.",
+  "deletion.open": "Supprimer le compte…",
+  "deletion.dialogTitle": "Supprimer votre compte ?",
+  "deletion.loading": "Vérification de vos espaces de travail…",
+  "deletion.deletes":
+    "Supprimés avec tout leur contenu : entrées, collections, historique, branches, demandes de modification, médias et domaines personnalisés. Un abonnement Pro associé prend fin immédiatement.",
+  "deletion.size": { one: "{count} entrée · {size} de médias", other: "{count} entrées · {size} de médias" },
+  "deletion.leaves": "Vous les quittez. Ce que vous y avez écrit reste, sans votre nom.",
+  "deletion.blocked":
+    "Vous êtes le seul propriétaire de ces espaces et d’autres personnes y travaillent. Désignez d’abord un autre propriétaire ou retirez les autres membres.",
+  "deletion.manageMembers": "Ouvrir les membres",
+  "deletion.alsoGone":
+    "Votre profil, vos connexions, vos applications d’IA connectées et les invitations que vous avez envoyées disparaissent aussi.",
+  "deletion.typeEmail": "Saisissez {email} pour confirmer",
+  "deletion.password": "Votre mot de passe",
+  "deletion.confirm": "Supprimer le compte",
+  "deletion.wrongPassword": "Ce mot de passe est incorrect.",
+  "deletion.doneTitle": "Votre compte est en cours de suppression",
+  "deletion.doneLede": "Vous êtes déconnecté partout. Nous vous enverrons un dernier e-mail quand tout aura disparu.",
+  "deletion.doneHome": "Aller sur kladdecms.com",
 };

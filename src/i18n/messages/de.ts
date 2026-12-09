@@ -300,6 +300,12 @@ export const de: Dictionary = {
   "mail.inviteExpires": { one: "Der Link gilt {count} Tag.", other: "Der Link gilt {count} Tage." },
   "mail.inviteAction": "Einladung annehmen",
   "mail.inviteIgnore": "Falls du damit nicht gerechnet hast, ignoriere diese E-Mail einfach.",
+  "mail.deletedSubject": "Dein kladde-Konto ist gelöscht",
+  "mail.deletedBody":
+    "Dein Konto und die Arbeitsbereiche, die nur dir gehörten, sind gelöscht, mit ihren Einträgen, Medien und eigenen Domains. Abonnements dafür sind beendet.",
+  "mail.deletedBackups":
+    "Datenbank-Backups können noch bis zu 7 Tage eine Kopie enthalten, danach ist sie endgültig weg.",
+  "mail.deletedFooter": "Du bekommst diese E-Mail, weil du dein kladde-Konto gelöscht hast.",
   "nav.media": "Medien",
   "types.media": "Medien",
   "types.mediaHelp": "Ein Bild, Video oder eine Datei aus der Mediathek",
@@ -771,4 +777,26 @@ export const de: Dictionary = {
   "invite.createAndJoin": "Konto erstellen und beitreten",
   "invite.ledeAdmin": "{name} hat dich als Admin eingeladen.",
   "invite.ledeMember": "{name} hat dich als Mitglied eingeladen.",
+  "deletion.title": "Konto löschen",
+  "deletion.lede":
+    "Löscht dein Konto und jeden Arbeitsbereich, der nur dir gehört. Das lässt sich nicht rückgängig machen.",
+  "deletion.open": "Konto löschen…",
+  "deletion.dialogTitle": "Dein Konto löschen?",
+  "deletion.loading": "Deine Arbeitsbereiche werden geprüft…",
+  "deletion.deletes":
+    "Werden mit allem gelöscht: Einträge, Sammlungen, Verlauf, Branches, Änderungsanfragen, Medien und eigene Domains. Ein Pro-Abo darauf endet sofort.",
+  "deletion.size": { one: "{count} Eintrag · {size} Medien", other: "{count} Einträge · {size} Medien" },
+  "deletion.leaves": "Diese verlässt du. Was du dort geschrieben hast, bleibt, ohne deinen Namen.",
+  "deletion.blocked":
+    "Du bist der einzige Inhaber dieser Arbeitsbereiche, und andere arbeiten darin. Mach zuerst jemand anderen zum Inhaber oder entferne die anderen Mitglieder.",
+  "deletion.manageMembers": "Mitglieder öffnen",
+  "deletion.alsoGone":
+    "Dein Profil, deine Anmeldungen, verbundene KI-Apps und deine gesendeten Einladungen werden ebenfalls gelöscht.",
+  "deletion.typeEmail": "Gib {email} zur Bestätigung ein",
+  "deletion.password": "Dein Passwort",
+  "deletion.confirm": "Konto löschen",
+  "deletion.wrongPassword": "Das Passwort ist falsch.",
+  "deletion.doneTitle": "Dein Konto wird gelöscht",
+  "deletion.doneLede": "Du bist überall abgemeldet. Wir schicken eine letzte E-Mail, sobald alles weg ist.",
+  "deletion.doneHome": "Zu kladdecms.com",
 };

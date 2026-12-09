@@ -3,6 +3,7 @@ import { createIsomorphicFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { BillingSettings } from "../components/billing-settings";
 import { CustomDomainSettings } from "../components/custom-domain-settings";
+import { DeleteAccount } from "../components/delete-account";
 import { LanguagePicker } from "../components/language-picker";
 import { type McpClient, McpSettings, mcpClients } from "../components/mcp-settings";
 import { MemberSettings } from "../components/member-settings";
@@ -147,6 +148,7 @@ function Section({ title, description, children }: { title: ReactNode; descripti
 
 function Account() {
   const { session } = AppRoute.useLoaderData();
+  const { cloud } = Route.useLoaderData();
   const router = useRouter();
   const { t } = useI18n();
   const [name, setName] = useState(session.user.name);
@@ -249,6 +251,12 @@ function Account() {
           <Button onClick={signOut}>{t("auth.signOut")}</Button>
         </div>
       </Section>
+      {cloud ? (
+        <>
+          <div className="h-px bg-line" />
+          <DeleteAccount email={session.user.email} />
+        </>
+      ) : null}
     </>
   );
 }
