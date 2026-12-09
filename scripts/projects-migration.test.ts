@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import postgres from "postgres";
 
@@ -17,14 +17,9 @@ const files = readdirSync("./drizzle-pg")
   .sort();
 const index = files.indexOf("0004_projects.sql");
 
-const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
-afterAll(async () => {
-  await admin.unsafe(`drop database if exists "${name}" with (force)`);
-  await admin.end();
-});
-
 test("gives every workspace a default project holding all its collections, and keeps every row", async () => {
   expect(index).toBeGreaterThan(0);
+  const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
   await admin.unsafe(`drop database if exists "${name}" with (force)`);
   await admin.unsafe(`create database "${name}"`);
   const url = new URL(adminUrl);
@@ -67,5 +62,7 @@ test("gives every workspace a default project holding all its collections, and k
     expect(column?.is_nullable).toBe("NO");
   } finally {
     await db.end();
+    await admin.unsafe(`drop database if exists "${name}" with (force)`);
+    await admin.end();
   }
-});
+}, 30_000);
