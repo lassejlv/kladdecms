@@ -463,6 +463,63 @@ test("custom domain settings: add, read the DNS records, refresh to active, remo
   expect(domain).toBeNull();
 });
 
+test("a domain serving a project with nothing published warns, and one click serves the published one", async ({
+  page,
+}) => {
+  await signIn(page);
+  const created = await page.request.post("/api/v1/admin/projects", {
+    data: { slug: "landing-v2", name: "Landing v2" },
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(created.status()).toBe(201);
+  const empty = (await created.json()) as { id: string };
+
+  let domain = {
+    id: "cd_empty",
+    hostname: "cms.example.dk",
+    status: "active",
+    sslStatus: "active",
+    errors: [],
+    records: [{ type: "CNAME", name: "cms.example.dk", value: "customers.kladdecms.com", purpose: "routing" }],
+    checkedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    projectId: empty.id as string | null,
+  };
+  const patches: Array<unknown> = [];
+  await page.route("**/api/v1/instance", (route) => route.fulfill({ json: { cloud: true, signupOpen: true } }));
+  await page.route("**/api/v1/admin/custom-domains**", async (route) => {
+    const request = route.request();
+    if (request.method() === "PATCH") {
+      const body = request.postDataJSON() as { project: string | null };
+      patches.push(body);
+      domain = { ...domain, projectId: body.project === null ? null : domain.projectId };
+      return route.fulfill({ json: domain });
+    }
+    if (new URL(request.url()).pathname.endsWith("/refresh")) return route.fulfill({ json: domain });
+    return route.fulfill({ json: { data: [domain], limit: 1 } });
+  });
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Custom domain" }).click();
+  const warning = page.getByRole("alert").filter({ hasText: "nothing published" });
+  await expect(warning).toContainText("cms.example.dk serves Landing v2");
+  await expect(page.getByRole("combobox", { name: "Project" })).toHaveText("Landing v2");
+
+  await warning.getByRole("button", { name: /^Serve .+ instead$/ }).click();
+  await expect.poll(() => patches).toEqual([{ project: null }]);
+  await expect(warning).toBeHidden();
+  await expect(page.getByRole("combobox", { name: "Project" })).toContainText("(default)");
+
+  await page.unroute("**/api/v1/admin/custom-domains**");
+  await page.unroute("**/api/v1/instance");
+  const removed = await page.request.delete("/api/v1/admin/projects/landing-v2?confirm=Landing%20v2", {
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(removed.ok()).toBe(true);
+});
+
 test("an active custom domain becomes the public API base, with the app URL as secondary", async ({ page }) => {
   const domain = {
     id: "cd_1",

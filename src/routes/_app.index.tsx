@@ -1,14 +1,53 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { EmptyState } from "../components/empty";
-import { FolderIcon, FolderPlusIcon, PlusIcon } from "../components/icons";
+import { FolderIcon, FolderPlusIcon, GlobeIcon, PlusIcon } from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { buttonClass } from "../components/ui/button";
 import { useI18n } from "../i18n/context";
-import { Route as AppRoute, useCanEditSchema, useProjects } from "./_app";
+import { api, type ProjectSummary } from "../lib/api";
+import { domainFor } from "../lib/domains";
+import { Route as AppRoute, useCanEditSchema, useCustomDomains, useProjects } from "./_app";
 
 export const Route = createFileRoute("/_app/")({
+  loader: async () => ({ cloud: (await api.instance())?.cloud === true }),
   component: ProjectOverview,
 });
+
+/**
+ * Where the project is served: its custom domain, or "Not on a custom domain" with a way to the domain
+ * settings. Instances without custom domains show nothing.
+ */
+function ProjectDomain({ project }: { readonly project: ProjectSummary }) {
+  const { t, rich } = useI18n();
+  const { cloud } = Route.useLoaderData();
+  const domains = useCustomDomains();
+  const projects = useProjects().data;
+  const admin = useCanEditSchema();
+  const domain = domainFor(project, domains, projects);
+  if (!cloud && !domain) return null;
+  return (
+    <p className="m-0 flex min-w-0 items-center gap-2 text-fg-muted [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-fg-icon">
+      <GlobeIcon />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {domain ? (
+          rich("project.servedOn", { hostname: <span className="font-medium text-fg">{domain.hostname}</span> })
+        ) : (
+          <>
+            {t("project.notOnDomain")}
+            {admin ? (
+              <>
+                {" · "}
+                <Link to="/settings" search={{ tab: "domain" }} className="text-link no-underline hover:underline">
+                  {t("project.domainSettings")}
+                </Link>
+              </>
+            ) : null}
+          </>
+        )}
+      </span>
+    </p>
+  );
+}
 
 /** The current project: its name and description, then its collections with their entry counts. */
 function ProjectOverview() {
@@ -37,6 +76,11 @@ function ProjectOverview() {
         >
           {canEditSchema ? t("collections.emptyBody") : t("members.emptyCollectionsMember")}
         </EmptyState>
+        {current ? (
+          <div className="-mt-4 flex justify-center px-4">
+            <ProjectDomain project={current} />
+          </div>
+        ) : null}
       </>
     );
   }
@@ -54,6 +98,9 @@ function ProjectOverview() {
               <p className="m-0 whitespace-pre-line text-fg-muted [overflow-wrap:anywhere]">
                 {current.description || t("project.overviewLede")}
               </p>
+              <div className="mt-2">
+                <ProjectDomain project={current} />
+              </div>
             </header>
           ) : null}
           <section className="flex flex-col gap-3" aria-labelledby="overview-collections">

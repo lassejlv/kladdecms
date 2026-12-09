@@ -157,6 +157,20 @@ describe("projects", () => {
     ]);
   });
 
+  it("counts published entries per project apart from drafts, for the custom domain warning", async () => {
+    const draft = await send(owner, "/collections/posts/entries?project=site", "POST", {
+      slug: "draft-only",
+      data: { title: "Draft only" },
+    });
+    expect(draft.status).toBe(201);
+    const listed = (await send(owner, "/projects")).body?.data;
+    expect(listed).toMatchObject([
+      { slug: "default", entryCount: 1, publishedCount: 1 },
+      { slug: "site", entryCount: 2, publishedCount: 1 },
+    ]);
+    expect((await send(owner, `/entries/${draft.body?.id}?project=site`, "DELETE")).status).toBe(204);
+  });
+
   it("keeps a collection a branch creates in its project through the change request and merge", async () => {
     expect((await send(owner, "/workspace", "PATCH", { versionControl: true })).status).toBe(200);
     expect((await send(owner, "/branches", "POST", { name: "pages" })).status).toBe(201);

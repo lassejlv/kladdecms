@@ -841,7 +841,6 @@ export const fr: Dictionary = {
   "project.wrongName": "Ce n’est pas le nom du projet.",
   "project.overviewLede": "Les collections de ce projet. Changez de projet dans la barre latérale.",
   "domain.project": "Projet",
-  "domain.projectHelp": "Choisissez le projet que {hostname} sert à sa racine.",
   "domain.projectFailed": "Impossible de changer de projet. Réessayez.",
   "domain.projectDefault": "{name} (par défaut)",
   "media.filterByProject": "Filtrer par projet",
@@ -849,4 +848,16 @@ export const fr: Dictionary = {
   "media.project": "Projet",
   "media.noProject": "Projet supprimé",
   "palette.switchProject": "Passer à {project}",
+  "domain.serves": "Sert",
+  "domain.servesPublished": { one: "{count} entrée publiée", other: "{count} entrées publiées" },
+  "domain.emptyProject": {
+    one: "{hostname} sert {project}, où rien n’est publié : le domaine renvoie donc une liste vide. {other} compte {count} entrée publiée.",
+    other:
+      "{hostname} sert {project}, où rien n’est publié : le domaine renvoie donc une liste vide. {other} compte {count} entrées publiées.",
+  },
+  "domain.serveInstead": "Servir {project} à la place",
+  "project.serveOnDomain": "Servir ce projet sur {hostname}",
+  "project.servedOn": "Servi sur {hostname}",
+  "project.notOnDomain": "Pas sur un domaine personnalisé",
+  "project.domainSettings": "Paramètres du domaine",
 };

@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, api, type CustomDomain, type DnsRecord } from "../lib/api";
+import { betterProject, servedProject } from "../lib/domains";
 import { errorText, issueText } from "../lib/errors";
 import { relativeTime } from "../lib/text";
 import { useProjects } from "../routes/_app";
@@ -215,15 +216,18 @@ function DomainDetails({
     <>
       <section className="flex flex-col gap-3">
         <h2 className="m-0 font-medium text-sm">{t("domain.tab")}</h2>
-        <div className="flex items-center gap-3 rounded-card bg-raised px-4 py-3 shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)] max-md:flex-wrap">
-          <span className="min-w-0 flex-1 truncate font-medium text-base max-md:basis-full">{domain.hostname}</span>
-          <StatusBadge status={domain.status} />
-          <Button size="sm" variant="ghost-muted" loading={refreshing} onClick={refresh}>
-            {t("domain.refresh")}
-          </Button>
-          <Button size="sm" variant="danger-ghost" onClick={() => setConfirming(true)}>
-            {t("domain.remove")}
-          </Button>
+        <div className="flex flex-col rounded-card bg-raised shadow-[var(--elev-card),inset_0_0_0_1px_var(--line)]">
+          <div className="flex items-center gap-3 px-4 py-3 max-md:flex-wrap">
+            <span className="min-w-0 flex-1 truncate font-medium text-base max-md:basis-full">{domain.hostname}</span>
+            <StatusBadge status={domain.status} />
+            <Button size="sm" variant="ghost-muted" loading={refreshing} onClick={refresh}>
+              {t("domain.refresh")}
+            </Button>
+            <Button size="sm" variant="danger-ghost" onClick={() => setConfirming(true)}>
+              {t("domain.remove")}
+            </Button>
+          </div>
+          <DomainProject domain={domain} onChange={onChange} />
         </div>
         <StatusLine domain={domain} />
         {error ? (
@@ -232,8 +236,6 @@ function DomainDetails({
           </p>
         ) : null}
       </section>
-
-      <DomainProject domain={domain} onChange={onChange} />
 
       {domain.status === "active" ? (
         <Section title={t("domain.contentApi")} description={t("domain.contentApiHelp")}>
@@ -270,7 +272,11 @@ function DomainDetails({
   );
 }
 
-/** Which project the domain serves at its root; no project is the default one. */
+/**
+ * Which project the domain serves at its root (no project is the default one), inside the domain's card so
+ * it's always in view. A served project with nothing published while another has entries gets a warning
+ * with a one-click switch, because the domain then answers with an empty list.
+ */
 function DomainProject({
   domain,
   onChange,
@@ -282,8 +288,9 @@ function DomainProject({
   const projects = useProjects().data;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const selected = projects.find((project) => project.id === domain.projectId) ?? projects.find((p) => p.isDefault);
+  const selected = servedProject(domain, projects);
   if (!selected) return null;
+  const better = betterProject(selected, projects);
 
   const pick = async (slug: string) => {
     const project = projects.find((candidate) => candidate.slug === slug);
@@ -300,8 +307,11 @@ function DomainProject({
   };
 
   return (
-    <Section title={t("domain.project")} description={t("domain.projectHelp", { hostname: domain.hostname })}>
-      <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3 border-line border-t px-4 py-3">
+      <div className="flex items-center gap-3 max-md:flex-col max-md:items-stretch max-md:gap-2">
+        <span className="shrink-0 text-fg-muted" aria-hidden="true">
+          {t("domain.serves")}
+        </span>
         <Select
           aria-label={t("domain.project")}
           className={pending ? "w-72 opacity-50 max-md:w-full" : "w-72 max-md:w-full"}
@@ -312,13 +322,34 @@ function DomainProject({
           }))}
           onChange={(slug) => void pick(slug)}
         />
-        {error ? (
-          <p role="alert" className="m-0 text-danger">
-            {error}
-          </p>
-        ) : null}
+        <span className="min-w-0 text-fg-subtle text-xs max-md:hidden">
+          {t("domain.servesPublished", { count: selected.publishedCount })}
+        </span>
       </div>
-    </Section>
+      {better ? (
+        <div role="alert" className="flex items-start gap-3 max-md:flex-col max-md:items-stretch">
+          <p className="m-0 flex min-w-0 flex-1 gap-2.5 [overflow-wrap:anywhere]">
+            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+            <span className="min-w-0">
+              {t("domain.emptyProject", {
+                hostname: domain.hostname,
+                project: selected.name,
+                other: better.name,
+                count: better.publishedCount,
+              })}
+            </span>
+          </p>
+          <Button size="sm" variant="neutral" loading={pending} onClick={() => void pick(better.slug)}>
+            {t("domain.serveInstead", { project: better.name })}
+          </Button>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="m-0 text-danger">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

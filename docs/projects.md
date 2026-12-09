@@ -57,6 +57,13 @@ workspace and an optional description. Unlimited on every plan (Lasse: "No limit
 ## Custom domains
 
 - Domain settings get a project picker. `PATCH /admin/custom-domains/:id { project }` changes it.
+- The picker sits inside the domain's card ("Serves [project] · N published entries"), so the served project is always
+  in view. If that project has nothing published while another project has published entries, an inline warning
+  explains that the domain answers with an empty list and offers "Serve <project> instead" (the project with the most
+  published entries). `GET /admin/projects` returns `publishedCount` per project for this.
+- Creating a project offers "Serve this project on <domain>" (unchecked) when the workspace's domain serves a project
+  with nothing published. The project overview shows "Served on <domain>", or "Not on a custom domain" with a link to
+  the domain settings (cloud instances; the link for admins).
 - The host lookup joins the domain's project (or the default one). The domain serves that project's content API at
   its root. The host cache keeps its 60 s TTL and is cleared when a domain is repointed.
 - content.lassejlv.dev and cms.lassejlv.dk have no project, so they keep serving the default project, which holds all

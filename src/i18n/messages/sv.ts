@@ -819,7 +819,6 @@ export const sv: Dictionary = {
   "project.wrongName": "Det är inte projektets namn.",
   "project.overviewLede": "Samlingar i det här projektet. Byt projekt i sidofältet.",
   "domain.project": "Projekt",
-  "domain.projectHelp": "Välj projektet som {hostname} levererar från roten.",
   "domain.projectFailed": "Det gick inte att byta projekt. Försök igen.",
   "domain.projectDefault": "{name} (standard)",
   "media.filterByProject": "Filtrera på projekt",
@@ -827,4 +826,16 @@ export const sv: Dictionary = {
   "media.project": "Projekt",
   "media.noProject": "Raderat projekt",
   "palette.switchProject": "Byt till {project}",
+  "domain.serves": "Levererar",
+  "domain.servesPublished": { one: "{count} publicerad post", other: "{count} publicerade poster" },
+  "domain.emptyProject": {
+    one: "{hostname} levererar {project}, som inte har något publicerat, så domänen svarar med en tom lista. {other} har {count} publicerad post.",
+    other:
+      "{hostname} levererar {project}, som inte har något publicerat, så domänen svarar med en tom lista. {other} har {count} publicerade poster.",
+  },
+  "domain.serveInstead": "Leverera {project} i stället",
+  "project.serveOnDomain": "Leverera projektet på {hostname}",
+  "project.servedOn": "Levereras på {hostname}",
+  "project.notOnDomain": "Inte på en egen domän",
+  "project.domainSettings": "Domäninställningar",
 };

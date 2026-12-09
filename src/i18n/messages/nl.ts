@@ -827,7 +827,6 @@ export const nl: Dictionary = {
   "project.wrongName": "Dat is niet de naam van het project.",
   "project.overviewLede": "Collecties in dit project. Wissel van project in de zijbalk.",
   "domain.project": "Project",
-  "domain.projectHelp": "Kies het project dat {hostname} vanaf de root levert.",
   "domain.projectFailed": "Het project kon niet worden gewijzigd. Probeer het opnieuw.",
   "domain.projectDefault": "{name} (standaard)",
   "media.filterByProject": "Filteren op project",
@@ -835,4 +834,16 @@ export const nl: Dictionary = {
   "media.project": "Project",
   "media.noProject": "Verwijderd project",
   "palette.switchProject": "Naar {project} wisselen",
+  "domain.serves": "Levert",
+  "domain.servesPublished": { one: "{count} gepubliceerd item", other: "{count} gepubliceerde items" },
+  "domain.emptyProject": {
+    one: "{hostname} levert {project}, waarin niets is gepubliceerd, dus het domein antwoordt met een lege lijst. {other} heeft {count} gepubliceerd item.",
+    other:
+      "{hostname} levert {project}, waarin niets is gepubliceerd, dus het domein antwoordt met een lege lijst. {other} heeft {count} gepubliceerde items.",
+  },
+  "domain.serveInstead": "Lever {project} in plaats daarvan",
+  "project.serveOnDomain": "Lever dit project op {hostname}",
+  "project.servedOn": "Geleverd op {hostname}",
+  "project.notOnDomain": "Niet op een eigen domein",
+  "project.domainSettings": "Domeininstellingen",
 };

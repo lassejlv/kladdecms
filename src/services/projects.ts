@@ -89,9 +89,14 @@ export class Projects extends Context.Service<
   {
     /** The project this request acts in. */
     readonly current: ProjectRef;
-    /** The workspace's projects, default first, with how many collections and entries (on main) each holds. */
+    /**
+     * The workspace's projects, default first, with how many collections, entries and published entries (on
+     * main) each holds.
+     */
     readonly list: Effect.Effect<
-      ReadonlyArray<Project & { readonly collectionCount: number; readonly entryCount: number }>
+      ReadonlyArray<
+        Project & { readonly collectionCount: number; readonly entryCount: number; readonly publishedCount: number }
+      >
     >;
     readonly get: (slug: string) => Effect.Effect<Project, NotFound>;
     /** Creating, changing and deleting projects take an admin or owner. */
@@ -123,6 +128,7 @@ export class Projects extends Context.Service<
               project: projects,
               collectionCount: countDistinct(collections.id),
               entryCount: count(entries.id),
+              publishedCount: sql<number>`count(case when ${entries.status} = 'published' then 1 end)`,
             })
             .from(projects)
             .leftJoin(collections, eq(collections.projectId, projects.id))
@@ -138,6 +144,7 @@ export class Projects extends Context.Service<
               ...toProject(row.project),
               collectionCount: Number(row.collectionCount),
               entryCount: Number(row.entryCount),
+              publishedCount: Number(row.publishedCount),
             })),
           ),
         );

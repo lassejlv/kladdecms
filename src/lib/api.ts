@@ -201,6 +201,8 @@ export interface Project {
 export interface ProjectSummary extends Project {
   readonly collectionCount: number;
   readonly entryCount: number;
+  /** Published entries: what a custom domain serving this project returns. */
+  readonly publishedCount: number;
 }
 
 export interface ProjectList {

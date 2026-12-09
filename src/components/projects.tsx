@@ -2,11 +2,14 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { ApiError, api, type ProjectList, type ProjectSummary } from "../lib/api";
+import { servedProject } from "../lib/domains";
 import { errorText, translatedIssues } from "../lib/errors";
 import { slugify } from "../lib/text";
+import { useCustomDomains, useProjects } from "../routes/_app";
 import { CheckIcon, ChevronUpDownIcon, CubeIcon, PlusIcon, SettingsIcon } from "./icons";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import { Dialog } from "./ui/dialog";
 import { Field, Input, InputGroup, Textarea } from "./ui/field";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
@@ -103,8 +106,16 @@ function NewProjectDialog({
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const projects = useProjects().data;
+  // A domain whose project has nothing published is waiting for content: offer it to the new project.
+  const idleDomain = useCustomDomains().find((domain) => {
+    const served = servedProject(domain, projects);
+    return served !== undefined && served.publishedCount === 0;
+  });
+  const [serve, setServe] = useState(false);
 
   const reset = () => {
+    setServe(false);
     setName("");
     setSlug("");
     setSlugEdited(false);
@@ -124,6 +135,7 @@ function NewProjectDialog({
         slug,
         description: description.trim() || null,
       });
+      if (serve && idleDomain) await api.setCustomDomainProject(idleDomain.id, project.slug);
       await api.switchProject(project.slug);
       await router.invalidate({ sync: true });
       await router.navigate({ to: "/" });
@@ -175,6 +187,11 @@ function NewProjectDialog({
           }}
           onDescription={setDescription}
         />
+        {idleDomain ? (
+          <Checkbox checked={serve} onChange={setServe}>
+            {t("project.serveOnDomain", { hostname: idleDomain.hostname })}
+          </Checkbox>
+        ) : null}
         {error ? (
           <p role="alert" className="m-0 text-danger">
             {error}
