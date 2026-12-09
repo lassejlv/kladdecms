@@ -1,8 +1,16 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { prepareTemplate, template } from "./test/postgres";
+
+/** KLADDE_TEST_DRIVER=postgres runs the suite on Postgres (TEST_POSTGRES_URL, default: the local Docker one). */
+const postgresUrl =
+  process.env.KLADDE_TEST_DRIVER === "postgres"
+    ? (process.env.TEST_POSTGRES_URL ?? "postgres://kladde:kladde@localhost:5432/kladde")
+    : undefined;
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations("./drizzle");
+  if (postgresUrl) await prepareTemplate(postgresUrl);
   return {
     plugins: [
       cloudflareTest({
@@ -17,6 +25,14 @@ export default defineConfig(async () => {
             ADMIN_EMAIL: "Admin@Example.com",
             IS_CLOUD_INSTANCE: "false",
             MAIL_TRANSPORT: "capture",
+            ...(postgresUrl
+              ? {
+                  DB_DRIVER: "postgres",
+                  DB_REGION: "LOCAL",
+                  TEST_POSTGRES_URL: postgresUrl,
+                  TEST_POSTGRES_TEMPLATE: template,
+                }
+              : {}),
           },
           d1Databases: {
             DB: "kladdecms-test",

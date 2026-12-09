@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/api/app";
+import { raw } from "./db";
 import { client as httpClient, json, origin, sessionCookie } from "./helpers";
 
 const admin = httpClient(env);
@@ -435,7 +436,7 @@ describe("MCP over OAuth", () => {
     );
     expect(afterRevoke.status).toBe(400);
 
-    const rows = await env.DB.prepare("select token from oauth_refresh_token").all<{ token: string }>();
+    const rows = await raw(env.DB).prepare("select token from oauth_refresh_token").all<{ token: string }>();
     expect(rows.results.some((row) => row.token === next.refresh_token)).toBe(false);
   });
 

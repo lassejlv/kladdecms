@@ -9,4 +9,10 @@ interface Env {
   CF_SAAS_TOKEN?: string;
   /** "true" freezes every write with 503 read_only while reads keep working (`wrangler secret put`/`delete`). */
   MAINTENANCE_READONLY?: string;
+  /** "postgres" makes `DB` a Hyperdrive binding in front of PostgreSQL; unset or "d1" keeps D1. */
+  DB_DRIVER?: string;
+  /** Postgres only: the database's region for X-Kladde-StorageRegion (Hyperdrive reports none). */
+  DB_REGION?: string;
+  /** Postgres only, optional: a Hyperdrive config with query caching on, used for public reads. */
+  DB_CACHED?: Hyperdrive;
 }

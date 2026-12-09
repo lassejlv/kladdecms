@@ -7,7 +7,7 @@ import type { Locale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
 import type { MessageKey, Translate } from "../i18n/translate";
 import { createAuth, McpScope } from "../services/auth";
-import { createDb } from "../services/db";
+import { databaseFor } from "../services/db";
 import { isMember, listWorkspaces } from "../services/workspaces";
 
 const scopeText: Record<string, MessageKey> = {
@@ -182,7 +182,7 @@ export const oauthPages = new Hono<AppEnv>()
     const params = new URLSearchParams(query);
     const clientId = params.get("client_id") ?? "";
     const client = await auth.api.getOAuthClientPublic({ query: { client_id: clientId }, headers: c.req.raw.headers });
-    const workspaces = await listWorkspaces(createDb(c.env.DB), session.user.id);
+    const workspaces = await listWorkspaces(databaseFor(c.env), session.user.id);
     const active = session.session.activeOrganizationId;
     const scopes = (params.get("scope") ?? "").split(" ").filter(Boolean);
     const name = client.client_name ?? hostOf(clientId);
@@ -238,7 +238,7 @@ export const oauthPages = new Hono<AppEnv>()
     if (accept) {
       const session = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
       const workspace = String(form.get("workspace") ?? "");
-      if (!session || !(await isMember(createDb(c.env.DB), session.user.id, workspace))) {
+      if (!session || !(await isMember(databaseFor(c.env), session.user.id, workspace))) {
         return failure(copy, "oauth.notAllowed", "oauth.notYourWorkspace", 403);
       }
       const switched = await callAuth(c.env, c.req.raw, "/organization/set-active", { organizationId: workspace });

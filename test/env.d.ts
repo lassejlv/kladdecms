@@ -4,6 +4,11 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      /** Set when the suite runs on Postgres (KLADDE_TEST_DRIVER=postgres). */
+      DB_DRIVER?: string;
+      DB_REGION?: string;
+      TEST_POSTGRES_URL: string;
+      TEST_POSTGRES_TEMPLATE: string;
       CLOUD_DB: D1Database;
       BACKFILL_DB: D1Database;
       MEDIA_DB: D1Database;

@@ -12,7 +12,7 @@ import { dialect } from "../db/dialect";
 import * as schema from "../db/schema";
 import { isLocale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
-import { createDb, Db } from "./db";
+import { Db, requestDatabase } from "./db";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
 import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
 
@@ -63,7 +63,7 @@ const translatorFor = async (user: { readonly email: string; readonly language?:
   (await requestTranslator(request, user.language)).t;
 
 const build = (env: Env) => {
-  const db = createDb(env.DB);
+  const db = requestDatabase(env);
   const cloud = isCloudInstance(env);
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,

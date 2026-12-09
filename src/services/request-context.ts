@@ -1,5 +1,7 @@
+import { waitUntil } from "cloudflare:workers";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Context } from "effect";
+import { driver } from "../db/driver";
 
 export const requestIdHeader = "X-Kladde-RequestId";
 export const storageRegionHeader = "X-Kladde-StorageRegion";
@@ -22,6 +24,11 @@ interface RequestState {
   readonly rememberBookmark: boolean;
   readonly sessions: Map<D1Database, D1DatabaseSession>;
   firstSession: D1DatabaseSession | undefined;
+  /** Postgres clients opened for this request, by connection string, and how to close them. */
+  readonly clients: Map<string, unknown>;
+  /** Drizzle databases opened for this request, by binding. */
+  readonly databases: Map<unknown, unknown>;
+  readonly cleanups: Array<() => Promise<unknown>>;
   /** A `select 1` on the session, for the region when every query was a `raw()` without meta. */
   regionProbe: Promise<string | undefined> | undefined;
 }
@@ -75,6 +82,51 @@ export const d1For = (d1: D1Database): D1Database | D1DatabaseSession => {
   return session;
 };
 
+/** Where a Postgres client for this request is kept and closed; undefined outside a request. */
+export const atRequestEnd = () => {
+  const state = requests.getStore();
+  return (
+    state && {
+      clients: state.clients,
+      databases: state.databases,
+      cleanup: (close: () => Promise<unknown>) => state.cleanups.push(close),
+    }
+  );
+};
+
+/** A public read without a bookmark: the request D1 sends to the nearest replica (`first-unconstrained`). */
+export const publicReadRequest = () => requests.getStore()?.d1 === "first-unconstrained";
+
+const scopeOf = (id: string, d1: D1SessionConstraint | D1SessionBookmark, options: { readonly readOnly: boolean }) =>
+  ({
+    id,
+    parentId: undefined,
+    d1Region: undefined,
+    media: false,
+    readOnly: options.readOnly,
+    d1,
+    rememberBookmark: false,
+    sessions: new Map(),
+    firstSession: undefined,
+    regionProbe: undefined,
+    clients: new Map(),
+    databases: new Map(),
+    cleanups: [],
+  }) satisfies RequestState;
+
+const closeAll = (state: RequestState) =>
+  state.cleanups.length > 0 ? Promise.allSettled(state.cleanups.map((close) => close())) : Promise.resolve();
+
+/** Runs work outside a request (the cron) with its own database clients, closed when it is done. */
+export const withDatabaseScope = async <A>(env: Pick<Env, "MAINTENANCE_READONLY">, work: () => Promise<A>) => {
+  const state = scopeOf(crypto.randomUUID(), "first-primary", { readOnly: env.MAINTENANCE_READONLY === "true" });
+  try {
+    return await requests.run(state, work);
+  } finally {
+    await closeAll(state);
+  }
+};
+
 export const bookmarkCookie = "kladde_d1";
 const bookmarkPattern = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$/;
 
@@ -117,7 +169,7 @@ export const noteMediaRead = () => {
 
 const parentIdOf = (value: string | null) => (value && /^[\w.:-]{1,128}$/.test(value) ? value : undefined);
 
-/** A region from wrangler.jsonc vars (D1_REGION, R2_REGION); "UNKNOWN" when an instance leaves it unset. */
+/** A region from wrangler.jsonc vars (D1_REGION, DB_REGION, R2_REGION); "UNKNOWN" when unset. */
 const configuredRegion = (value: string | undefined) => value?.trim().toUpperCase() || "UNKNOWN";
 
 /**
@@ -127,24 +179,21 @@ const configuredRegion = (value: string | undefined) => value?.trim().toUpperCas
  */
 export const withRequestContext = async (
   request: Request,
-  env: Pick<Env, "D1_REGION" | "R2_REGION" | "MAINTENANCE_READONLY">,
+  env: Pick<Env, "D1_REGION" | "DB_REGION" | "R2_REGION" | "MAINTENANCE_READONLY">,
   serve: () => Response | Promise<Response>,
   { customHost = false }: { readonly customHost?: boolean } = {},
 ): Promise<Response> => {
   const started = Date.now();
   const d1 = d1SessionFor(request, customHost);
   const state: RequestState = {
-    id: request.headers.get("cf-ray") || crypto.randomUUID(),
+    ...scopeOf(request.headers.get("cf-ray") || crypto.randomUUID(), d1.constraint, {
+      readOnly: env.MAINTENANCE_READONLY === "true",
+    }),
     parentId: parentIdOf(request.headers.get(requestIdHeader)),
-    d1Region: undefined,
-    media: false,
-    readOnly: env.MAINTENANCE_READONLY === "true",
-    d1: d1.constraint,
     rememberBookmark: d1.remember,
-    sessions: new Map(),
-    firstSession: undefined,
-    regionProbe: undefined,
   };
+  // Hyperdrive reports no region, so Postgres instances report the configured one.
+  const databaseRegion = configuredRegion(driver === "postgres" ? env.DB_REGION : env.D1_REGION);
   const { pathname, hostname } = new URL(request.url);
   const log = (status: number, region: string) =>
     console.log(
@@ -163,13 +212,15 @@ export const withRequestContext = async (
   try {
     response = await requests.run(state, serve);
   } catch (error) {
-    log(500, configuredRegion(env.D1_REGION));
+    log(500, databaseRegion);
+    waitUntil(closeAll(state));
     throw error;
   }
+  waitUntil(closeAll(state));
   const probed = state.media || state.d1Region ? undefined : await state.regionProbe;
   const region = state.media
     ? configuredRegion(env.R2_REGION)
-    : (state.d1Region ?? (probed ? probed.toUpperCase() : configuredRegion(env.D1_REGION)));
+    : (state.d1Region ?? (probed ? probed.toUpperCase() : databaseRegion));
   try {
     response.headers.set(requestIdHeader, state.id);
   } catch {

@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/api/app";
 import { collections } from "../src/db/schema";
-import { createDb } from "../src/services/db";
+import { databaseFor } from "../src/services/db";
 import { isDurableWrite } from "../src/services/maintenance";
 import { withRequestContext } from "../src/services/request-context";
 import { json, origin, sessionCookie } from "./helpers";
@@ -103,7 +103,7 @@ describe("read-only maintenance", () => {
     const request = new Request(`${origin}/`);
     const attempt = (testEnv: Env) =>
       withRequestContext(request, testEnv, async () => {
-        await createDb(env.FREEZE_DB).update(collections).set({ name: "Renamed" });
+        await databaseFor({ DB: env.FREEZE_DB }).update(collections).set({ name: "Renamed" });
         return new Response("written");
       });
     await expect(attempt(frozenEnv)).rejects.toThrow(/read-only/);

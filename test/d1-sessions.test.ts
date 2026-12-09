@@ -4,6 +4,7 @@ import { app } from "../src/api/app";
 import { collections } from "../src/db/schema";
 import { createDb } from "../src/services/db";
 import { d1SessionFor, withRequestContext } from "../src/services/request-context";
+import { onPostgres } from "./db";
 import { json, origin, sessionCookie } from "./helpers";
 
 const bookmark = "0000006e-00000002-0000513b-23634e9edf5d8600c85b708545a6513d";
@@ -46,7 +47,7 @@ const serve = async (path: string, init: { method?: string; body?: unknown; book
   return { response, started: [...started] };
 };
 
-describe("D1 sessions", () => {
+describe.skipIf(onPostgres)("D1 sessions", () => {
   it("starts public reads on any replica and everything else on the primary", () => {
     expect(d1SessionFor(at("/api/v1/w/kladde/entries"), false)).toEqual({
       constraint: "first-unconstrained",
