@@ -1,12 +1,13 @@
-import { and, count, eq, isNotNull, lt, ne, or } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Conflict, type Forbidden, NotFound, PlanLimit, ValidationFailed } from "../api/errors";
-import { customDomains, type DnsRecord, organization, workspacePlan } from "../db/schema";
+import { customDomains, type DnsRecord, organization, projects, workspacePlan } from "../db/schema";
 import { Billing, billingEnabled, entitlementFor, GRACE_MS, planLimitMessage } from "./billing";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
 import { instanceUrl } from "./instance";
-import { requireRole, Workspace } from "./workspace";
+import { projectBySlug } from "./projects";
+import { type ProjectRef, requireRole, Workspace } from "./workspace";
 
 /** Custom domains a workspace may connect. One for now; pricing tiers can raise it later. */
 
@@ -142,6 +143,8 @@ export type CustomDomain = ReturnType<typeof toCustomDomain>;
 const toCustomDomain = (row: Row) => ({
   id: row.id,
   hostname: row.hostname,
+  /** The project it serves; null is the workspace's default project. */
+  projectId: row.projectId,
   status: row.status,
   sslStatus: row.sslStatus,
   records: row.records,
@@ -152,27 +155,51 @@ const toCustomDomain = (row: Row) => ({
 
 // Host → workspace lookups, kept briefly per isolate so the content API costs one D1 read per minute per host.
 const HOST_TTL_MS = 60_000;
-type HostWorkspace = { readonly id: string; readonly slug: string; readonly host: string };
+type HostWorkspace = {
+  readonly id: string;
+  readonly slug: string;
+  readonly host: string;
+  readonly project: ProjectRef;
+};
 const hostCache = new Map<string, { readonly workspace: HostWorkspace | null; readonly expires: number }>();
 
 export const forgetHost = (hostname: string) => {
   hostCache.delete(hostname);
 };
 
-/** The workspace an active custom domain serves, or null. One indexed read, cached for a minute. */
+/**
+ * The workspace and project an active custom domain serves (its own project, else the workspace's default
+ * one), or null. One indexed read, cached for a minute.
+ */
 export const workspaceForHost = async (db: Database, hostname: string): Promise<HostWorkspace | null> => {
   const now = Date.now();
   const cached = hostCache.get(hostname);
   if (cached && cached.expires > now) return cached.workspace;
   const [row] = await db
-    .select({ id: organization.id, slug: organization.slug, host: customDomains.hostname })
+    .select({
+      id: organization.id,
+      slug: organization.slug,
+      host: customDomains.hostname,
+      project: { id: projects.id, slug: projects.slug, isDefault: projects.isDefault },
+    })
     .from(customDomains)
     .innerJoin(organization, eq(organization.id, customDomains.organizationId))
+    .leftJoin(
+      projects,
+      and(
+        eq(projects.organizationId, customDomains.organizationId),
+        or(
+          eq(projects.id, customDomains.projectId),
+          and(isNull(customDomains.projectId), eq(projects.isDefault, true)),
+        ),
+      ),
+    )
     .where(and(eq(customDomains.hostname, hostname), eq(customDomains.status, "active")))
     .limit(1);
+  const workspace = row?.project ? { ...row, project: row.project } : null;
   if (hostCache.size >= 1000) hostCache.clear();
-  hostCache.set(hostname, { workspace: row ?? null, expires: now + HOST_TTL_MS });
-  return row ?? null;
+  hostCache.set(hostname, { workspace, expires: now + HOST_TTL_MS });
+  return workspace;
 };
 
 /** Pulls one domain's status from Cloudflare and stores it. */
@@ -282,6 +309,8 @@ export class CustomDomains extends Context.Service<
     ) => Effect.Effect<CustomDomain, ValidationFailed | Conflict | PlanLimit | Forbidden>;
     readonly refresh: (id: string) => Effect.Effect<CustomDomain, NotFound | Forbidden>;
     readonly remove: (id: string) => Effect.Effect<void, NotFound | Forbidden>;
+    /** Points the domain at a project (by slug); null is the default project. */
+    readonly setProject: (id: string, project: string | null) => Effect.Effect<CustomDomain, NotFound | Forbidden>;
   }
 >()("kladde/CustomDomains") {
   static readonly layer = (env: Env) =>
@@ -388,7 +417,27 @@ export class CustomDomains extends Context.Service<
           forgetHost(row.hostname);
         });
 
-        return CustomDomains.of({ list, limit, add, refresh, remove });
+        const setProject = Effect.fn("CustomDomains.setProject")(function* (id: string, slug: string | null) {
+          yield* manage;
+          const row = yield* find(id);
+          const project =
+            slug === null ? undefined : yield* Effect.orDie(db.run((d) => projectBySlug(d, workspace.id, slug)));
+          if (slug !== null && !project) return yield* new NotFound({ message: `Project "${slug}" not found` });
+          const [updated] = yield* Effect.orDie(
+            db.run((d) =>
+              d
+                .update(customDomains)
+                .set({ projectId: project && !project.isDefault ? project.id : null, updatedAt: new Date() })
+                .where(eq(customDomains.id, row.id))
+                .returning(),
+            ),
+          );
+          if (!updated) return yield* new NotFound({ message: "Custom domain not found" });
+          forgetHost(row.hostname);
+          return toCustomDomain(updated);
+        });
+
+        return CustomDomains.of({ list, limit, add, refresh, remove, setProject });
       }),
     );
 }

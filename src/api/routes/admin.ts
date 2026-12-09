@@ -11,8 +11,9 @@ import { CreateEntry, Entries, Status, UpdateEntry } from "../../services/entrie
 import { History } from "../../services/history";
 import { Media, UpdateMedia } from "../../services/media";
 import { CreatePreviewToken, PreviewTokens } from "../../services/preview-tokens";
+import { CreateProject, Projects, UpdateProject } from "../../services/projects";
 import { UpdateWorkspaceSettings, WorkspaceSettings } from "../../services/workspace-settings";
-import { type AppEnv, branchCookie, handler } from "../handler";
+import { type AppEnv, branchCookie, handler, projectCookie } from "../handler";
 import { PageQuery } from "./query";
 
 const CollectionParams = Schema.Struct({ collection: Slug });
@@ -41,12 +42,70 @@ const MediaListQuery = Schema.Struct({
   ...PageQuery.fields,
   q: Schema.optionalKey(Schema.String),
   kind: Schema.optionalKey(MediaKind),
+  projectId: Schema.optionalKey(Schema.String),
 });
+const ProjectParams = Schema.Struct({ project: Slug });
+const SwitchProject = Schema.Struct({ slug: Schema.NullOr(Slug) });
+const DeleteProjectQuery = Schema.Struct({ confirm: Schema.String });
+
+/** Sets (or, for the default project, clears) the cookie that picks the project the admin works in. */
+const projectResponse = (request: Request, current: { readonly id: string; readonly isDefault: boolean }) => {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const cookie = current.isDefault
+    ? `${projectCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`
+    : `${projectCookie}=${current.id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`;
+  return Response.json({ current }, { headers: { "Set-Cookie": cookie, "Cache-Control": "no-store" } });
+};
 const UploadQuery = Schema.Struct({ filename: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)) });
 const DeleteMediaQuery = Schema.Struct({ force: Schema.optionalKey(Schema.Literals(["true", "false"])) });
 
 /** Admin API: every route requires a Better Auth session. */
 export const admin = new Hono<AppEnv>()
+  .get(
+    "/projects",
+    handler({}, () =>
+      Projects.use((projects) =>
+        projects.list.pipe(
+          Effect.map((data) => ({ data, current: data.find((project) => project.id === projects.current.id) ?? null })),
+        ),
+      ),
+    ),
+  )
+  .post(
+    "/projects",
+    handler({ body: CreateProject, status: 201 }, ({ body }) => Projects.use((projects) => projects.create(body))),
+  )
+  .get(
+    "/projects/:project",
+    handler({ params: ProjectParams }, ({ params }) => Projects.use((projects) => projects.get(params.project))),
+  )
+  .patch(
+    "/projects/:project",
+    handler({ params: ProjectParams, body: UpdateProject }, ({ params, body }) =>
+      Projects.use((projects) => projects.update(params.project, body)),
+    ),
+  )
+  .delete(
+    "/projects/:project",
+    handler({ params: ProjectParams, query: DeleteProjectQuery }, ({ params, query }) =>
+      Projects.use((projects) => projects.remove(params.project, query.confirm)),
+    ),
+  )
+  .post(
+    "/project",
+    handler({ body: SwitchProject }, ({ body, request }) =>
+      Projects.use((projects) =>
+        body.slug === null
+          ? projects.list.pipe(
+              Effect.map((all) => all.find((project) => project.isDefault)),
+              Effect.flatMap((project) =>
+                project ? Effect.succeed(project) : Effect.die(new Error("Workspace has no default project")),
+              ),
+            )
+          : projects.get(body.slug),
+      ).pipe(Effect.map((project) => projectResponse(request, project))),
+    ),
+  )
   .get(
     "/collections",
     handler({}, () => Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data })))),
@@ -278,7 +337,16 @@ export const admin = new Hono<AppEnv>()
     handler({ query: MediaListQuery }, ({ query }) =>
       Media.use((media) =>
         Effect.all(
-          [media.list({ q: query.q, kind: query.kind, limit: query.limit ?? 50, cursor: query.cursor }), media.storage],
+          [
+            media.list({
+              q: query.q,
+              kind: query.kind,
+              projectId: query.projectId,
+              limit: query.limit ?? 50,
+              cursor: query.cursor,
+            }),
+            media.storage,
+          ],
           { concurrency: 2 },
         ),
       ).pipe(Effect.map(([page, storage]) => ({ ...page, storage }))),

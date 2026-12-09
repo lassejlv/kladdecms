@@ -11,6 +11,7 @@ import {
   collections,
   commits,
   entries,
+  projects,
   user,
 } from "../db/schema";
 import { entryDataSchema, type FieldDefinition } from "../domain/fields";
@@ -51,6 +52,8 @@ export type DocView = DocPlan & {
     readonly slug: string;
     readonly name: string;
     readonly fields: ReadonlyArray<FieldDefinition>;
+    /** The project it belongs to (after the merge, for one the branch created); absent on requests merged before projects. */
+    readonly project?: { readonly id: string; readonly slug: string; readonly name: string } | null;
   } | null;
 };
 
@@ -173,7 +176,7 @@ export class ChangeRequests extends Context.Service<
           return { docs: [] as DocView[], heads: new Map<string, { id: string; stamp: string }>(), overlay };
         const targets = overlay.map((doc) => doc.targetId);
         const commitIds = overlay.flatMap((doc) => [doc.headCommitId, doc.baseCommitId ?? ""]).filter(Boolean);
-        const [snapshots, mainEntries, mainCollections, mainHeads] = yield* Effect.all(
+        const [snapshots, mainEntries, mainCollections, mainHeads, workspaceProjects] = yield* Effect.all(
           [
             orDie(
               db.run((d) =>
@@ -207,8 +210,16 @@ export class ChangeRequests extends Context.Service<
                   .orderBy(desc(commits.createdAt), desc(commits.id)),
               ),
             ),
+            orDie(
+              db.run((d) =>
+                d
+                  .select({ id: projects.id, slug: projects.slug, name: projects.name, isDefault: projects.isDefault })
+                  .from(projects)
+                  .where(eq(projects.organizationId, workspace.id)),
+              ),
+            ),
           ],
-          { concurrency: 4 },
+          { concurrency: 5 },
         );
         const snapshot = (id: string | null) =>
           id ? (snapshots.find((row) => row.id === id)?.snapshot as unknown as Snapshot | undefined) : undefined;
@@ -217,9 +228,19 @@ export class ChangeRequests extends Context.Service<
           if (!heads.has(head.targetId))
             heads.set(head.targetId, { id: head.id, stamp: `${head.id}:${head.updatedAt.getTime()}` });
         }
-        // Collections as the branch leaves them, for labels and for validating merged entries.
+        // A collection's project; one that is gone (or a snapshot from before projects) lands in the default project.
+        const projectOf = (id: string | undefined) => {
+          const found =
+            workspaceProjects.find((project) => project.id === id) ??
+            workspaceProjects.find((project) => project.isDefault);
+          return found ? { id: found.id, slug: found.slug, name: found.name } : null;
+        };
+        // Collections as the branch leaves them, for labels, grouping by project and validating merged entries.
         const branchCollections = new Map(
-          mainCollections.map((row) => [row.id, { id: row.id, slug: row.slug, name: row.name, fields: row.fields }]),
+          mainCollections.map((row) => [
+            row.id,
+            { id: row.id, slug: row.slug, name: row.name, fields: row.fields, project: projectOf(row.projectId) },
+          ]),
         );
         for (const doc of overlay) {
           const theirs = snapshot(doc.headCommitId) as CollectionSnapshot | undefined;
@@ -229,6 +250,7 @@ export class ChangeRequests extends Context.Service<
               slug: theirs.slug,
               name: theirs.name,
               fields: theirs.fields,
+              project: projectOf(mainCollections.find((row) => row.id === doc.targetId)?.projectId ?? theirs.project),
             });
           }
         }
@@ -246,7 +268,7 @@ export class ChangeRequests extends Context.Service<
                   publishedAt: main.publishedAt?.toISOString() ?? null,
                   data: main.data,
                 }
-              : { slug: main.slug, name: main.name, fields: main.fields };
+              : { slug: main.slug, name: main.name, fields: main.fields, project: main.projectId };
           const input = {
             kind: doc.kind,
             targetId: doc.targetId,
@@ -460,6 +482,7 @@ export class ChangeRequests extends Context.Service<
               : d.insert(collections).values({
                   id: doc.targetId,
                   organizationId: workspace.id,
+                  projectId: doc.collection?.project?.id ?? "",
                   slug: result.slug,
                   name: result.name,
                   fields: result.fields,

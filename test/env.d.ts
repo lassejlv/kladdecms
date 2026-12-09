@@ -30,6 +30,8 @@ declare global {
       MEMBERS_DB: D1Database;
       MEMBERS_SELF_DB: D1Database;
       ACCOUNT_DB: D1Database;
+      PROJECTS_DB: D1Database;
+      PROJECTS_MIGRATION_DB: D1Database;
     }
   }
 }

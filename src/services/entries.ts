@@ -118,6 +118,8 @@ export class Entries extends Context.Service<
       const history = yield* History;
       const workspace = yield* Workspace;
       const inWorkspace = eq(entries.organizationId, workspace.id);
+      /** For queries joined with the entry's collection: only the current project's entries. */
+      const inProject = eq(collections.projectId, workspace.project.id);
 
       const selectEntries = (where: SQL | undefined) =>
         db
@@ -126,7 +128,7 @@ export class Entries extends Context.Service<
               .select(entryColumns)
               .from(entries)
               .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(and(inWorkspace, where))
+              .where(and(inWorkspace, inProject, where))
               .limit(1),
           )
           .pipe(Effect.orDie);
@@ -233,7 +235,7 @@ export class Entries extends Context.Service<
                 .select({ id: entries.id, collection: collections.slug })
                 .from(entries)
                 .innerJoin(collections, eq(collections.id, entries.collectionId))
-                .where(and(inWorkspace, inArray(entries.id, [...ids]), notOverlaid)),
+                .where(and(inWorkspace, inProject, inArray(entries.id, [...ids]), notOverlaid)),
             )
             .pipe(Effect.orDie),
           overlay(inArray(branchDocs.targetId, [...ids])),
@@ -343,7 +345,7 @@ export class Entries extends Context.Service<
               .select(publishedColumns)
               .from(entries)
               .innerJoin(collections, eq(collections.id, entries.collectionId))
-              .where(and(inWorkspace, eq(entries.status, "published"), where, notOverlaid))
+              .where(and(inWorkspace, inProject, eq(entries.status, "published"), where, notOverlaid))
               .limit(1),
           )
           .pipe(Effect.orDie, Effect.flatMap(withBranchFields));
@@ -576,6 +578,7 @@ export class Entries extends Context.Service<
                 .where(
                   and(
                     inWorkspace,
+                    inProject,
                     eq(entries.status, "published"),
                     query.collection === undefined ? undefined : eq(collections.slug, query.collection),
                     after(cursor, entries.publishedAt),

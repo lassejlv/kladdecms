@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
-import { organization } from "../db/schema";
+import { organization, projects } from "../db/schema";
 import { Auth } from "../services/auth";
 import { Billing } from "../services/billing";
 import { Branches, findBranch } from "../services/branches";
@@ -17,10 +17,11 @@ import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
 import { Members } from "../services/members";
 import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
+import { Projects, projectByIdOrDefault, projectBySlug } from "../services/projects";
 import { currentRequest, RequestContext } from "../services/request-context";
 import { requestLimit } from "../services/request-limits";
 import { Storage } from "../services/storage";
-import { Workspace } from "../services/workspace";
+import { type ProjectRef, Workspace } from "../services/workspace";
 import { WorkspaceSettings } from "../services/workspace-settings";
 import {
   type ApiError,
@@ -36,7 +37,12 @@ export interface AppEnv {
   Bindings: Env;
   Variables: {
     /** Set on a custom domain: the workspace its Host serves, used instead of a `:workspace` path segment. */
-    hostWorkspace?: { readonly id: string; readonly slug: string; readonly host: string };
+    hostWorkspace?: {
+      readonly id: string;
+      readonly slug: string;
+      readonly host: string;
+      readonly project: ProjectRef;
+    };
   };
 }
 
@@ -53,6 +59,7 @@ type Access = "member" | "workspace" | "user" | "public";
 export type ServicesFor<A extends Access> = A extends "member" | "workspace"
   ?
       | Collections
+      | Projects
       | Entries
       | History
       | Branches
@@ -90,6 +97,7 @@ export const contentLayer = (workspace: Workspace["Service"]) =>
     PreviewTokens.layer,
     ChangeRequests.layer,
     WorkspaceSettings.layer,
+    Projects.layer,
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(Collections.layer, Media.layer)),
     Layer.provideMerge(History.layer),
@@ -107,21 +115,50 @@ const workspaceLayer = (env: Env, workspace: Workspace["Service"]) =>
     ),
   );
 
-const workspaceBySlug = (slug: string | undefined) =>
+/** A public route's workspace and project, in one query: the project named in the path, else the default one. */
+const workspaceBySlug = (slug: string | undefined, project: string | undefined) =>
   Db.use((db) =>
     db.run((d) =>
       d
-        .select({ id: organization.id, slug: organization.slug })
+        .select({
+          id: organization.id,
+          slug: organization.slug,
+          project: { id: projects.id, slug: projects.slug, isDefault: projects.isDefault },
+        })
         .from(organization)
+        .leftJoin(
+          projects,
+          and(
+            eq(projects.organizationId, organization.id),
+            project === undefined ? eq(projects.isDefault, true) : eq(projects.slug, project),
+          ),
+        )
         .where(eq(organization.slug, slug ?? ""))
         .limit(1),
     ),
   ).pipe(
     Effect.orDie,
-    Effect.flatMap(([row]) =>
-      row ? Effect.succeed(row) : Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` })),
-    ),
+    Effect.flatMap(([row]) => {
+      if (!row) return Effect.fail(new NotFound({ message: `Workspace "${slug}" not found` }));
+      if (!row.project) return Effect.fail(new NotFound({ message: `Project "${project ?? "default"}" not found` }));
+      return Effect.succeed({ id: row.id, slug: row.slug, project: row.project });
+    }),
   );
+
+/** The cookie holding the project the admin works in; absent (or not one of the workspace's) means the default project. */
+export const projectCookie = "kladde_project";
+
+/** An admin request's project: `?project=<slug>` first (unknown slugs are 404), then the admin's cookie. */
+const resolveProject = (workspaceId: string, slug: string | undefined, cookie: string | undefined) =>
+  Effect.gen(function* () {
+    const project = yield* Db.use((db) =>
+      db.run((d) =>
+        slug === undefined ? projectByIdOrDefault(d, workspaceId, cookie) : projectBySlug(d, workspaceId, slug),
+      ),
+    ).pipe(Effect.orDie);
+    if (!project) return yield* new NotFound({ message: `Project "${slug ?? "default"}" not found` });
+    return project;
+  });
 
 /** Whether a workspace has version control (history, branches, change requests) turned on. */
 export const versionControlOn = (workspaceId: string) =>
@@ -198,13 +235,24 @@ export const handler =
   (c: Context<AppEnv>): Promise<Response> =>
     Effect.gen(function* () {
       const access: Access = spec.access ?? "member";
-      const { workspace: workspaceSlug, ...routeParams } = c.req.param() as Record<string, string>;
-      const { ref, ...rawQuery } = c.req.query();
+      const { workspace: workspaceSlug, ...allParams } = c.req.param() as Record<string, string>;
+      // On public routes `:project` picks the project; admin routes (/projects/:project) keep it as their own.
+      const { project: projectParam, ...publicParams } = allParams;
+      const routeParams = access === "workspace" ? publicParams : allParams;
+      const { ref, ...requestQuery } = c.req.query();
+      // On admin routes `?project=` picks the project instead of the cookie.
+      const { project: projectQuery, ...memberQuery } = requestQuery;
+      const rawQuery = access === "member" ? memberQuery : requestQuery;
       const member = access === "member" ? yield* Auth.use((auth) => auth.requireMember) : undefined;
       const scope = member
-        ? { id: member.workspaceId, userId: member.user.id, role: member.role }
+        ? {
+            id: member.workspaceId,
+            userId: member.user.id,
+            role: member.role,
+            project: yield* resolveProject(member.workspaceId, projectQuery, getCookie(c, projectCookie)),
+          }
         : access === "workspace"
-          ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
+          ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug, projectParam)))
           : undefined;
       // Public content API requests count towards the workspace's monthly limit (cloud billing only).
       const limited =
@@ -248,6 +296,7 @@ export const handler =
         Out,
         ApiError,
         | Collections
+        | Projects
         | Entries
         | History
         | Branches

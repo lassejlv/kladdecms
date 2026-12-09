@@ -25,6 +25,7 @@ export type Collection = ReturnType<typeof toCollection>;
 
 const toCollection = (row: CollectionRow) => ({
   id: row.id,
+  projectId: row.projectId,
   slug: row.slug,
   name: row.name,
   fields: row.fields,
@@ -36,6 +37,7 @@ const snapshotOf = (collection: Collection): CollectionSnapshot => ({
   slug: collection.slug,
   name: collection.name,
   fields: collection.fields,
+  project: collection.projectId,
 });
 
 const notFound = (slug: string) => new NotFound({ message: `Collection "${slug}" not found` });
@@ -60,7 +62,8 @@ export class Collections extends Context.Service<
       const db = yield* Db;
       const history = yield* History;
       const workspace = yield* Workspace;
-      const inWorkspace = eq(collections.organizationId, workspace.id);
+      const project = workspace.project;
+      const inWorkspace = and(eq(collections.organizationId, workspace.id), eq(collections.projectId, project.id));
       const bySlug = (slug: string) => and(inWorkspace, eq(collections.slug, slug));
       const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
       const schemaAccess = requireRole(workspace, "admin", "Only workspace admins and owners can change collections");
@@ -78,6 +81,7 @@ export class Collections extends Context.Service<
                   updatedAt: commits.updatedAt,
                   copiedAt: branchDocs.createdAt,
                   createdAt: collections.createdAt,
+                  projectId: collections.projectId,
                 })
                 .from(branchDocs)
                 .innerJoin(commits, eq(commits.id, branchDocs.headCommitId))
@@ -87,17 +91,23 @@ export class Collections extends Context.Service<
             .pipe(
               orDie,
               Effect.map((rows) =>
-                rows.map((row) => {
+                rows.flatMap((row) => {
                   const snapshot = row.snapshot as unknown as CollectionSnapshot;
-                  return toCollection({
-                    id: row.id,
-                    organizationId: workspace.id,
-                    slug: snapshot.slug,
-                    name: snapshot.name,
-                    fields: snapshot.fields,
-                    createdAt: row.createdAt ?? row.copiedAt,
-                    updatedAt: row.updatedAt,
-                  });
+                  // Main's row knows the project; a collection the branch created carries it in its snapshot.
+                  const projectId = row.projectId ?? snapshot.project;
+                  if (projectId ? projectId !== project.id : !project.isDefault) return [];
+                  return [
+                    toCollection({
+                      id: row.id,
+                      organizationId: workspace.id,
+                      projectId: project.id,
+                      slug: snapshot.slug,
+                      name: snapshot.name,
+                      fields: snapshot.fields,
+                      createdAt: row.createdAt ?? row.copiedAt,
+                      updatedAt: row.updatedAt,
+                    }),
+                  ];
                 }),
               ),
             )
@@ -174,7 +184,7 @@ export class Collections extends Context.Service<
           targetId: id,
           op: "create",
           before: undefined,
-          after: { slug: input.slug, name: input.name, fields: input.fields },
+          after: { slug: input.slug, name: input.name, fields: input.fields, project: project.id },
         });
         if (branch) {
           const taken = yield* get(input.slug).pipe(
@@ -184,13 +194,20 @@ export class Collections extends Context.Service<
           if (taken) return yield* slugTaken(input.slug)();
           yield* history.run(recordings);
           const now = new Date();
-          return toCollection({ id, organizationId: workspace.id, ...input, createdAt: now, updatedAt: now });
+          return toCollection({
+            id,
+            organizationId: workspace.id,
+            projectId: project.id,
+            ...input,
+            createdAt: now,
+            updatedAt: now,
+          });
         }
         const [[row]] = yield* db
           .atomic((d) => [
             d
               .insert(collections)
-              .values({ id, organizationId: workspace.id, ...input })
+              .values({ id, organizationId: workspace.id, projectId: project.id, ...input })
               .returning(),
             ...recordings.map((recording) => recording(d)),
           ])
