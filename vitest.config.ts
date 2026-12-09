@@ -15,7 +15,7 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         main: "./test/worker.ts",
-        wrangler: { configPath: "./wrangler.dev.jsonc" },
+        wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
           bindings: {
             TEST_MIGRATIONS: migrations,
@@ -25,6 +25,14 @@ export default defineConfig(async () => {
             ADMIN_EMAIL: "Admin@Example.com",
             IS_CLOUD_INSTANCE: "false",
             MAIL_TRANSPORT: "capture",
+            // The production-like settings the tests assert on; the self-host template (wrangler.jsonc) leaves them unset.
+            MAIL_FROM: "noreply@kladdecms.com",
+            CF_ZONE_ID: "e754106ae8b8a471185cb10e8dd1d159",
+            CUSTOM_DOMAIN_TARGET: "customers.kladdecms.com",
+            MEDIA_MAX_FILE_MB: "25",
+            MEDIA_QUOTA_MB: "1024",
+            D1_REGION: "WEUR",
+            R2_REGION: "WEUR",
             ...(postgresUrl
               ? {
                   DB_DRIVER: "postgres",
@@ -34,6 +42,7 @@ export default defineConfig(async () => {
                 }
               : {}),
           },
+          durableObjects: { REQUEST_COUNTER: "RequestCounter" },
           d1Databases: {
             DB: "kladdecms-test",
             CLOUD_DB: "kladdecms-test-cloud",

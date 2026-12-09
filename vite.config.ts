@@ -4,13 +4,13 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(() => ({
   plugins: [
     cloudflare({
       viteEnvironment: { name: "ssr" },
-      // `vite build` (and so `bun run deploy`) builds production from wrangler.jsonc; `vite dev` runs on D1
-      // from wrangler.dev.jsonc. WRANGLER_CONFIG picks another, e.g. wrangler.postgres.jsonc.
-      configPath: process.env.WRANGLER_CONFIG ?? (command === "build" ? "wrangler.jsonc" : "wrangler.dev.jsonc"),
+      // wrangler.jsonc (the self-host template) unless WRANGLER_CONFIG picks another: wrangler.prod.jsonc for
+      // app.kladdecms.com (`bun run deploy:prod`), wrangler.postgres.jsonc for Postgres.
+      configPath: process.env.WRANGLER_CONFIG ?? "wrangler.jsonc",
       persistState: process.env.KLADDE_STATE ? { path: process.env.KLADDE_STATE } : true,
     }),
     tailwindcss(),

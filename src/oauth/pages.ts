@@ -9,6 +9,7 @@ import type { MessageKey, Translate } from "../i18n/translate";
 import { markPath, markViewBox } from "../lib/brand";
 import { createAuth, McpScope } from "../services/auth";
 import { databaseFor } from "../services/db";
+import { instanceUrl, trustedOrigins } from "../services/instance";
 import { isMember, listWorkspaces } from "../services/workspaces";
 
 const scopeText: Record<string, MessageKey> = {
@@ -96,19 +97,19 @@ const hostOf = (uri: string) => {
 /** Form posts must come from this app: the session cookie is SameSite=Lax, and this closes the rest. */
 const sameOrigin = (request: Request, env: Env) => {
   const origin = request.headers.get("origin");
-  const allowed = [new URL(env.BETTER_AUTH_URL).origin, ...env.TRUSTED_ORIGINS.split(",").map((value) => value.trim())];
+  const allowed = [new URL(instanceUrl(env)).origin, ...trustedOrigins(env)];
   return origin !== null && allowed.includes(origin);
 };
 
 /** Calls a Better Auth endpoint the way the browser would, keeping its Set-Cookie headers. */
 const callAuth = (env: Env, request: Request, path: string, body: unknown) => {
-  const headers = new Headers({ "content-type": "application/json", origin: new URL(env.BETTER_AUTH_URL).origin });
+  const headers = new Headers({ "content-type": "application/json", origin: new URL(instanceUrl(env)).origin });
   for (const name of ["cookie", "cf-connecting-ip", "user-agent"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
   return createAuth(env).handler(
-    new Request(new URL(`/api/auth${path}`, env.BETTER_AUTH_URL), {
+    new Request(new URL(`/api/auth${path}`, instanceUrl(env)), {
       method: "POST",
       headers,
       body: JSON.stringify(body),

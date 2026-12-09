@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { isCloudInstance } from "../services/auth";
 import { workspaceForHost } from "../services/custom-domains";
 import { databaseFor } from "../services/db";
+import { instanceUrl, trustedOrigins } from "../services/instance";
 import type { AppEnv } from "./handler";
 import { serveMedia } from "./routes/delivery";
 import { publicApi } from "./routes/public";
@@ -23,7 +24,7 @@ const hostOf = (value: string) => {
 export const isCustomHost = (env: Env, hostname: string) => {
   if (!isCloudInstance(env)) return false;
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".workers.dev")) return false;
-  const own = [env.BETTER_AUTH_URL, ...env.TRUSTED_ORIGINS.split(",")].map((origin) => hostOf(origin.trim()));
+  const own = [instanceUrl(env), ...trustedOrigins(env)].map((origin) => hostOf(origin));
   return !own.includes(hostname);
 };
 

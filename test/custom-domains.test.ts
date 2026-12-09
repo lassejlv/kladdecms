@@ -432,7 +432,7 @@ describe("custom domains API", () => {
 describe("host routing", () => {
   it("treats only foreign hosts on the cloud instance as custom domains", () => {
     expect(isCustomHost(domainEnv, "cms.example.com")).toBe(true);
-    expect(isCustomHost(domainEnv, new URL(domainEnv.BETTER_AUTH_URL).hostname)).toBe(false);
+    expect(isCustomHost(domainEnv, new URL(domainEnv.BETTER_AUTH_URL ?? "").hostname)).toBe(false);
     expect(isCustomHost(domainEnv, "kladdecms.lassejlv.workers.dev")).toBe(false);
     expect(isCustomHost({ ...domainEnv, TRUSTED_ORIGINS: "https://admin.example.org" }, "admin.example.org")).toBe(
       false,

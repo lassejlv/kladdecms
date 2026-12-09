@@ -6,6 +6,9 @@ declare global {
       TEST_MIGRATIONS: D1Migration[];
       /** Set when the suite runs on Postgres (KLADDE_TEST_DRIVER=postgres). */
       DB_DRIVER?: string;
+      D1_REGION?: string;
+      R2_REGION?: string;
+      REQUEST_COUNTER: DurableObjectNamespace<import("../src/services/request-limits").RequestCounter>;
       DB_REGION?: string;
       TEST_POSTGRES_URL: string;
       TEST_POSTGRES_TEMPLATE: string;

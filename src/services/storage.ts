@@ -1,4 +1,5 @@
 import { Context, Layer } from "effect";
+import { instanceUrl } from "./instance";
 
 const megabytes = (value: string | undefined, fallback: number) => {
   const parsed = Number(value);
@@ -26,7 +27,7 @@ export class Storage extends Context.Service<
     Layer.sync(Storage, () => ({
       bucket: env.STORAGE,
       ...mediaLimits(env),
-      origin: new URL(env.BETTER_AUTH_URL).origin,
+      origin: new URL(instanceUrl(env)).origin,
     }));
 }
 

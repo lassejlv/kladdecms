@@ -2,6 +2,10 @@
 
 A minimal, fast headless CMS on Cloudflare Workers.
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/lassejlv/kladdecms)
+
+The button copies this repository to your GitHub or GitLab account, creates a D1 database and an R2 bucket in your Cloudflare account, asks for `ADMIN_EMAIL` and `BETTER_AUTH_SECRET`, applies the database migrations and deploys the Worker to workers.dev. Open its URL and sign up with `ADMIN_EMAIL`: that first account is the admin. See [Self-hosting](#fresh-install-in-another-account) for the details.
+
 One Worker: a [Hono v5](https://hono.dev) API under `/api`, and a TanStack Start app shell (the future admin UI) for everything else. Services, errors and validation use [Effect](https://effect.website) v4; data lives in Cloudflare D1 through Drizzle ORM; users sign in with Better Auth (email + password), and each user gets their own workspace.
 
 ## Setup
@@ -25,13 +29,13 @@ bun run test:pg     # the same suite on Postgres (TEST_POSTGRES_URL, default pos
 bun run e2e:pg      # Playwright on Postgres (wrangler.postgres.jsonc)
 ```
 
-There are three Wrangler configs:
+There are three Wrangler configs. `vite dev` and `vite build` use `wrangler.jsonc` unless `WRANGLER_CONFIG` names another:
 
-- `wrangler.jsonc`: production (app.kladdecms.com on Postgres through Hyperdrive). `vite build`, `bun run deploy` and `wrangler deploy` use it.
-- `wrangler.dev.jsonc`: D1, for `vite dev`, the tests and the D1 e2e. `wrangler types` reads it.
+- `wrangler.jsonc`: the self-host template on D1, which the Deploy to Cloudflare button deploys. `vite dev`, the tests, the D1 e2e and `wrangler types` use it too. It binds only `DB` (D1) and `STORAGE` (R2) and holds no ids from our account.
+- `wrangler.prod.jsonc`: production (app.kladdecms.com on Postgres through Hyperdrive, routes, Email Sending, billing). `bun run deploy:prod` builds and deploys it.
 - `wrangler.postgres.jsonc`: Postgres for local development and the Postgres e2e, and the template for self-hosting on Postgres.
 
-After changing `wrangler.dev.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
+After changing `wrangler.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`. Settings and bindings that only `wrangler.prod.jsonc` or `.dev.vars` set are typed as optional in `src/env.d.ts`.
 
 ## Database
 
@@ -53,7 +57,7 @@ Any Postgres 14+ that Cloudflare can reach works: Neon, Supabase, RDS, or your o
 2. Create a Hyperdrive config with **caching disabled**, so the admin always reads its own writes: `wrangler hyperdrive create kladdecms --connection-string="postgres://…" --caching-disabled`. Optionally create a second one with caching on for public reads and bind it as `DB_CACHED`.
 3. In `wrangler.postgres.jsonc`, put the Hyperdrive id on the `DB` binding. Set `DB_REGION` to where the database runs (it fills `X-Kladde-StorageRegion`), and set `BETTER_AUTH_URL` and the R2 bucket.
 4. `wrangler secret put BETTER_AUTH_SECRET -c wrangler.postgres.jsonc` and `wrangler secret put ADMIN_EMAIL -c wrangler.postgres.jsonc`.
-5. `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run deploy`.
+5. `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run build && wrangler deploy`.
 
 For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run dev` connects to `localConnectionString` in that file.
 
@@ -63,13 +67,13 @@ For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun 
 
 ```sh
 DATABASE_URL=postgres://… bun run db:migrate:pg              # the target's schema
-bun run db:copy --from d1 --to postgres                        # D1 (the DB binding in wrangler.dev.jsonc) → DATABASE_URL
+bun run db:copy --from d1:<database_id> --to postgres          # a D1 database → DATABASE_URL
 bun run db:copy --from postgres --to d1:<database_id>          # back: the target D1 needs its migrations applied
 bun run db:copy --from d1 --to postgres --verify-only          # only compare
 ```
 
 - **Endpoints:**
-  - `d1` (the DB binding in `wrangler.dev.jsonc`) or `d1:<id>`, through the D1 API with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (D1 Edit).
+  - `d1` (the DB binding in `wrangler.jsonc`) or `d1:<id>`, through the D1 API with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (D1 Edit).
   - `sqlite:<file>` for a local D1 file.
   - `postgres` (`DATABASE_URL`) or `postgres:<url>`.
 - **Verification:** each table's row count and a SHA-256 over its normalised rows must match on both sides. Timestamps are compared as epoch ms, booleans as 0/1, and JSON is re-serialised. Any mismatch makes the command exit non-zero.
@@ -79,7 +83,7 @@ bun run db:copy --from d1 --to postgres --verify-only          # only compare
 
 ## Deploy
 
-Production runs at **https://app.kladdecms.com**: Worker `kladdecms` on a Cloudflare custom domain, on Neon Postgres `kladdecms-prod` in aws-eu-central-1 (Frankfurt) through the Hyperdrive configs `kladdecms-prod` (`DB`, caching off) and `kladdecms-prod-cached` (`DB_CACHED`); all of it is in `wrangler.jsonc`. It ran on D1 until 2026-12-09, and the D1 databases `kladdecms-weur` and `kladdecms` are kept as backups. The apex `kladdecms.com` and `www` temporarily 302-redirect to the app until the landing page ships. The old `https://kladdecms.lassejlv.workers.dev` URL still serves the Worker and is listed in `TRUSTED_ORIGINS`, so Better Auth accepts requests from it; auth cookies and redirects use `BETTER_AUTH_URL`.
+Production runs at **https://app.kladdecms.com**: Worker `kladdecms` on a Cloudflare custom domain, on Neon Postgres `kladdecms-prod` in aws-eu-central-1 (Frankfurt) through the Hyperdrive configs `kladdecms-prod` (`DB`, caching off) and `kladdecms-prod-cached` (`DB_CACHED`); all of it is in `wrangler.prod.jsonc`. It ran on D1 until 2026-12-09, and the D1 databases `kladdecms-weur` and `kladdecms` are kept as backups. The apex `kladdecms.com` and `www` temporarily 302-redirect to the app until the landing page ships. The old `https://kladdecms.lassejlv.workers.dev` URL still serves the Worker and is listed in `TRUSTED_ORIGINS`, so Better Auth accepts requests from it; auth cookies and redirects use `BETTER_AUTH_URL`.
 
 ### Redeploy
 
@@ -87,17 +91,28 @@ Authenticate Wrangler (`wrangler login`, or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE
 
 ```sh
 DATABASE_URL=… bun run db:migrate:pg   # only when drizzle-pg/ has new migrations; review the SQL first
-bun run deploy              # vite build + wrangler deploy
+bun run deploy:prod         # WRANGLER_CONFIG=wrangler.prod.jsonc vite build, then wrangler deploy
 ```
+
+`wrangler deploy` deploys whatever `vite build` built last (the Cloudflare Vite plugin points Wrangler at `dist/server/wrangler.json`), so always deploy production through `bun run deploy:prod`. `wrangler deploy --config wrangler.prod.jsonc` would skip the build and bundle `src/server.ts` without the app. `bun run deploy` is the self-host deploy: it applies D1 migrations to the database in `wrangler.jsonc`, which is a placeholder in this repository, so it stops there.
 
 Secrets live on the Worker, never in the repo. Rotate or change them with `wrangler secret put BETTER_AUTH_SECRET` / `wrangler secret put ADMIN_EMAIL`.
 
 ### Fresh install in another account
 
-1. For D1, start from `wrangler.dev.jsonc` (for Postgres, see "Self-hosting on PostgreSQL"): `wrangler d1 create kladdecms` and put the returned `database_id` in it; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`). Set `D1_REGION` and `R2_REGION` in its `vars` to where they were created (`wrangler d1 info kladdecms`, `wrangler r2 bucket info kladdecms-media`).
-2. Set `BETTER_AUTH_URL` to the production origin, and set the Worker name and routes.
-3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
-4. `bun run db:migrate:remote`, then `WRANGLER_CONFIG=<your config> bun run deploy`.
+The Deploy to Cloudflare button at the top does all of this: it creates the D1 database and R2 bucket from `wrangler.jsonc`, prompts for the two secrets (described in `package.json` → `cloudflare.bindings`), and sets up Workers Builds with `npm run build` as the build command and `npm run deploy` (D1 migrations, then `wrangler deploy`) as the deploy command, so every push to your copy redeploys it. By hand, on D1 (for Postgres, see "Self-hosting on PostgreSQL"):
+
+1. `wrangler d1 create kladde` and put the returned `database_id` in `wrangler.jsonc`. The R2 bucket (`bucket_name`) is created on the first deploy.
+2. `cp .dev.vars.example .dev.vars` and set `ADMIN_EMAIL` and `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+3. `bun run build && bun run deploy --secrets-file .dev.vars`. A Worker that doesn't exist yet can't take `wrangler secret put`, so the first deploy brings its secrets along; later deploys are `bun run build && bun run deploy`.
+4. Open the Worker's workers.dev URL and sign up with `ADMIN_EMAIL`.
+
+What the template leaves out, and how to add it:
+
+- **URL.** Without `BETTER_AUTH_URL`, the instance's URL (auth cookies, media links, the MCP resource) is the origin each request came in on. Set `BETTER_AUTH_URL` in `vars` once the instance has a custom domain, and list any other origin it is reached on in `TRUSTED_ORIGINS`.
+- **Mail.** Without an `EMAIL` `send_email` binding and `MAIL_FROM`, password reset and verification mail is logged as not sent instead of failing the request. Self-hosted sign-up needs no mail.
+- **Storage region header.** Set `D1_REGION` and `R2_REGION` to where the database and bucket live (`wrangler d1 info kladde`, `wrangler r2 bucket info kladde-media`).
+- **Cloud mode, custom domains and billing** (`IS_CLOUD_INSTANCE`, `CF_SAAS_TOKEN`, Polar, the `REQUEST_COUNTER` Durable Object) are for the hosted instance; see `wrangler.prod.jsonc` and `docs/billing.md`.
 
 ## Instance modes and workspaces
 
@@ -108,14 +123,14 @@ Every user, admins included, gets a personal workspace (a Better Auth organizati
 
 Mail (verification, password reset) goes out through Cloudflare Email Sending (the `EMAIL` `send_email` binding) from `MAIL_FROM`. The zone needs Email Sending onboarded; the `cf-bounce` MX/SPF/DKIM and `_dmarc` records come from that. Set `MAIL_TRANSPORT=capture` (local dev, tests) to keep mail in memory instead.
 
-| Var                 | Default                     |                                                                              |
-| ------------------- | --------------------------- | ---------------------------------------------------------------------------- |
-| `IS_CLOUD_INSTANCE` | unset (self-hosted)         | Optional Worker secret; `true` opens sign-up and requires email verification |
-| `MAIL_FROM`         | `noreply@kladdecms.com`     | Sender address, must be on an onboarded domain                               |
-| `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
-| `BETTER_AUTH_URL`   | `https://app.kladdecms.com` | Base URL for auth, cookies and email links                                   |
-| `TRUSTED_ORIGINS`   | workers.dev URL             | Extra origins Better Auth accepts                                            |
-| `CF_SAAS_TOKEN`     | unset                       | Optional Worker secret; turns on custom domains in cloud mode                |
+| Var                 | Default              |                                                                              |
+| ------------------- | -------------------- | ---------------------------------------------------------------------------- |
+| `IS_CLOUD_INSTANCE` | unset (self-hosted)  | Optional Worker secret; `true` opens sign-up and requires email verification |
+| `MAIL_FROM`         | unset (mail off)     | Sender address, must be on an onboarded domain; needs the `EMAIL` binding    |
+| `MAIL_TRANSPORT`    | `cloudflare`         | `capture` keeps mail in memory                                               |
+| `BETTER_AUTH_URL`   | the request's origin | Base URL for auth, cookies and email links                                   |
+| `TRUSTED_ORIGINS`   | none                 | Extra origins Better Auth accepts                                            |
+| `CF_SAAS_TOKEN`     | unset                | Optional Worker secret; turns on custom domains in cloud mode                |
 
 ## Custom domains (cloud)
 
@@ -249,7 +264,7 @@ Media fields come back expanded: `{ id, url, filename, mime, size, width, height
 Files live in the R2 bucket `kladdecms-media` (binding `STORAGE`) under `w/<workspaceId>/<mediaId>/<safe-filename>`; the `media` table in D1 holds the metadata. The admin's Media page is the library (upload by drop or picker with per-file progress, search, alt text, Copy URL, delete with usage); media fields in the entry editor pick from it or upload in place.
 
 - **Upload.** The Worker streams the request body straight into R2 at its declared length (no presigned URLs, nothing buffered). The type must be on the allowlist (PNG, JPEG, GIF, WebP, AVIF, SVG, PDF, MP4, MP3/M4A/AAC/WAV/OGG/WebM/FLAC audio, plain text, Markdown, JSON) and the file's first bytes must match it. Image width and height are read from the header bytes while streaming.
-- **Limits.** `MEDIA_MAX_FILE_MB` per file (default 25 → 413 `too_large`) and `MEDIA_QUOTA_MB` per workspace (default 1024 → 413 `quota_exceeded`), both vars in `wrangler.jsonc`. A type outside the allowlist is 415 `unsupported_type`.
+- **Limits.** `MEDIA_MAX_FILE_MB` per file (default 25 → 413 `too_large`) and `MEDIA_QUOTA_MB` per workspace (default 1024 → 413 `quota_exceeded`), both optional vars. A type outside the allowlist is 415 `unsupported_type`.
 - **Delivery.** Every file is public at `<BETTER_AUTH_URL>/media/<workspace slug>/<media id>/<safe-filename>`; the random id makes it unguessable. Responses carry `Cache-Control: public, max-age=31536000, immutable`, an `ETag` (`If-None-Match` → 304) and `Accept-Ranges` (`Range` → 206, for video). The Worker answers repeat requests from the Cache API, so they touch neither D1 nor R2; the edge copy lives a day, which bounds how long a deleted file keeps resolving in other locations. Every file except PDFs is served with a sandboxing `Content-Security-Policy` and `nosniff`, because uploads share the app's origin. Query strings are ignored (and kept out of the cache key), which leaves `?w=…` free for image transforms later.
 - **Delete.** Removes the row, then the R2 object and the local cache entry. Without `force`, a file that entries use is refused.
 
