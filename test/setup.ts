@@ -19,6 +19,7 @@ const bindings = [
   "MEMBERS_DB",
   "MEMBERS_SELF_DB",
   "ACCOUNT_DB",
+  "PROJECTS_DB",
 ] as const;
 
 if (env.DB_DRIVER === "postgres") {

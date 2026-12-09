@@ -132,6 +132,9 @@ export const collections = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
     fields: json("fields").notNull(),
@@ -141,7 +144,10 @@ export const collections = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (t) => [uniqueIndex("collections_organization_slug_idx").on(t.organizationId, t.slug)],
+  (t) => [
+    uniqueIndex("collections_project_slug_idx").on(t.projectId, t.slug),
+    index("collections_organization_idx").on(t.organizationId),
+  ],
 );
 
 export const commits = pgTable(
@@ -180,6 +186,7 @@ export const customDomains = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     hostname: text("hostname").notNull(),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
     cloudflareId: text("cloudflare_id"),
     status: text("status").notNull().default("pending"),
     sslStatus: text("ssl_status"),
@@ -270,6 +277,7 @@ export const media = pgTable(
     width: bigint("width", { mode: "number" }),
     height: bigint("height", { mode: "number" }),
     alt: text("alt"),
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" }).notNull().defaultNow(),
   },
@@ -492,6 +500,26 @@ export const previewTokens = pgTable(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true, precision: 3, mode: "date" }),
   },
   (t) => [index("preview_tokens_organization_idx").on(t.organizationId)],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3, mode: "date" })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("projects_organization_slug_idx").on(t.organizationId, t.slug)],
 );
 
 export const rateLimit = pgTable("rate_limit", {

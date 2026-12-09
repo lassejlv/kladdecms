@@ -36,6 +36,7 @@ export const {
   oauthResource,
   organization,
   previewTokens,
+  projects,
   rateLimit,
   session,
   user,

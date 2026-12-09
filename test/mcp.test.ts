@@ -227,10 +227,12 @@ describe("MCP over OAuth", () => {
       expect(tools.map((tool) => tool.name).sort()).toEqual([
         "create_collection",
         "create_entry",
+        "create_project",
         "get_collection",
         "get_entry",
         "list_collections",
         "list_entries",
+        "list_projects",
         "publish_entry",
         "unpublish_entry",
         "update_collection",
@@ -307,6 +309,44 @@ describe("MCP over OAuth", () => {
 
     const refused = await mcp.callTool({ name: "update_entry", arguments: { id: entry.id, ref: "anything" } });
     expect(refused.structuredContent).toMatchObject({ error: { code: "version_control_disabled" } });
+
+    // Projects: tools take `project`, defaulting to the workspace's default project.
+    expect(structured(await mcp.callTool({ name: "list_projects", arguments: {} })).data).toMatchObject([
+      { slug: "default", isDefault: true, collectionCount: 1 },
+    ]);
+    expect(
+      structured(await mcp.callTool({ name: "create_project", arguments: { slug: "app", name: "App" } })),
+    ).toMatchObject({ slug: "app", isDefault: false });
+    expect(
+      structured(
+        await mcp.callTool({
+          name: "create_collection",
+          arguments: { project: "app", slug: "notes", name: "App notes", fields: [{ name: "title", type: "text" }] },
+        }),
+      ),
+    ).toMatchObject({ slug: "notes", name: "App notes" });
+    const appEntry = structured(
+      await mcp.callTool({
+        name: "create_entry",
+        arguments: { project: "app", collection: "notes", slug: "first", data: { title: "In the app" } },
+      }),
+    );
+    expect(
+      structured(
+        await mcp.callTool({ name: "get_entry", arguments: { project: "app", collection: "notes", slug: "first" } }),
+      ),
+    ).toMatchObject({ id: appEntry.id });
+    expect(
+      structured(await mcp.callTool({ name: "get_entry", arguments: { collection: "notes", slug: "first" } })),
+    ).toMatchObject({ id: entry.id });
+    expect((await mcp.callTool({ name: "get_entry", arguments: { id: appEntry.id } })).isError).toBe(true);
+    expect(
+      structured(await mcp.callTool({ name: "list_collections", arguments: { project: "app" } })).data,
+    ).toMatchObject([{ name: "App notes" }]);
+    const noProject = await mcp.callTool({ name: "list_collections", arguments: { project: "nope" } });
+    expect(noProject.structuredContent).toMatchObject({
+      error: { code: "not_found", message: 'Project "nope" not found' },
+    });
     await mcp.close();
 
     // Branch and change request tools appear once the workspace turns version control on.
@@ -494,6 +534,8 @@ describe("MCP over OAuth", () => {
     const mcp = await connect(tokens.access_token, "auto");
     const names = (await mcp.listTools()).tools.map((tool) => tool.name);
     expect(names).toContain("create_entry");
+    expect(names).toContain("list_projects");
+    expect(names).not.toContain("create_project");
     expect(names).not.toContain("create_collection");
     expect(names).not.toContain("update_collection");
     await expect(

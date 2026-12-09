@@ -39,6 +39,8 @@ const toMedia = (site: PublicSite) => (row: MediaRow) => ({
   width: row.width,
   height: row.height,
   alt: row.alt,
+  /** The project it was uploaded in; null when that project is gone. */
+  projectId: row.projectId,
   url: mediaUrl(site, row.id, fileOf(row)),
   createdAt: row.createdAt.toISOString(),
 });
@@ -115,6 +117,8 @@ export class Media extends Context.Service<
     readonly list: (query: {
       readonly q?: string | undefined;
       readonly kind?: MediaKind | undefined;
+      /** Only files uploaded in this project. */
+      readonly projectId?: string | undefined;
       readonly limit: number;
       readonly cursor?: string | undefined;
     }) => Effect.Effect<
@@ -231,6 +235,7 @@ export class Media extends Context.Service<
       const list = Effect.fn("Media.list")(function* (query: {
         readonly q?: string | undefined;
         readonly kind?: MediaKind | undefined;
+        readonly projectId?: string | undefined;
         readonly limit: number;
         readonly cursor?: string | undefined;
       }) {
@@ -240,6 +245,7 @@ export class Media extends Context.Service<
           inWorkspace,
           search ? dialect.containsInsensitive(media.filename, search) : undefined,
           query.kind ? inArray(media.mime, [...mediaTypes[query.kind]]) : undefined,
+          query.projectId ? eq(media.projectId, query.projectId) : undefined,
         );
         const after: SQL | undefined = cursor
           ? or(
@@ -385,6 +391,7 @@ export class Media extends Context.Service<
               .values({
                 id,
                 organizationId: workspace.id,
+                projectId: workspace.project.id,
                 key,
                 filename,
                 mime: input.mime,

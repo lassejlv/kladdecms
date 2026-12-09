@@ -419,6 +419,55 @@ describe("custom domains API", () => {
     expect((await onApp(appUrl)).status).toBe(404);
   });
 
+  it("serves the project a domain points at, and falls back to the default project", async () => {
+    expect(
+      (await owner.request("/api/v1/admin/projects", { method: "POST", body: { slug: "docs", name: "Docs" } })).status,
+    ).toBe(201);
+    const collection = { slug: "posts", name: "Posts", fields: [{ name: "title", type: "text", required: true }] };
+    expect(
+      (await owner.request("/api/v1/admin/collections?project=docs", { method: "POST", body: collection })).status,
+    ).toBe(201);
+    const guide = await json(
+      await owner.request("/api/v1/admin/collections/posts/entries?project=docs", {
+        method: "POST",
+        body: { slug: "guide", data: { title: "Guide" } },
+      }),
+    );
+    await owner.request(`/api/v1/admin/entries/${guide.id}/publish?project=docs`, { method: "POST" });
+
+    const [domain] = (await json(await owner.request("/api/v1/admin/custom-domains"))).data;
+    expect(domain.projectId).toBeNull();
+    const slugsOn = async (path = "/entries") =>
+      (await json(await onHost("cms.example.com", path))).data.map((item: { slug: string }) => item.slug);
+    const main = await slugsOn();
+    expect(main).toContain("hello");
+
+    const repoint = (project: string | null) =>
+      owner.request(`/api/v1/admin/custom-domains/${domain.id}`, { method: "PATCH", body: { project } });
+    expect((await repoint("nope")).status).toBe(404);
+    const pointed = await repoint("docs");
+    expect(pointed.status).toBe(200);
+    expect((await json(pointed)).projectId).toBe((await json(await owner.request("/api/v1/admin/projects/docs"))).id);
+    expect(await slugsOn()).toEqual(["guide"]);
+    expect((await onHost("cms.example.com", "/collections/posts/entries/guide")).status).toBe(200);
+    expect((await onHost("cms.example.com", "/collections/posts/entries/hello")).status).toBe(404);
+    // The app paths are unchanged: the old one serves the default project, /p/docs the domain's.
+    const app = client(domainEnv);
+    expect((await json(await app.request(`/api/v1/w/${ownerSlug}/entries`))).data).toHaveLength(main.length);
+    expect(await (await app.request(`/api/v1/w/${ownerSlug}/p/docs/entries`)).json()).toEqual(
+      await (await onHost("cms.example.com", "/entries")).json(),
+    );
+
+    expect((await repoint(null)).status).toBe(200);
+    expect(await slugsOn()).toEqual(main);
+
+    // Deleting the project a domain serves sends the domain back to the default project.
+    await repoint("docs");
+    expect((await owner.request("/api/v1/admin/projects/docs?confirm=Docs", { method: "DELETE" })).status).toBe(204);
+    expect((await json(await owner.request("/api/v1/admin/custom-domains"))).data[0].projectId).toBeNull();
+    expect(await slugsOn()).toEqual(main);
+  });
+
   it("removes the Cloudflare hostname and stops serving on delete", async () => {
     const [domain] = (await json(await owner.request("/api/v1/admin/custom-domains"))).data;
     expect((await owner.request(`/api/v1/admin/custom-domains/${domain.id}`, { method: "DELETE" })).status).toBe(204);

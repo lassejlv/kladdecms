@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { member, oauthConsent, organization } from "../db/schema";
 import { isRole, type Role } from "../domain/roles";
 import { atomic, type Database } from "./db";
+import { insertDefaultProject } from "./projects";
 
 /** Lowercase ASCII slug from a display name: "Lasse Vestergaard" -> "lasse-vestergaard". */
 export const slugify = (name: string) =>
@@ -46,6 +47,7 @@ export const ensurePersonalWorkspace = async (
     d
       .insert(member)
       .values({ id: crypto.randomUUID(), organizationId: id, userId: user.id, role: "owner", createdAt: now }),
+    insertDefaultProject(d, id),
   ]);
   return id;
 };

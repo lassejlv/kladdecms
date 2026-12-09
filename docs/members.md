@@ -1,7 +1,7 @@
 # Team members and roles
 
 Every workspace has members, each with one role. The rules live in the services (`src/services/members.ts`,
-`src/domain/roles.ts` and the checks in Collections, CustomDomains, PreviewTokens, ChangeRequests and
+`src/domain/roles.ts` and the checks in Projects, Collections, CustomDomains, PreviewTokens, ChangeRequests and
 WorkspaceSettings), so the admin API and MCP tokens follow the same ones.
 
 | Can…                                                 | Owner | Admin          | Member |
@@ -9,6 +9,7 @@ WorkspaceSettings), so the admin API and MCP tokens follow the same ones.
 | Work on entries, media, branches and change requests | Yes   | Yes            | Yes    |
 | Merge a change request that changes collections      | Yes   | Yes            | No     |
 | Create, change, restore and delete collections       | Yes   | Yes            | No     |
+| Create, rename and delete projects                   | Yes   | Yes            | No     |
 | Custom domain, preview tokens                        | Yes   | Yes            | No     |
 | Invite, change roles, remove                         | Yes   | All but owners | No     |
 | Make someone an owner                                | Yes   | No             | No     |
@@ -18,7 +19,7 @@ WorkspaceSettings), so the admin API and MCP tokens follow the same ones.
 \* A workspace always keeps one owner: the last owner can't leave, step down or be removed. Hand ownership to someone
 else first (change their role to owner).
 
-An MCP token acts with its user's role in the token's workspace: members don't get the `create_collection` and
+An MCP token acts with its user's role in the token's workspace: members don't get the `create_project`, `create_collection` and
 `update_collection` tools, and removing someone ends their tokens' access at once.
 
 ## Invitations

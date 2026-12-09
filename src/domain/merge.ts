@@ -100,6 +100,7 @@ const assemble = (
   const collection = template as CollectionSnapshot;
   return {
     slug: collection.slug,
+    project: collection.project ?? (ours as CollectionSnapshot | undefined)?.project,
     name: String(parts.name),
     fields: order.filter((name) => name !== "name" && parts[name]).map((name) => parts[name] as FieldDefinition),
   };

@@ -140,7 +140,7 @@ On the hosted instance, each workspace can serve its public content API from a s
 2. At your DNS provider, add the record it shows: `CNAME content.example.com → customers.kladdecms.com`. If the domain is on Cloudflare, set the record to DNS only (grey cloud).
 3. Cloudflare checks the record and issues a certificate, usually within a few minutes. kladde re-checks every 5 minutes, or choose Refresh. The status moves from Pending to Active.
 
-The custom domain then serves the published entries at its root, with the same responses and cache headers as `/api/v1/w/:workspace`:
+The custom domain then serves the published entries of one project at its root (the default project unless you pick another in its settings), with the same responses and cache headers as `/api/v1/w/:workspace/p/:project`:
 
 ```sh
 curl https://content.example.com/entries?collection=posts&limit=2
@@ -173,8 +173,10 @@ kladdecms is a remote MCP server at **`https://app.kladdecms.com/mcp`** (Streama
 
 | Scope           | Allows                                                                                                                              |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `content:read`  | `list_collections`, `get_collection`, `list_entries`, `get_entry`                                                                   |
-| `content:write` | Everything above, plus `create_collection`, `update_collection`, `create_entry`, `update_entry`, `publish_entry`, `unpublish_entry` |
+| `content:read`  | `list_projects`, `list_collections`, `get_collection`, `list_entries`, `get_entry` |
+| `content:write` | Everything above, plus `create_project`, `create_collection`, `update_collection`, `create_entry`, `update_entry`, `publish_entry`, `unpublish_entry` |
+
+The collection and entry tools take an optional `project` (a slug from `list_projects`); without it they act in the workspace's default project. `create_project` is for admins and owners, like the collection tools.
 
 Access tokens last 10 minutes and are bound to `https://app.kladdecms.com/mcp`, to you, and to the workspace you approved. Refresh tokens rotate, are stored hashed in D1, and can be revoked at `POST /api/auth/oauth2/revoke`.
 
@@ -223,8 +225,16 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 
 ### Admin (session required, acts in the active workspace): `/api/v1/admin`
 
+Collections and entries belong to a **project** (see [docs/projects.md](docs/projects.md)). Admin routes act in the project picked by `?project=<slug>`, else the `kladde_project` cookie set by `POST /project`, else the workspace's default project.
+
 | Method | Path                               |                                                                                                                                                                              |
 | ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/projects`                        | List projects with collection and entry counts → `{ data, current }`                                                                                                         |
+| POST   | `/projects`                        | Create a project `{ slug, name, description? }` (admin or owner)                                                                                                             |
+| GET    | `/projects/:project`               | One project                                                                                                                                                                  |
+| PATCH  | `/projects/:project`               | Change `{ slug?, name?, description? }` (admin or owner)                                                                                                                     |
+| DELETE | `/projects/:project`               | `?confirm=<name>`: delete it with its collections and entries, on main; never the default project (admin or owner)                                                         |
+| POST   | `/project`                         | Switch project `{ slug }` (`null` is the default project); sets the `kladde_project` cookie                                                                                  |
 | GET    | `/collections`                     | List collections                                                                                                                                                             |
 | POST   | `/collections`                     | Create `{ slug, name, fields }`                                                                                                                                              |
 | GET    | `/collections/:collection`         | Get by slug                                                                                                                                                                  |
@@ -237,19 +247,22 @@ Better Auth is mounted at `/api/auth/*`, e.g. `POST /api/auth/sign-up/email`, `P
 | DELETE | `/entries/:id`                     | Delete                                                                                                                                                                       |
 | POST   | `/entries/:id/publish`             | Publish                                                                                                                                                                      |
 | POST   | `/entries/:id/unpublish`           | Back to draft                                                                                                                                                                |
-| GET    | `/media`                           | List files, newest first (`?q=<filename>&kind=image\|video\|audio\|document&limit&cursor`) → `{ data, nextCursor, total, storage: { usedBytes, quotaBytes, maxFileBytes } }` |
+| GET    | `/media`                           | List files, newest first (`?q=<filename>&kind=image\|video\|audio\|document&projectId&limit&cursor`) → `{ data, nextCursor, total, storage: { usedBytes, quotaBytes, maxFileBytes } }` |
 | POST   | `/media?filename=<name>`           | Upload one file: the raw bytes as the body, with `Content-Type` and `Content-Length` → 201 with the file                                                                     |
 | GET    | `/media/:id`                       | One file plus `usage`: the entries whose media fields point at it                                                                                                            |
 | PATCH  | `/media/:id`                       | Update `{ alt }` (`null` clears it)                                                                                                                                          |
 | DELETE | `/media/:id`                       | Delete; 409 while entries use it, unless `?force=true`, which also clears it from them                                                                                       |
 | GET    | `/custom-domains`                  | Cloud only: `{ data, limit }`                                                                                                                                                |
 | POST   | `/custom-domains`                  | Cloud only: add `{ hostname }`                                                                                                                                               |
+| PATCH  | `/custom-domains/:id`              | Cloud only: `{ project }` points the domain at a project's slug; `null` is the default project                                                                             |
 | POST   | `/custom-domains/:id/refresh`      | Cloud only: pull the status from Cloudflare                                                                                                                                  |
 | DELETE | `/custom-domains/:id`              | Cloud only: remove here and in Cloudflare                                                                                                                                    |
 
 Field types: `text` (`maxLength?`), `markdown`, `number` (`integer?`, `min?`, `max?`), `boolean`, `date` (ISO 8601), `reference` (`collection`: an entry id in that collection), `slug`, `media` (`accept?`: `image`, `video`, `audio` or `document`; the id of a file in the workspace's library). Every field has `name`, optional `label` and `required`. Entry `data` is validated against the collection's fields; unknown keys are rejected.
 
-### Public (published entries of one workspace, cacheable): `/api/v1/w/:workspace`
+### Public (published entries of one project, cacheable): `/api/v1/w/:workspace/p/:project`
+
+The same routes without `/p/:project` (`/api/v1/w/:workspace/...`) serve the workspace's default project. A custom domain serves the project it points at, at its root.
 
 | Method | Path                                     |                                                                                 |
 | ------ | ---------------------------------------- | ------------------------------------------------------------------------------- |

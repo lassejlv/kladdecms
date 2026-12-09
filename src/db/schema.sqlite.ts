@@ -12,8 +12,13 @@ const updatedAt = () =>
     .default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
     .$onUpdate(() => new Date());
 
-export const collections = sqliteTable(
-  "collections",
+/**
+ * A named group of collections inside a workspace: one site or app. Every workspace has exactly one default
+ * project, which old paths, MCP calls without a project and domains without one resolve to; it can be renamed
+ * but not deleted.
+ */
+export const projects = sqliteTable(
+  "projects",
   {
     id: text("id").primaryKey(),
     organizationId: text("organization_id")
@@ -21,11 +26,34 @@ export const collections = sqliteTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    description: text("description"),
+    isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("projects_organization_slug_idx").on(t.organizationId, t.slug)],
+);
+
+export const collections = sqliteTable(
+  "collections",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
     fields: text("fields", { mode: "json" }).notNull().$type<ReadonlyArray<FieldDefinition>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("collections_organization_slug_idx").on(t.organizationId, t.slug)],
+  (t) => [
+    uniqueIndex("collections_project_slug_idx").on(t.projectId, t.slug),
+    index("collections_organization_idx").on(t.organizationId),
+  ],
 );
 
 export const entries = sqliteTable(
@@ -214,6 +242,8 @@ export const media = sqliteTable(
     width: integer("width"),
     height: integer("height"),
     alt: text("alt"),
+    /** The project it was uploaded in, for the library's filter; the library itself is workspace-wide. */
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -561,6 +591,8 @@ export const customDomains = sqliteTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     hostname: text("hostname").notNull(),
+    /** The project the domain serves; null is the workspace's default project. */
+    projectId: text("project_id").references(() => projects.id, { onDelete: "set null" }),
     cloudflareId: text("cloudflare_id"),
     status: text("status", { enum: ["pending", "active", "error"] })
       .notNull()

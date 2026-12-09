@@ -30,6 +30,13 @@ export const customDomainRoutes = new Hono<AppEnv>()
       CustomDomains.use((domains) => domains.add(body.hostname)),
     ),
   )
+  .patch(
+    "/:id",
+    handler(
+      { params: DomainParams, body: Schema.Struct({ project: Schema.NullOr(Schema.String) }) },
+      ({ params, body }) => CustomDomains.use((domains) => domains.setProject(params.id, body.project)),
+    ),
+  )
   .post(
     "/:id/refresh",
     handler({ params: DomainParams }, ({ params }) => CustomDomains.use((domains) => domains.refresh(params.id))),

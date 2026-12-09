@@ -30,6 +30,7 @@ import { Db, databaseFor } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
 import { instanceUrl } from "../services/instance";
 import { isReadOnly, readOnlyMessage } from "../services/maintenance";
+import { CreateProject, Projects, projectByIdOrDefault, projectBySlug } from "../services/projects";
 import { Storage } from "../services/storage";
 import { hasClientAccess, memberRole } from "../services/workspaces";
 
@@ -64,6 +65,9 @@ const writeScope = requireScopes(McpScope.write);
 const Limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }));
 const EntryId = Schema.String.annotate({ description: "Entry id" });
 const CollectionSlug = Slug.annotate({ description: "Collection slug" });
+const ProjectParam = Schema.optionalKey(
+  Slug.annotate({ description: "Project slug (see list_projects). Omit for the workspace's default project." }),
+);
 const Ref = Schema.optionalKey(
   Schema.String.annotate({ description: "Branch to read or write (see list_branches). Omit for main." }),
 );
@@ -76,10 +80,19 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
   /** Runs a tool's program on main, or on the branch `ref` names. */
   const run = <A>(
-    program: Effect.Effect<A, ApiError, Collections | Entries | Branches | ChangeRequests>,
+    program: Effect.Effect<A, ApiError, Collections | Entries | Branches | ChangeRequests | Projects>,
     ref?: string | undefined,
+    projectSlug?: string | undefined,
   ): Promise<CallToolResult> =>
     Effect.gen(function* () {
+      const project = yield* Db.use((db) =>
+        db.run((d) =>
+          projectSlug === undefined
+            ? projectByIdOrDefault(d, workspaceId, undefined)
+            : projectBySlug(d, workspaceId, projectSlug),
+        ),
+      ).pipe(Effect.orDie);
+      if (!project) return yield* new NotFound({ message: `Project "${projectSlug ?? "default"}" not found` });
       if (ref !== undefined && ref !== "main" && !versionControl) return yield* versionControlDisabled();
       const branch =
         ref === undefined || ref === "main"
@@ -90,7 +103,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
                 found ? Effect.succeed(found) : Effect.fail(new NotFound({ message: `Branch "${ref}" not found` })),
               ),
             );
-      return yield* program.pipe(Effect.provide(contentLayer({ id: workspaceId, userId, role, branch })));
+      return yield* program.pipe(Effect.provide(contentLayer({ id: workspaceId, userId, role, branch, project })));
     }).pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
@@ -98,21 +111,38 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
       Effect.runPromise,
     );
   /** A write tool's run: refused during read-only maintenance, before it reaches the database. */
-  const runWrite: typeof run = (program, ref) =>
-    isReadOnly(env) ? Promise.resolve(toolError(new ReadOnly({ message: readOnlyMessage }))) : run(program, ref);
+  const runWrite: typeof run = (program, ref, project) =>
+    isReadOnly(env)
+      ? Promise.resolve(toolError(new ReadOnly({ message: readOnlyMessage })))
+      : run(program, ref, project);
   const read = { readOnlyHint: true, openWorldHint: false } as const;
   const write = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+
+  server.registerTool(
+    "list_projects",
+    {
+      title: "List projects",
+      description:
+        "Lists the workspace's projects (one site or app each), the default project first, with collection and entry counts. Pass a project's slug as 'project' to the collection and entry tools.",
+      inputSchema: input(Schema.Struct({})),
+      annotations: read,
+      scopeChallenge: readScope,
+    },
+    () => run(Projects.use((projects) => projects.list).pipe(Effect.map((data) => ({ data })))),
+  );
 
   server.registerTool(
     "list_collections",
     {
       title: "List collections",
-      description: "Lists the workspace's collections with their field schemas and entry counts.",
-      inputSchema: input(Schema.Struct({ ref: Ref })),
+      description:
+        "Lists one project's collections with their field schemas and entry counts (the default project unless 'project' is set).",
+      inputSchema: input(Schema.Struct({ ref: Ref, project: ProjectParam })),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ ref }) => run(Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data }))), ref),
+    ({ ref, project }) =>
+      run(Collections.use((collections) => collections.list).pipe(Effect.map((data) => ({ data }))), ref, project),
   );
 
   server.registerTool(
@@ -121,14 +151,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
       title: "Get collection",
       description:
         "Gets one collection by slug, including its field definitions (name, type, required, and type options). Use it before writing entries so data matches the fields.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ref: Ref })),
+      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ref: Ref, project: ProjectParam })),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ collection, ref }) =>
+    ({ collection, ref, project }) =>
       run(
         Collections.use((collections) => collections.get(collection)),
         ref,
+        project,
       ),
   );
 
@@ -145,15 +176,17 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
           limit: Schema.optionalKey(Limit),
           cursor: Schema.optionalKey(Schema.String),
           ref: Ref,
+          project: ProjectParam,
         }),
       ),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ collection, status, limit, cursor, ref }) =>
+    ({ collection, status, limit, cursor, ref, project }) =>
       run(
         Entries.use((entries) => entries.list(collection, { limit: limit ?? 20, cursor, status })),
         ref,
+        project,
       ),
   );
 
@@ -168,12 +201,13 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
           collection: Schema.optionalKey(CollectionSlug),
           slug: Schema.optionalKey(Slug.annotate({ description: "Entry slug" })),
           ref: Ref,
+          project: ProjectParam,
         }),
       ),
       annotations: read,
       scopeChallenge: readScope,
     },
-    ({ id, collection, slug, ref }) =>
+    ({ id, collection, slug, ref, project }) =>
       run(
         Entries.use(
           (entries): Effect.Effect<Entry, NotFound | ValidationFailed> =>
@@ -189,6 +223,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
                   ),
         ),
         ref,
+        project,
       ),
   );
 
@@ -198,14 +233,17 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
       title: "Create entry",
       description:
         "Creates a draft entry in a collection. 'data' must match the collection's fields (see get_collection): unknown keys are rejected and required fields must be set.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...CreateEntry.fields, ref: Ref })),
+      inputSchema: input(
+        Schema.Struct({ collection: CollectionSlug, ...CreateEntry.fields, ref: Ref, project: ProjectParam }),
+      ),
       annotations: write,
       scopeChallenge: writeScope,
     },
-    ({ collection, ref, ...entry }) =>
+    ({ collection, ref, project, ...entry }) =>
       runWrite(
         Entries.use((entries) => entries.create(collection, entry)),
         ref,
+        project,
       ),
   );
 
@@ -215,14 +253,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
       title: "Update entry",
       description:
         "Updates an entry's slug and/or data. 'data' replaces the whole data object and is validated against the collection's fields. Published entries stay published.",
-      inputSchema: input(Schema.Struct({ id: EntryId, ...UpdateEntry.fields, ref: Ref })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ...UpdateEntry.fields, ref: Ref, project: ProjectParam })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id, ref, ...changes }) =>
+    ({ id, ref, project, ...changes }) =>
       runWrite(
         Entries.use((entries) => entries.update(id, changes)),
         ref,
+        project,
       ),
   );
 
@@ -231,14 +270,15 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
     {
       title: "Publish entry",
       description: "Publishes an entry so the public read API serves it. Publishing a published entry keeps its date.",
-      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref, project: ProjectParam })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id, ref }) =>
+    ({ id, ref, project }) =>
       runWrite(
         Entries.use((entries) => entries.publish(id)),
         ref,
+        project,
       ),
   );
 
@@ -247,33 +287,48 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
     {
       title: "Unpublish entry",
       description: "Moves a published entry back to draft, hiding it from the public read API.",
-      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref })),
+      inputSchema: input(Schema.Struct({ id: EntryId, ref: Ref, project: ProjectParam })),
       annotations: { ...write, idempotentHint: true },
       scopeChallenge: writeScope,
     },
-    ({ id, ref }) =>
+    ({ id, ref, project }) =>
       runWrite(
         Entries.use((entries) => entries.unpublish(id)),
         ref,
+        project,
       ),
   );
 
   // Schema tools exist only for admins and owners; the Collections service refuses members either way.
   if (atLeast(role, "admin")) {
     server.registerTool(
+      "create_project",
+      {
+        title: "Create project",
+        description:
+          "Creates a project: a named group of collections inside the workspace, like one site or app. Its slug is unique in the workspace and names it in the public API (/api/v1/w/<workspace>/p/<project>/entries).",
+        inputSchema: input(CreateProject),
+        annotations: write,
+        scopeChallenge: writeScope,
+      },
+      (project) => runWrite(Projects.use((projects) => projects.create(project))),
+    );
+
+    server.registerTool(
       "create_collection",
       {
         title: "Create collection",
         description:
           "Creates a collection. Each field has a unique 'name', a 'type' (text with optional maxLength, markdown, number with optional integer/min/max, boolean, date as ISO 8601, reference to another collection's entry, slug), and optional 'label' and 'required'.",
-        inputSchema: input(Schema.Struct({ ...CreateCollection.fields, ref: Ref })),
+        inputSchema: input(Schema.Struct({ ...CreateCollection.fields, ref: Ref, project: ProjectParam })),
         annotations: write,
         scopeChallenge: writeScope,
       },
-      ({ ref, ...collection }) =>
+      ({ ref, project, ...collection }) =>
         runWrite(
           Collections.use((collections) => collections.create(collection)),
           ref,
+          project,
         ),
     );
 
@@ -283,14 +338,17 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
         title: "Update collection",
         description:
           "Renames a collection and/or replaces its field definitions. Existing entries are not migrated; they are validated against the new fields on their next update.",
-        inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields, ref: Ref })),
+        inputSchema: input(
+          Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields, ref: Ref, project: ProjectParam }),
+        ),
         annotations: { ...write, idempotentHint: true },
         scopeChallenge: writeScope,
       },
-      ({ collection, ref, ...changes }) =>
+      ({ collection, ref, project, ...changes }) =>
         runWrite(
           Collections.use((collections) => collections.update(collection, changes)),
           ref,
+          project,
         ),
     );
   }

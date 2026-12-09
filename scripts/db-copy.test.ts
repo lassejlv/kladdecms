@@ -55,10 +55,14 @@ const seed = (path: string) => {
   db.insert(schema.member)
     .values({ id: "m1", organizationId: "o1", userId: "u1", role: "owner", createdAt: at("2026-12-01T10:00:02.000Z") })
     .run();
+  db.insert(schema.projects)
+    .values({ id: "p1", organizationId: "o1", slug: "default", name: "Default", isDefault: true })
+    .run();
   db.insert(schema.collections)
     .values({
       id: "c1",
       organizationId: "o1",
+      projectId: "p1",
       slug: "posts",
       name: "Posts",
       fields: [
@@ -88,6 +92,7 @@ const seed = (path: string) => {
     .values({
       id: "md1",
       organizationId: "o1",
+      projectId: "p1",
       key: "w/o1/md1/a.png",
       filename: "a.png",
       mime: "image/png",

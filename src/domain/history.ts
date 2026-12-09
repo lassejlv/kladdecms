@@ -14,6 +14,8 @@ export interface CollectionSnapshot {
   readonly slug: string;
   readonly name: string;
   readonly fields: ReadonlyArray<FieldDefinition>;
+  /** The project's id; commits written before projects existed have none and count as the default project. */
+  readonly project?: string | undefined;
 }
 
 export type Snapshot = EntrySnapshot | CollectionSnapshot;

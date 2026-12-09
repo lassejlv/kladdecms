@@ -63,6 +63,8 @@ export default defineConfig(async () => {
             MEMBERS_DB: "kladdecms-test-members",
             MEMBERS_SELF_DB: "kladdecms-test-members-self",
             ACCOUNT_DB: "kladdecms-test-account-deletion",
+            PROJECTS_DB: "kladdecms-test-projects",
+            PROJECTS_MIGRATION_DB: "kladdecms-test-projects-migration",
           },
         },
       }),

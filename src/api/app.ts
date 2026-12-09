@@ -58,6 +58,7 @@ const api = new Hono<AppEnv>()
   .route("/v1/billing", billingWebhook)
   .route("/v1/admin", admin)
   .route("/v1", account)
+  .route("/v1/w/:workspace/p/:project", publicApi)
   .route("/v1/w/:workspace", publicApi);
 
 export const app = new Hono<AppEnv>()
