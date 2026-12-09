@@ -7,7 +7,7 @@
  *   bun run db:copy --from d1 --to postgres --verify-only
  *
  * Endpoints:
- * - `d1`: the DB binding's database_id in wrangler.jsonc. `d1:<id>` names one. Both go through the D1 API
+ * - `d1`: the D1 DB binding's database_id in wrangler.dev.jsonc. `d1:<id>` names one. Both go through the D1 API
  *   (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID).
  * - `sqlite:<file>`: a local D1 or SQLite file.
  * - `postgres`: DATABASE_URL. `postgres:<url>` names one.
@@ -267,15 +267,15 @@ const postgresEndpoint = (url: string): Endpoint => {
   };
 };
 
-/** The DB binding's database_id in wrangler.jsonc. */
+/** The D1 DB binding's database_id in wrangler.dev.jsonc (production's wrangler.jsonc is on Postgres). */
 const wranglerDatabaseId = () => {
-  const config = readFileSync("wrangler.jsonc", "utf8");
+  const config = readFileSync("wrangler.dev.jsonc", "utf8");
   const binding =
     /"binding":\s*"DB"[^}]*?"database_id":\s*"([0-9a-f-]{36})"|"database_id":\s*"([0-9a-f-]{36})"[^}]*?"binding":\s*"DB"/s.exec(
       config,
     );
   const id = binding?.[1] ?? binding?.[2];
-  if (!id) throw new Error("No DB binding with a database_id in wrangler.jsonc");
+  if (!id) throw new Error("No DB binding with a database_id in wrangler.dev.jsonc");
   return id;
 };
 

@@ -25,7 +25,13 @@ bun run test:pg     # the same suite on Postgres (TEST_POSTGRES_URL, default pos
 bun run e2e:pg      # Playwright on Postgres (wrangler.postgres.jsonc)
 ```
 
-After changing `wrangler.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
+There are three Wrangler configs:
+
+- `wrangler.jsonc`: production (app.kladdecms.com on Postgres through Hyperdrive). `vite build`, `bun run deploy` and `wrangler deploy` use it.
+- `wrangler.dev.jsonc`: D1, for `vite dev`, the tests and the D1 e2e. `wrangler types` reads it.
+- `wrangler.postgres.jsonc`: Postgres for local development and the Postgres e2e, and the template for self-hosting on Postgres.
+
+After changing `wrangler.dev.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
 
 ## Database
 
@@ -57,13 +63,13 @@ For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun 
 
 ```sh
 DATABASE_URL=postgres://… bun run db:migrate:pg              # the target's schema
-bun run db:copy --from d1 --to postgres                        # D1 (the DB binding in wrangler.jsonc) → DATABASE_URL
+bun run db:copy --from d1 --to postgres                        # D1 (the DB binding in wrangler.dev.jsonc) → DATABASE_URL
 bun run db:copy --from postgres --to d1:<database_id>          # back: the target D1 needs its migrations applied
 bun run db:copy --from d1 --to postgres --verify-only          # only compare
 ```
 
 - **Endpoints:**
-  - `d1` (the DB binding in `wrangler.jsonc`) or `d1:<id>`, through the D1 API with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (D1 Edit).
+  - `d1` (the DB binding in `wrangler.dev.jsonc`) or `d1:<id>`, through the D1 API with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (D1 Edit).
   - `sqlite:<file>` for a local D1 file.
   - `postgres` (`DATABASE_URL`) or `postgres:<url>`.
 - **Verification:** each table's row count and a SHA-256 over its normalised rows must match on both sides. Timestamps are compared as epoch ms, booleans as 0/1, and JSON is re-serialised. Any mismatch makes the command exit non-zero.
@@ -73,14 +79,14 @@ bun run db:copy --from d1 --to postgres --verify-only          # only compare
 
 ## Deploy
 
-Production runs at **https://app.kladdecms.com** (Worker `kladdecms` on a Cloudflare custom domain, D1 database `kladdecms`; both in `wrangler.jsonc`). The apex `kladdecms.com` and `www` temporarily 302-redirect to the app until the landing page ships. The old `https://kladdecms.lassejlv.workers.dev` URL still serves the Worker and is listed in `TRUSTED_ORIGINS`, so Better Auth accepts requests from it; auth cookies and redirects use `BETTER_AUTH_URL`.
+Production runs at **https://app.kladdecms.com**: Worker `kladdecms` on a Cloudflare custom domain, on Neon Postgres `kladdecms-prod` in aws-eu-central-1 (Frankfurt) through the Hyperdrive configs `kladdecms-prod` (`DB`, caching off) and `kladdecms-prod-cached` (`DB_CACHED`); all of it is in `wrangler.jsonc`. It ran on D1 until 2026-12-09, and the D1 databases `kladdecms-weur` and `kladdecms` are kept as backups. The apex `kladdecms.com` and `www` temporarily 302-redirect to the app until the landing page ships. The old `https://kladdecms.lassejlv.workers.dev` URL still serves the Worker and is listed in `TRUSTED_ORIGINS`, so Better Auth accepts requests from it; auth cookies and redirects use `BETTER_AUTH_URL`.
 
 ### Redeploy
 
 Authenticate Wrangler (`wrangler login`, or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` with Workers Scripts Write and D1 Write), then:
 
 ```sh
-bun run db:migrate:remote   # only when drizzle/ has new migrations; review the SQL first
+DATABASE_URL=… bun run db:migrate:pg   # only when drizzle-pg/ has new migrations; review the SQL first
 bun run deploy              # vite build + wrangler deploy
 ```
 
@@ -88,10 +94,10 @@ Secrets live on the Worker, never in the repo. Rotate or change them with `wrang
 
 ### Fresh install in another account
 
-1. `wrangler d1 create kladdecms` and put the returned `database_id` in `wrangler.jsonc`; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`). Set `D1_REGION` and `R2_REGION` in its `vars` to where they were created (`wrangler d1 info kladdecms`, `wrangler r2 bucket info kladdecms-media`).
-2. Set `BETTER_AUTH_URL` in `wrangler.jsonc` to the production origin.
+1. For D1, start from `wrangler.dev.jsonc` (for Postgres, see "Self-hosting on PostgreSQL"): `wrangler d1 create kladdecms` and put the returned `database_id` in it; `wrangler r2 bucket create kladdecms-media` (or change `bucket_name`). Set `D1_REGION` and `R2_REGION` in its `vars` to where they were created (`wrangler d1 info kladdecms`, `wrangler r2 bucket info kladdecms-media`).
+2. Set `BETTER_AUTH_URL` to the production origin, and set the Worker name and routes.
 3. `wrangler secret put BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `wrangler secret put ADMIN_EMAIL`.
-4. `bun run db:migrate:remote`, then `bun run deploy`.
+4. `bun run db:migrate:remote`, then `WRANGLER_CONFIG=<your config> bun run deploy`.
 
 ## Instance modes and workspaces
 
