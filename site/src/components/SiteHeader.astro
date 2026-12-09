@@ -3,11 +3,13 @@ import MenuIcon from "../icons/menu.svg";
 import { APP_URL, DOCS_URL, REPO_URL } from "../lib/links";
 import Wordmark from "./Wordmark.astro";
 
+const path = Astro.url.pathname.replace(/\.html$/, "");
+
 const links = [
-  { label: "Features", href: "#features" },
-  { label: "MCP", href: "#mcp" },
-  { label: "API", href: "#api" },
-  { label: "Pricing", href: "#pricing" },
+  { label: "Features", href: "/#features" },
+  { label: "MCP", href: "/#mcp" },
+  { label: "API", href: "/#api" },
+  { label: "Pricing", href: "/pricing" },
   { label: "Docs", href: DOCS_URL },
   { label: "GitHub", href: REPO_URL },
 ];
@@ -19,7 +21,7 @@ const links = [
   </a>
   <nav class="nav" aria-label="Main">
     <ul class="nav-links">
-      {links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+      {links.map((link) => <li><a href={link.href} aria-current={link.href === path ? "page" : undefined}>{link.label}</a></li>)}
     </ul>
     <a class="btn btn-sm btn-neutral" href={APP_URL}>Sign in</a>
   </nav>
@@ -28,7 +30,7 @@ const links = [
   </button>
   <nav id="mobile-menu" class="menu" popover aria-label="Main">
     <ul>
-      {links.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+      {links.map((link) => <li><a href={link.href} aria-current={link.href === path ? "page" : undefined}>{link.label}</a></li>)}
     </ul>
     <a class="btn btn-neutral" href={APP_URL}>Sign in</a>
   </nav>
@@ -68,6 +70,10 @@ const links = [
     font-size: 14px;
     line-height: 20px;
     transition: color 150ms ease;
+  }
+
+  .nav-links a[aria-current="page"] {
+    color: var(--fg);
   }
 
   @media (hover: hover) {

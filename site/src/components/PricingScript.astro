@@ -1,0 +1,51 @@
+---
+/** Currency and billing-interval switches for every price on the page: `[data-currency-switch]` groups, an optional `[data-interval-switch]` group and `[data-price]` nodes holding minor units per currency. */
+---
+
+<script is:inline>
+  (() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const euro =
+      /^Europe\/(Amsterdam|Athens|Berlin|Bratislava|Brussels|Bucharest|Budapest|Dublin|Helsinki|Lisbon|Ljubljana|Luxembourg|Madrid|Malta|Oslo|Paris|Prague|Riga|Rome|Sofia|Stockholm|Tallinn|Vaduz|Vienna|Vilnius|Warsaw|Zagreb)$|^Atlantic\/Reykjavik$/;
+    const guess = zone === "Europe/Copenhagen" ? "dkk" : euro.test(zone) ? "eur" : "usd";
+    const locale = navigator.language || "en";
+    let current = guess;
+    let touched = false;
+    const press = (attr, value) => {
+      for (const button of document.querySelectorAll(`button[${attr}]`)) {
+        button.setAttribute("aria-pressed", String(button.getAttribute(attr) === value));
+      }
+    };
+    const show = (currency) => {
+      current = currency;
+      for (const node of document.querySelectorAll("[data-price]")) {
+        const amount = JSON.parse(node.dataset.price)[currency] / 100;
+        node.textContent = new Intl.NumberFormat(currency === "dkk" ? "da-DK" : locale, {
+          style: "currency",
+          currency: currency.toUpperCase(),
+          minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+        }).format(amount);
+      }
+      press("data-currency", currency);
+    };
+    document.addEventListener("click", (event) => {
+      const currency = event.target.closest("button[data-currency]");
+      if (currency) {
+        touched = true;
+        show(currency.dataset.currency);
+      }
+      const interval = event.target.closest("button[data-interval]");
+      if (interval) {
+        document.documentElement.dataset.interval = interval.dataset.interval;
+        press("data-interval", interval.dataset.interval);
+      }
+    });
+    show(guess);
+    fetch("https://app.kladdecms.com/api/v1/pricing")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (body?.currency && !touched && current === guess) show(body.currency);
+      })
+      .catch(() => {});
+  })();
+</script>
