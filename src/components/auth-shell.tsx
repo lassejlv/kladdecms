@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LanguagePicker } from "./language-picker";
+import { KladdeMark } from "./logo";
 
 /** The centred column every signed-out screen uses: mark, title, one line, a card, then the language. */
 export function AuthShell({
@@ -17,9 +18,7 @@ export function AuthShell({
     <main className="grid min-h-dvh place-items-center p-6">
       <div className="flex w-full max-w-[360px] flex-col gap-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span className="grid size-9 place-items-center rounded-control bg-fg font-medium text-base text-ground">
-            k
-          </span>
+          <KladdeMark size={32} className="text-fg" />
           <div>
             <h1 className="m-0 font-medium text-xl tracking-tight">{title}</h1>
             <p className="m-0 mt-1 text-fg-muted [overflow-wrap:anywhere]">{lede}</p>

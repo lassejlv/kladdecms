@@ -1,37 +1,11 @@
 ---
+import KladdeMark from "../logos/kladde-mark.svg";
+
 interface Props {
-  size?: 24 | 28;
+  /** The k sits on a 16px grid, so only whole-grid sizes stay crisp. */
+  size?: 16 | 20 | 24 | 32;
 }
 const { size = 24 } = Astro.props;
 ---
 
-<span class:list={["mark", `mark-${size}`]} aria-hidden="true">k</span>
-
-<style>
-  .mark {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    corner-shape: squircle;
-    background: var(--fg);
-    color: var(--ground);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-  }
-
-  .mark-24 {
-    width: 24px;
-    height: 24px;
-    font-size: 14.4px;
-    line-height: 24px;
-  }
-
-  .mark-28 {
-    width: 28px;
-    height: 28px;
-    font-size: 16.8px;
-    line-height: 28px;
-  }
-</style>
+<KladdeMark width={size} height={size} aria-hidden="true" style="display:block;flex-shrink:0" />

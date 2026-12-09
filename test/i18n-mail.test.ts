@@ -16,6 +16,7 @@ describe("localised mail and the language preference", () => {
     const mail = lastMailTo("ines@example.com");
     expect(mail.subject).toBe("Bekræft din e-mail til kladde");
     expect(mail.html).toContain("Bekræft e-mail");
+    expect(mail.html).toMatch(/<img src="https?:\/\/[^"/]+\/email-mark\.png" width="32" height="32" alt="kladde"/);
 
     const { pathname, search } = new URL(mail.link);
     ines.setCookie(sessionCookie(await ines.request(`${pathname}${search}`, { auth: false })));
