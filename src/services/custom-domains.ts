@@ -1,8 +1,8 @@
-import { and, count, eq, lt, ne, or } from "drizzle-orm";
+import { and, count, eq, isNotNull, lt, ne, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Conflict, NotFound, PlanLimit, ValidationFailed } from "../api/errors";
-import { customDomains, type DnsRecord, organization } from "../db/schema";
-import { Billing, billingEnabled, entitlementFor, planLimitMessage } from "./billing";
+import { customDomains, type DnsRecord, organization, workspacePlan } from "../db/schema";
+import { Billing, billingEnabled, entitlementFor, GRACE_MS, planLimitMessage } from "./billing";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
 import { instanceUrl } from "./instance";
@@ -219,17 +219,39 @@ export const refreshDue = (env: Env) =>
  * After a downgrade a custom domain keeps serving until the paid period (plus grace) is over; then the
  * Cron Trigger detaches it from Cloudflare and deletes the row. Content and the workspace stay as they are.
  */
-export const detachLapsed = (env: Env) =>
+export const detachLapsed = (env: Env, now = Date.now()) =>
   Effect.gen(function* () {
     if (!billingEnabled(env)) return 0;
     const db = yield* Db;
     const hostnames = yield* Hostnames;
-    const rows = yield* Effect.orDie(db.run((d) => d.select().from(customDomains).limit(200)));
+    // Only workspaces that had a paid plan whose period (plus grace) is over. A domain is never detached
+    // because a workspace is simply on Free without a plan row: those domains predate billing.
+    const rows = yield* Effect.orDie(
+      db.run((d) =>
+        d
+          .select({
+            id: customDomains.id,
+            organizationId: customDomains.organizationId,
+            hostname: customDomains.hostname,
+            cloudflareId: customDomains.cloudflareId,
+          })
+          .from(customDomains)
+          .innerJoin(workspacePlan, eq(workspacePlan.organizationId, customDomains.organizationId))
+          .where(
+            and(
+              isNotNull(workspacePlan.currentPeriodEnd),
+              lt(workspacePlan.currentPeriodEnd, new Date(now - GRACE_MS)),
+            ),
+          )
+          .limit(200),
+      ),
+    );
     const workspaceIds = [...new Set(rows.map((row) => row.organizationId))];
     const lapsed = new Set<string>();
     for (const id of workspaceIds) {
-      const { limits } = yield* Effect.orDie(db.run((d) => entitlementFor(env, d, id)));
-      if (limits.customDomains === 0) lapsed.add(id);
+      // The same entitlement every other limit uses, so exempt workspaces (the instance admin's) are left alone.
+      const { limits, exempt } = yield* Effect.orDie(db.run((d) => entitlementFor(env, d, id)));
+      if (!exempt && limits.customDomains === 0) lapsed.add(id);
     }
     const doomed = rows.filter((row) => lapsed.has(row.organizationId));
     yield* Effect.forEach(

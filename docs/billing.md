@@ -107,6 +107,8 @@ Nothing is ever deleted.
 - An over-limit workspace can read and edit everything, but can't add entries or files until it is under the limit.
 - The custom domain keeps serving until the paid period (plus the 3-day grace) is over; then the Cron Trigger
   (`detachLapsed`, every 5 minutes) removes it from Cloudflare and deletes the row. The workspace's app URLs keep
-  working.
+  working. The cron only touches workspaces with a `workspace_plan` row whose `current_period_end` is past: a
+  workspace that is on Free without ever having paid (including every domain added before billing existed) is never
+  detached, and exempt workspaces never are.
 - Version control stays readable: history, existing branches and change requests can be opened, edited, merged and
   closed. New branches and preview tokens are refused. Existing preview tokens keep working.

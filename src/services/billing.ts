@@ -21,7 +21,7 @@ export const UNPLANNED_CUSTOM_DOMAINS = 1;
 /** Polar statuses that keep Pro: past_due too, while Polar retries the payment. */
 const ENTITLED = new Set(["active", "trialing", "past_due"]);
 /** A missed renewal webhook doesn't downgrade anyone right at period end. */
-const GRACE_MS = 3 * 24 * 60 * 60_000;
+export const GRACE_MS = 3 * 24 * 60 * 60_000;
 
 export interface Subscription {
   readonly interval: BillingInterval | null;

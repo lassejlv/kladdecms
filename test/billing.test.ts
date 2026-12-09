@@ -422,6 +422,55 @@ describe("cloud billing", () => {
     expect((await send(owner, "/billing/checkout", "POST", { interval: "month", currency: "usd" })).status).toBe(409);
   });
 
+  it("never detaches a domain from a Free workspace that never paid, or from the instance admin's", async () => {
+    const workspaceOf = async (email: string) =>
+      (
+        await db
+          .prepare(
+            'select m.organization_id as id from member m join "user" u on u.id = m.user_id where u.email = ? and m.role = ?',
+          )
+          .bind(email, "owner")
+          .first<{ id: string }>()
+      )?.id ?? "";
+    const bobWorkspace = await workspaceOf("bob@example.com");
+    const adminWorkspace = await workspaceOf("admin@example.com");
+    expect(bobWorkspace).not.toBe("");
+    expect(adminWorkspace).not.toBe("");
+    const addDomain = (id: string, workspace: string, hostname: string) =>
+      db
+        .prepare(
+          "insert into custom_domains (id, organization_id, hostname, cloudflare_id, status, records, errors) values (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id, workspace, hostname, `cf-${id}`, "active", "[]", "[]")
+        .run();
+    await addDomain("dom-free", bobWorkspace, "free.example.org");
+    await addDomain("dom-admin", adminWorkspace, "content.example.org");
+    // The admin's workspace even has a paid plan that ended long ago: still exempt.
+    const ended = onPostgres ? new Date(Date.now() - 30 * 86_400_000).toISOString() : Date.now() - 30 * 86_400_000;
+    await db
+      .prepare(
+        "insert into workspace_plan (organization_id, plan, interval, status, current_period_end, cancel_at_period_end, synced_at) values (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(adminWorkspace, "pro", "month", "canceled", ended, onPostgres ? false : 0, ended)
+      .run();
+    const removed: Array<string> = [];
+    const hostnames = Layer.succeed(Hostnames, {
+      create: () => Effect.die("unused"),
+      get: () => Effect.succeed(undefined),
+      remove: (id: string) => Effect.sync(() => void removed.push(id)),
+    });
+    const swept = await Effect.runPromise(
+      detachLapsed(billingEnv).pipe(Effect.provide(Db.layer(billingEnv)), Effect.provide(hostnames)),
+    );
+    expect(swept).toBe(0);
+    expect(removed).toEqual([]);
+    const left = await db
+      .prepare("select count(*) as n from custom_domains where id in (?, ?)")
+      .bind("dom-free", "dom-admin")
+      .first<{ n: number }>();
+    expect(Number(left?.n)).toBe(2);
+  });
+
   it("turns MCP limit errors into a tool error that says what to do", () => {
     const result = toolError(
       new PlanLimit({ limit: "entries", message: "This workspace has reached the 1,000 entries" }),
