@@ -136,6 +136,12 @@ export function BillingSettings({
               format={(value) => formatBytes(value, locale)}
             />
             <Meter
+              label={t("billing.mediaEgress")}
+              used={billing.usage.mediaEgress}
+              limit={billing.limits.mediaEgress}
+              format={(value) => formatBytes(value, locale)}
+            />
+            <Meter
               label={t("billing.requests")}
               used={billing.usage.requests}
               limit={billing.limits.requests}
@@ -186,6 +192,7 @@ export function BillingSettings({
                 t("billing.feature.entries", { count: number.format(pro.entries ?? 0) }),
                 t("billing.feature.storage", { size: formatBytes(pro.storageBytes, locale) }),
                 t("billing.feature.requests", { count: number.format(pro.requests ?? 0) }),
+                t("billing.feature.mediaEgress", { size: formatBytes(pro.mediaEgress ?? 0, locale) }),
                 t("billing.feature.domain"),
                 t("billing.feature.versionControl"),
               ].map((feature) => (

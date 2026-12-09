@@ -6,7 +6,7 @@ import { type BillingInterval, type Currency, PLANS, type PlanId, type PlanLimit
 import { isCloudInstance } from "./auth";
 import { type Database, Db } from "./db";
 import { instanceUrl } from "./instance";
-import { requestCount } from "./request-limits";
+import { mediaEgressCount, requestCount } from "./request-limits";
 import { mediaLimits } from "./storage";
 
 /**
@@ -64,6 +64,7 @@ const unplanned = (env: Env, atLeastBytes = 0): PlanLimits => ({
   customDomains: UNPLANNED_CUSTOM_DOMAINS,
   branches: true,
   requests: null,
+  mediaEgress: null,
 });
 
 /** One primary-key read: the plan row and whether an instance admin owns the workspace. */
@@ -126,9 +127,12 @@ export class Billing extends Context.Service<
     readonly enabled: boolean;
     readonly entitlement: (workspaceId: string) => Effect.Effect<Entitlement>;
     /** Entries on main and media bytes, for the usage bars. */
-    readonly usage: (
-      workspaceId: string,
-    ) => Effect.Effect<{ readonly entries: number; readonly storageBytes: number; readonly requests: number }>;
+    readonly usage: (workspaceId: string) => Effect.Effect<{
+      readonly entries: number;
+      readonly storageBytes: number;
+      readonly requests: number;
+      readonly mediaEgress: number;
+    }>;
     /** Whether the user owns the workspace: only owners see and change billing. */
     readonly isOwner: (workspaceId: string, userId: string) => Effect.Effect<boolean>;
     /** A Polar checkout for Pro; Polar creates the customer (external id = workspace id) when it succeeds. */
@@ -172,9 +176,10 @@ export class Billing extends Context.Service<
             [
               db.run((d) => usageFor(d, workspaceId)).pipe(Effect.orDie),
               Effect.promise(() => requestCount(env, workspaceId).catch(() => 0)),
+              Effect.promise(() => mediaEgressCount(env, workspaceId).catch(() => 0)),
             ],
-            { concurrency: 2 },
-          ).pipe(Effect.map(([counts, requests]) => ({ ...counts, requests })));
+            { concurrency: 3 },
+          ).pipe(Effect.map(([counts, requests, mediaEgress]) => ({ ...counts, requests, mediaEgress })));
         const isOwner = (workspaceId: string, userId: string) =>
           db
             .run((d) =>
