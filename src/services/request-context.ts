@@ -43,6 +43,22 @@ export const noteD1Meta = (meta: Partial<D1Meta> | undefined) => {
 };
 
 /**
+ * A `select 1` on a public read's session, started with it, for X-Kladde-StorageRegion: drizzle's typed
+ * selects use `raw()`, which returns no meta, so this is how the header learns which replica served.
+ * Admin, MCP and auth sessions skip it and report the region of a query that returned meta, else the
+ * primary's.
+ */
+const probeRegion = (state: RequestState, database: D1DatabaseSession) => {
+  state.regionProbe = database
+    .prepare("select 1")
+    .all()
+    .then(
+      (result) => result.meta.served_by_region,
+      () => undefined,
+    );
+};
+
+/**
  * The request's D1 session for a binding, created on first use. Outside a request (cron, tests calling
  * services directly) queries go to the binding itself, which means the primary.
  */
@@ -53,22 +69,10 @@ export const d1For = (d1: D1Database): D1Database | D1DatabaseSession => {
   if (!session) {
     session = d1.withSession(state.d1);
     state.sessions.set(d1, session);
+    if (!state.firstSession && state.d1 === "first-unconstrained") probeRegion(state, session);
     state.firstSession ??= session;
   }
   return session;
-};
-
-/** Starts the region probe once per request, when a query returned no meta to read it from. */
-export const probeD1Region = (database: D1Database | D1DatabaseSession) => {
-  const state = requests.getStore();
-  if (!state || state.d1Region || state.regionProbe) return;
-  state.regionProbe = database
-    .prepare("select 1")
-    .all()
-    .then(
-      (result) => result.meta.served_by_region,
-      () => undefined,
-    );
 };
 
 export const bookmarkCookie = "kladde_d1";
@@ -81,25 +85,27 @@ const cookieOf = (request: Request, name: string) =>
  * Which D1 session a request reads through, with read replication:
  * - MCP, auth, OAuth and discovery start on the primary: their clients carry no cookie, and the
  *   OAuth code a consent just wrote must be there for the token request that follows.
- * - A browser that wrote something carries the bookmark of its last session in `kladde_d1`, so
- *   every replica it reads from has seen its own writes (admin, previews of media and the public API).
+ * - A browser that wrote something carries the bookmark of its last write in `kladde_d1`, so every
+ *   replica it reads from has seen its own writes (admin, previews of media and the public API).
  * - Public reads without one (the public API, custom domains, media) start on the nearest replica.
- * - Anything else starts on the primary and hands the browser a bookmark.
+ * - Anything else starts on the primary.
+ * Only writes (any method but GET, HEAD and OPTIONS) hand the browser a new bookmark. A read's bookmark
+ * adds nothing the browser needs, and a slow read answering after a write would set an older bookmark
+ * over the write's one.
  */
 export const d1SessionFor = (request: Request, customHost: boolean) => {
   const { pathname } = new URL(request.url);
   const cookie = customHost ? undefined : cookieOf(request, bookmarkCookie);
   const bookmark = cookie && bookmarkPattern.test(cookie) ? cookie : undefined;
+  const read = request.method === "GET" || request.method === "HEAD" || request.method === "OPTIONS";
+  const remember = !read && !customHost;
   const auth = pathname.startsWith("/api/auth/") || pathname.startsWith("/oauth/");
   if (auth || pathname === "/mcp" || pathname.startsWith("/.well-known/")) {
-    return { constraint: "first-primary" as const, remember: auth, bookmark };
+    return { constraint: "first-primary" as const, remember: remember && auth, bookmark };
   }
-  const publicRead =
-    (request.method === "GET" || request.method === "HEAD") &&
-    (customHost || pathname.startsWith("/api/v1/w/") || pathname.startsWith("/media/"));
-  if (publicRead)
-    return { constraint: bookmark ?? ("first-unconstrained" as const), remember: bookmark !== undefined, bookmark };
-  return { constraint: bookmark ?? ("first-primary" as const), remember: true, bookmark };
+  const publicRead = read && (customHost || pathname.startsWith("/api/v1/w/") || pathname.startsWith("/media/"));
+  if (publicRead) return { constraint: bookmark ?? ("first-unconstrained" as const), remember: false, bookmark };
+  return { constraint: bookmark ?? ("first-primary" as const), remember, bookmark };
 };
 
 export const readOnlyRequest = () => requests.getStore()?.readOnly === true;

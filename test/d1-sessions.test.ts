@@ -58,9 +58,10 @@ describe("D1 sessions", () => {
     expect(d1SessionFor(at("/api/v1/w/kladde/entries", { method: "POST" }), false).constraint).toBe("first-primary");
     expect(d1SessionFor(at("/api/v1/admin/collections"), false)).toEqual({
       constraint: "first-primary",
-      remember: true,
+      remember: false,
       bookmark: undefined,
     });
+    expect(d1SessionFor(at("/api/v1/admin/collections", { method: "POST" }), false).remember).toBe(true);
     expect(d1SessionFor(at("/collections/posts"), false).constraint).toBe("first-primary");
     for (const path of ["/mcp", "/.well-known/oauth-protected-resource/mcp"]) {
       expect(d1SessionFor(at(path, { method: "POST" }), false)).toMatchObject({
@@ -80,12 +81,17 @@ describe("D1 sessions", () => {
     const withBookmark = { cookie: `theme=dark; kladde_d1=${bookmark}` };
     expect(d1SessionFor(at("/api/v1/admin/collections", withBookmark), false)).toEqual({
       constraint: bookmark,
+      remember: false,
+      bookmark,
+    });
+    expect(d1SessionFor(at("/api/v1/admin/collections", { ...withBookmark, method: "PATCH" }), false)).toEqual({
+      constraint: bookmark,
       remember: true,
       bookmark,
     });
     expect(d1SessionFor(at("/media/kladde/m1/a.png", withBookmark), false)).toEqual({
       constraint: bookmark,
-      remember: true,
+      remember: false,
       bookmark,
     });
     expect(d1SessionFor(at("/api/auth/get-session", withBookmark), false).constraint).toBe("first-primary");
@@ -99,7 +105,7 @@ describe("D1 sessions", () => {
     ).toBe("first-primary");
   });
 
-  it("hands the admin a bookmark and reads its next request through it", async () => {
+  it("hands the admin a bookmark on a write and reads its next requests through it", async () => {
     const signUp = await serve("/api/auth/sign-up/email", {
       method: "POST",
       body: { email: "admin@example.com", password: "correct-horse-battery", name: "Admin" },
@@ -115,6 +121,7 @@ describe("D1 sessions", () => {
     const me = await serve("/api/v1/me", { bookmarkCookie: `kladde_d1=${issued}` });
     expect(me.response.status).toBe(200);
     expect(me.started).toEqual([issued]);
+    expect(me.response.headers.get("set-cookie") ?? "").not.toContain("kladde_d1");
     const slug = (await json(me.response)).workspaces[0].slug;
 
     const fresh = await serve(`/api/v1/w/${slug}/entries`);
