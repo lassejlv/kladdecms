@@ -4,7 +4,7 @@ import { organization } from "../db/schema";
 import { formatBytes } from "../domain/media";
 import { billingEnabled, entitlementFor } from "./billing";
 import { databaseFor } from "./db";
-import { currentRequest } from "./request-context";
+import { currentRequest, withDatabaseScope } from "./request-context";
 
 /** The calendar month in UTC a request counts towards: "2026-12". */
 export const monthOf = (now: number) => new Date(now).toISOString().slice(0, 7);
@@ -117,8 +117,12 @@ const limitsFor = async (env: Env, workspaceId: string, now: number) => {
   return value;
 };
 
-const later = (work: Promise<unknown>) => {
-  const running = work
+/**
+ * Runs counting after the response. The request's own database clients are closed as soon as it is
+ * answered, so the work gets a database scope of its own, closed when it is done.
+ */
+const later = (env: Env, work: () => Promise<unknown>) => {
+  const running = withDatabaseScope(env, work)
     .catch((error) => console.error("Usage count failed", error))
     .finally(() => pending.delete(running));
   pending.add(running);
@@ -182,7 +186,7 @@ export const requestLimit = (env: Env, workspaceId: string, now = Date.now()): R
     );
   }
   const month = monthOf(now);
-  later(
+  later(env, () =>
     Promise.all([counter(env, workspaceId).hit(month), limitsFor(env, workspaceId, now)]).then(([total, plan]) =>
       note("requests", workspaceId, month, now, total, plan.requests, plan.free),
     ),
@@ -221,26 +225,24 @@ export const bytesSent = (response: Response) => {
 export const recordMediaEgress = (env: Env, owner: MediaOwner, bytes: number, now = Date.now()) => {
   if (!counting(env) || bytes <= 0) return;
   const month = monthOf(now);
-  later(
-    (async () => {
-      let id = idOf(owner);
-      if (!id && "slug" in owner) {
-        const [row] = await databaseFor(env)
-          .select({ id: organization.id })
-          .from(organization)
-          .where(eq(organization.slug, owner.slug))
-          .limit(1);
-        if (!row) return;
-        id = row.id;
-        slugs.set(owner.slug, id);
-      }
-      if (!id) return;
-      const workspaceId = id;
-      const [total, plan] = await Promise.all([
-        counter(env, workspaceId).addBytes(month, bytes),
-        limitsFor(env, workspaceId, now),
-      ]);
-      note("mediaEgress", workspaceId, month, now, total, plan.mediaEgress, plan.free);
-    })(),
-  );
+  later(env, async () => {
+    let id = idOf(owner);
+    if (!id && "slug" in owner) {
+      const [row] = await databaseFor(env)
+        .select({ id: organization.id })
+        .from(organization)
+        .where(eq(organization.slug, owner.slug))
+        .limit(1);
+      if (!row) return;
+      id = row.id;
+      slugs.set(owner.slug, id);
+    }
+    if (!id) return;
+    const workspaceId = id;
+    const [total, plan] = await Promise.all([
+      counter(env, workspaceId).addBytes(month, bytes),
+      limitsFor(env, workspaceId, now),
+    ]);
+    note("mediaEgress", workspaceId, month, now, total, plan.mediaEgress, plan.free);
+  });
 };
