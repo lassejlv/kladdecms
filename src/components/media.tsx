@@ -6,6 +6,7 @@ import { api, type MediaItem, type MediaKind } from "../lib/api";
 import { cn } from "../lib/cn";
 import { type UploadTask, useFileDrop, useUploads } from "../lib/uploads";
 import { FileIcon, FileTextIcon, FilmIcon, MusicIcon, SearchIcon, UploadIcon, XIcon } from "./icons";
+import { UpgradeLink } from "./plan";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 import { Field, fieldSurface } from "./ui/field";
@@ -167,9 +168,12 @@ export function UploadTile({ task, onDismiss }: { readonly task: UploadTask; rea
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-fg-secondary">{task.name}</span>
           {task.error ? (
-            <span role="alert" className="text-danger text-xs [overflow-wrap:anywhere]">
-              {task.error}
-            </span>
+            <>
+              <span role="alert" className="text-danger text-xs [overflow-wrap:anywhere]">
+                {task.error}
+              </span>
+              {task.limited ? <UpgradeLink className="text-xs" /> : null}
+            </>
           ) : (
             <span className="text-fg-muted text-xs tabular-nums" role="status">
               {t("media.uploading", { percent: percent(task) })}

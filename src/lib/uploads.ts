@@ -2,7 +2,7 @@ import { type DragEvent, useCallback, useEffect, useRef, useState } from "react"
 import { formatBytes, kindOf, mimeOf, onlyLabels } from "../domain/media";
 import { useI18n } from "../i18n/context";
 import { ApiError, api, type MediaItem, type MediaKind } from "./api";
-import { errorText, translatedIssues } from "./errors";
+import { errorText, isPlanLimit, translatedIssues } from "./errors";
 
 /** One file on its way to the library: a local preview, its progress, or why it failed. */
 export interface UploadTask {
@@ -13,6 +13,8 @@ export interface UploadTask {
   readonly preview: string | null;
   readonly progress: number;
   readonly error: string | null;
+  /** The upload hit the workspace's plan limit, so the tile offers an upgrade. */
+  readonly limited?: boolean;
 }
 
 /**
@@ -85,6 +87,7 @@ export function useUploads({
                 reason instanceof ApiError
                   ? (translatedIssues(reason, t).body ?? errorText(reason, t))
                   : t("media.uploadFailed"),
+              limited: isPlanLimit(reason),
             }),
         );
     }
