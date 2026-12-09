@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { app as api } from "../src/api/app";
 import { PlanLimit } from "../src/api/errors";
 import { toolError } from "../src/mcp/server";
-import { verifyWebhook } from "../src/services/billing";
+import { createCheckout, verifyWebhook } from "../src/services/billing";
 import { detachLapsed } from "../src/services/custom-domains";
 import { Db } from "../src/services/db";
 import { Hostnames } from "../src/services/hostnames";
@@ -52,6 +52,17 @@ beforeAll(() => {
       authorization: request.headers.get("authorization"),
       version: request.headers.get("polar-version"),
     });
+    const sent = polarCalls.at(-1)?.body ?? {};
+    if (url.pathname === "/v1/checkouts/" && String(sent.customer_email ?? "").endsWith(".invalid")) {
+      return Response.json(
+        {
+          detail: [
+            { loc: ["body", "customer_email"], msg: "value is not a valid email address", input: sent.customer_email },
+          ],
+        },
+        { status: 422 },
+      );
+    }
     if (url.pathname === "/v1/checkouts/") return Response.json({ id: "co_1", url: "https://buy.polar.sh/co_1" });
     if (url.pathname === "/v1/customer-sessions/") {
       return Response.json({ token: "polar_mst_x", customer_portal_url: "https://polar.sh/kladdecms/portal?x" });
@@ -257,6 +268,26 @@ describe("cloud billing", () => {
     });
     expect((await send(ada, "/billing/checkout", "POST", { interval: "week", currency: "usd" })).status).toBe(400);
     expect((await send(ada, "/billing/portal", "POST")).status).toBe(409);
+  });
+
+  it("retries the checkout without the prefilled email when Polar rejects it", async () => {
+    const before = polarCalls.length;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const checkout = await createCheckout(billingEnv, {
+      workspaceId,
+      interval: "month",
+      currency: "eur",
+      email: "carl@mail.invalid",
+      ip: null,
+    });
+    expect(checkout.url).toBe("https://buy.polar.sh/co_1");
+    const [first, second] = polarCalls.slice(before);
+    expect(first?.body.customer_email).toBe("carl@mail.invalid");
+    expect(second?.body).not.toHaveProperty("customer_email");
+    expect(second?.body).toMatchObject({ currency: "eur", products: ["prod-month", "prod-year"] });
+    expect(String(warn.mock.calls[0]?.[0])).toContain("Polar answered 422");
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("carl@mail.invalid");
+    warn.mockRestore();
   });
 
   it("rejects webhooks with a bad or stale signature", async () => {
