@@ -120,6 +120,20 @@ const scopeOf = (id: string, d1: D1SessionConstraint | D1SessionBookmark, option
 const closeAll = (state: RequestState) =>
   state.cleanups.length > 0 ? Promise.allSettled(state.cleanups.map((close) => close())) : Promise.resolve();
 
+/**
+ * A response whose body is still being produced after it is handed back: an MCP tool call answered
+ * over SSE runs its queries while the stream is open, and streamed HTML renders while it is sent.
+ */
+const streamsAfterReturn = (response: Response) =>
+  /^text\/(event-stream|html)\b/i.test(response.headers.get("content-type") ?? "");
+
+/** The response to send, and a promise that settles once its body is sent or the client is gone. */
+const untilSent = (response: Response): { readonly response: Response; readonly sent: Promise<unknown> } => {
+  if (response.body === null || !streamsAfterReturn(response)) return { response, sent: Promise.resolve() };
+  const { readable, writable } = new TransformStream();
+  return { response: new Response(readable, response), sent: response.body.pipeTo(writable).catch(() => undefined) };
+};
+
 /** Runs work outside a request (the cron) with its own database clients, closed when it is done. */
 export const withDatabaseScope = async <A>(env: Pick<Env, "MAINTENANCE_READONLY">, work: () => Promise<A>) => {
   const state = scopeOf(crypto.randomUUID(), "first-primary", { readOnly: env.MAINTENANCE_READONLY === "true" });
@@ -220,7 +234,14 @@ export const withRequestContext = async (
     waitUntil(closeAll(state));
     throw error;
   }
-  waitUntil(closeAll(state));
+  // The request's database clients stay open until the body is out (see untilSent).
+  const sending = untilSent(response);
+  response = sending.response;
+  waitUntil(
+    sending.sent.then(async () => {
+      await closeAll(state);
+    }),
+  );
   const probed = state.media || state.d1Region ? undefined : await state.regionProbe;
   const region = state.media
     ? configuredRegion(env.R2_REGION)

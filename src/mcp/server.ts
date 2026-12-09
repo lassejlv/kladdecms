@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { Effect, Layer, Schema } from "effect";
 import {
   type ApiError,
+  internalErrorBody,
   NotFound,
   ReadOnly,
   toErrorResponse,
@@ -29,7 +30,7 @@ import { Collections, CreateCollection, UpdateCollection } from "../services/col
 import { Db, databaseFor } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
 import { instanceUrl } from "../services/instance";
-import { isReadOnly, readOnlyMessage } from "../services/maintenance";
+import { isReadOnly, isReadOnlyError, readOnlyMessage } from "../services/maintenance";
 import { CreateProject, Projects, projectByIdOrDefault, projectBySlug } from "../services/projects";
 import { Storage } from "../services/storage";
 import { hasClientAccess, memberRole } from "../services/workspaces";
@@ -51,6 +52,21 @@ export const toolError = (error: ApiError): CallToolResult => {
   return {
     isError: true,
     content: [{ type: "text", text: `${body.error.message}${issues}` }],
+    structuredContent: body as unknown as Record<string, unknown>,
+  };
+};
+
+/**
+ * A defect (a failed query, a bug) is logged with the request id and answered like the REST API's 500:
+ * the client never sees the SQL, its parameters or a stack.
+ */
+const defectResult = (defect: unknown): CallToolResult => {
+  if (isReadOnlyError(defect)) return toolError(new ReadOnly({ message: readOnlyMessage }));
+  console.error(defect);
+  const body = internalErrorBody();
+  return {
+    isError: true,
+    content: [{ type: "text", text: body.error.message }],
     structuredContent: body as unknown as Record<string, unknown>,
   };
 };
@@ -108,6 +124,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, 
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
       Effect.provide(Layer.mergeAll(Storage.layer(env), Billing.layer(env)).pipe(Layer.provideMerge(Db.layer(env)))),
+      Effect.catchDefect((defect) => Effect.succeed(defectResult(defect))),
       Effect.runPromise,
     );
   /** A write tool's run: refused during read-only maintenance, before it reaches the database. */
