@@ -11,6 +11,8 @@ import { admin } from "./routes/admin";
 import { billingRoutes, billingWebhook } from "./routes/billing";
 import { customDomainRoutes } from "./routes/custom-domains";
 import { delivery } from "./routes/delivery";
+import { invitationRoutes } from "./routes/invitations";
+import { memberRoutes } from "./routes/members";
 import { publicApi } from "./routes/public";
 
 /** Browser-based MCP clients (e.g. the MCP Inspector) call discovery, token and /mcp cross-origin, without cookies. */
@@ -43,9 +45,16 @@ const isWriteRequest = (c: Context<AppEnv>) =>
 const api = new Hono<AppEnv>()
   .use("/auth/oauth2/*", mcpCors)
   .use("/auth/jwks", mcpCors)
+  // Members and invitations go through /v1/admin/members, which applies roles and plan limits; of Better
+  // Auth's own organization endpoints only switching the active workspace stays reachable.
+  .all("/auth/organization/:action", (c, next) =>
+    c.req.param("action") === "set-active" ? next() : Promise.resolve(c.notFound()),
+  )
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
   .route("/v1/admin/custom-domains", customDomainRoutes)
   .route("/v1/admin/billing", billingRoutes)
+  .route("/v1/admin/members", memberRoutes)
+  .route("/v1/invitations", invitationRoutes)
   .route("/v1/billing", billingWebhook)
   .route("/v1/admin", admin)
   .route("/v1", account)

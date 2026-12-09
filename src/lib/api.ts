@@ -182,11 +182,13 @@ export interface AdminUser {
   readonly name: string;
 }
 
+export type Role = "owner" | "admin" | "member";
+
 export interface Workspace {
   readonly id: string;
   readonly name: string;
   readonly slug: string;
-  readonly role: string;
+  readonly role: Role;
   readonly versionControl: boolean;
 }
 
@@ -207,6 +209,11 @@ export interface Session {
   /** Billing runs on this instance (cloud with Polar configured). */
   readonly billing?: boolean;
 }
+
+/** The signed-in user's role in the active workspace (an instance without workspaces has its one admin). */
+export const roleIn = (session: Session): Role =>
+  session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.role ??
+  (session.workspaces.length === 0 ? "owner" : "member");
 
 export type Currency = "usd" | "eur" | "dkk";
 export type BillingInterval = "month" | "year";
@@ -276,7 +283,48 @@ export interface Issue {
 }
 
 /** A non-2xx API response, carrying the API's error code and per-field issues. */
-export type PlanLimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens";
+export type PlanLimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens" | "members";
+
+export interface Member {
+  readonly id: string;
+  readonly userId: string;
+  readonly name: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly joinedAt: string;
+}
+
+export interface Invitation {
+  readonly id: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly invitedBy: string | null;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly url: string;
+}
+
+/** Settings → Members. */
+export interface MemberList {
+  readonly members: ReadonlyArray<Member>;
+  readonly invitations: ReadonlyArray<Invitation>;
+  /** People the plan allows, pending invitations included; null is unlimited. */
+  readonly limit: number | null;
+  readonly used: number;
+  readonly role: Role;
+}
+
+/** The invitation page, before anyone signs in. */
+export interface InvitationDetails {
+  readonly id: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly workspace: { readonly id: string; readonly name: string };
+  readonly invitedBy: string | null;
+  readonly status: "pending" | "accepted" | "canceled" | "expired";
+  readonly expiresAt: string;
+  readonly hasAccount: boolean;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -380,6 +428,25 @@ export const api = {
   refreshCustomDomain: (id: string) =>
     request<CustomDomain>(`${admin}/custom-domains/${enc(id)}/refresh`, { method: "POST" }),
   removeCustomDomain: (id: string) => request<void>(`${admin}/custom-domains/${enc(id)}`, { method: "DELETE" }),
+  members: () => request<MemberList>(`${admin}/members`),
+  inviteMember: (email: string, role: Role) =>
+    request<Invitation & { emailSent: boolean }>(`${admin}/members/invitations`, {
+      method: "POST",
+      body: { email, role },
+    }),
+  revokeInvitation: (id: string) => request<void>(`${admin}/members/invitations/${enc(id)}`, { method: "DELETE" }),
+  changeMemberRole: (id: string, role: Role) =>
+    request<Member>(`${admin}/members/${enc(id)}`, { method: "PATCH", body: { role } }),
+  removeMember: (id: string) => request<void>(`${admin}/members/${enc(id)}`, { method: "DELETE" }),
+  leaveWorkspace: () => request<void>(`${admin}/members/leave`, { method: "POST" }),
+  invitation: (id: string) => request<InvitationDetails>(`/api/v1/invitations/${enc(id)}`),
+  acceptInvitation: (id: string) =>
+    request<{ workspaceId: string }>(`/api/v1/invitations/${enc(id)}/accept`, { method: "POST" }),
+  signUpInvited: (id: string, name: string, password: string) =>
+    request<{ workspaceId: string }>(`/api/v1/invitations/${enc(id)}/sign-up`, {
+      method: "POST",
+      body: { name, password },
+    }),
   setActiveWorkspace: (organizationId: string) =>
     request<unknown>("/api/auth/organization/set-active", { method: "POST", body: { organizationId } }),
   collections: () => request<{ data: ReadonlyArray<Collection> }>(`${admin}/collections`).then((r) => r.data),

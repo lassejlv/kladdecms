@@ -186,6 +186,7 @@ export function BillingSettings({
                 t("billing.feature.entries", { count: number.format(pro.entries ?? 0) }),
                 t("billing.feature.storage", { size: formatBytes(pro.storageBytes, locale) }),
                 t("billing.feature.requests", { count: number.format(pro.requests ?? 0) }),
+                t("billing.feature.members", { count: pro.members ?? 0 }),
                 t("billing.feature.domain"),
                 t("billing.feature.versionControl"),
               ].map((feature) => (

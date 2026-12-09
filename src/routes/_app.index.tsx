@@ -4,6 +4,7 @@ import { FolderPlusIcon, PlusIcon } from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { buttonClass } from "../components/ui/button";
 import { useI18n } from "../i18n/context";
+import { useCanEditSchema } from "./_app";
 
 export const Route = createFileRoute("/_app/")({
   loader: async ({ parentMatchPromise }) => {
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_app/")({
 
 function NoCollections() {
   const { t } = useI18n();
+  const canEditSchema = useCanEditSchema();
   return (
     <>
       <PageBar>
@@ -25,13 +27,15 @@ function NoCollections() {
         icon={FolderPlusIcon}
         title={t("collections.emptyTitle")}
         action={
-          <Link to="/collections/new" className={buttonClass({ variant: "primary" })}>
-            <PlusIcon />
-            {t("nav.newCollection")}
-          </Link>
+          canEditSchema ? (
+            <Link to="/collections/new" className={buttonClass({ variant: "primary" })}>
+              <PlusIcon />
+              {t("nav.newCollection")}
+            </Link>
+          ) : undefined
         }
       >
-        {t("collections.emptyBody")}
+        {canEditSchema ? t("collections.emptyBody") : t("members.emptyCollectionsMember")}
       </EmptyState>
     </>
   );

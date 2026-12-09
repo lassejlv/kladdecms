@@ -52,6 +52,8 @@ const compare: ReadonlyArray<{ group: string; rows: ReadonlyArray<[string, [Cell
   {
     group: "Admin and support",
     rows: [
+      ["Team members", [String(PLANS.free.members), `Up to ${PLANS.pro.members}`]],
+      ["Roles: owner, admin and member", [false, true]],
       ["Admin in 8 languages", both(true)],
       ["Support", ["GitHub issues", "Email"]],
     ],

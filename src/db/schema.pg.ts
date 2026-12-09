@@ -276,7 +276,11 @@ export const member = pgTable(
     role: text("role").notNull().default("member"),
     createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" }).notNull(),
   },
-  (t) => [index("member_organizationId_idx").on(t.organizationId), index("member_userId_idx").on(t.userId)],
+  (t) => [
+    index("member_organizationId_idx").on(t.organizationId),
+    index("member_userId_idx").on(t.userId),
+    uniqueIndex("member_organization_user_idx").on(t.organizationId, t.userId),
+  ],
 );
 
 export const oauthAccessToken = pgTable(

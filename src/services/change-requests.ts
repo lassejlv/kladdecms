@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Context, Effect, Layer, Schema } from "effect";
-import { Conflict, NotFound, ValidationFailed } from "../api/errors";
+import { Conflict, type Forbidden, NotFound, ValidationFailed } from "../api/errors";
 import { dialect } from "../db/dialect";
 import {
   branchDocs,
@@ -17,7 +17,7 @@ import { entryDataSchema, type FieldDefinition } from "../domain/fields";
 import { type CollectionSnapshot, changedFields, type EntrySnapshot, type Snapshot } from "../domain/history";
 import { type DocPlan, planDoc, type Resolutions } from "../domain/merge";
 import { type Database, Db } from "./db";
-import { Workspace } from "./workspace";
+import { requireRole, Workspace } from "./workspace";
 
 const Title = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 const Body = Schema.String.check(Schema.isMaxLength(10_000));
@@ -86,7 +86,7 @@ export class ChangeRequests extends Context.Service<
     readonly merge: (
       number: number,
       resolutions: Resolutions,
-    ) => Effect.Effect<Detail, NotFound | Conflict | ValidationFailed>;
+    ) => Effect.Effect<Detail, NotFound | Conflict | ValidationFailed | Forbidden>;
   }
 >()("kladde/ChangeRequests") {
   static readonly layer = Layer.effect(
@@ -437,6 +437,13 @@ export class ChangeRequests extends Context.Service<
         const message = `#${row.number} ${row.title}`;
         const headOf = (doc: DocView) => overlay.find((item) => item.targetId === doc.targetId)?.headCommitId ?? null;
         const changing = docs.filter((doc) => doc.change !== "none");
+        if (changing.some((doc) => doc.kind === "collection")) {
+          yield* requireRole(
+            workspace,
+            "admin",
+            "This change request changes collections, so an admin or owner has to merge it",
+          );
+        }
         const statements: Array<(d: Database) => BatchItem<"sqlite">> = [];
         for (const doc of docs)
           statements.push((d) => guard(d, row.id, doc.targetId, heads.get(doc.targetId)?.stamp ?? null));

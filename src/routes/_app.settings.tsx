@@ -5,20 +5,22 @@ import { BillingSettings } from "../components/billing-settings";
 import { CustomDomainSettings } from "../components/custom-domain-settings";
 import { LanguagePicker } from "../components/language-picker";
 import { type McpClient, McpSettings, mcpClients } from "../components/mcp-settings";
+import { MemberSettings } from "../components/member-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
 import { ProBadge, usePlan } from "../components/plan";
 import { PreviewTokens } from "../components/preview-tokens";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
 import { WorkspaceSettings } from "../components/workspace-settings";
+import { atLeast } from "../domain/roles";
 import { useI18n } from "../i18n/context";
 import { pageTitle } from "../i18n/head";
-import { api, signedIn } from "../lib/api";
+import { api, roleIn, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { Route as AppRoute, usePublicApi, useVersionControl } from "./_app";
 
-type Tab = "account" | "workspace" | "api" | "mcp" | "domain" | "billing";
+type Tab = "account" | "workspace" | "members" | "api" | "mcp" | "domain" | "billing";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
@@ -26,7 +28,7 @@ interface Search {
   readonly checkout?: "success";
 }
 
-const tabNames: ReadonlyArray<Tab> = ["account", "workspace", "api", "mcp", "domain", "billing"];
+const tabNames: ReadonlyArray<Tab> = ["account", "workspace", "members", "api", "mcp", "domain", "billing"];
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -57,15 +59,17 @@ function Settings() {
   const { cloud, billing: billingData } = Route.useLoaderData();
   const { session } = AppRoute.useLoaderData();
   const { t } = useI18n();
-  const owner = session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.role === "owner";
-  const billing = session.billing === true && owner;
-  const tab = (requested === "domain" && !cloud) || (requested === "billing" && !billing) ? "account" : requested;
+  const role = roleIn(session);
+  const billing = session.billing === true && role === "owner";
+  const domain = cloud && atLeast(role, "admin");
+  const tab = (requested === "domain" && !domain) || (requested === "billing" && !billing) ? "account" : requested;
   const tabs: ReadonlyArray<readonly [Tab, string]> = [
     ["account", t("settings.account")],
     ["workspace", t("workspace.tab")],
+    ["members", t("members.tab")],
     ["api", t("nav.publicApi")],
     ["mcp", t("mcp.tab")],
-    ...(cloud ? ([["domain", t("domain.tab")]] as const) : []),
+    ...(domain ? ([["domain", t("domain.tab")]] as const) : []),
     ...(billing ? ([["billing", t("billing.tab")]] as const) : []),
   ];
   return (
@@ -104,6 +108,8 @@ function Settings() {
             <CustomDomainSettings />
           ) : tab === "workspace" ? (
             <WorkspaceSettings />
+          ) : tab === "members" ? (
+            <MemberSettings />
           ) : (
             <Account />
           )}
@@ -249,7 +255,7 @@ function Account() {
 
 function PublicApi() {
   const versionControl = useVersionControl();
-  const { collections } = AppRoute.useLoaderData();
+  const { collections, session } = AppRoute.useLoaderData();
   const { origin } = Route.useLoaderData();
   const { t } = useI18n();
   const { base, appBase, domain } = usePublicApi(origin);
@@ -332,7 +338,11 @@ function PublicApi() {
           }
           description={t("preview.description")}
         >
-          <PreviewTokens base={base} copyLine={(value) => <CodeLine value={value} />} />
+          <PreviewTokens
+            base={base}
+            copyLine={(value) => <CodeLine value={value} />}
+            canManage={atLeast(roleIn(session), "admin")}
+          />
         </Section>
       ) : null}
     </>

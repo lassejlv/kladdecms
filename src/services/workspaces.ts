@@ -1,5 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { member, oauthConsent, organization } from "../db/schema";
+import { isRole, type Role } from "../domain/roles";
 import { atomic, type Database } from "./db";
 
 /** Lowercase ASCII slug from a display name: "Lasse Vestergaard" -> "lasse-vestergaard". */
@@ -49,15 +50,22 @@ export const ensurePersonalWorkspace = async (
   return id;
 };
 
+/** The user's role in the workspace, or undefined when they don't belong to it. */
+export const memberRole = async (db: Database, userId: string, organizationId: string): Promise<Role | undefined> => {
+  const [row] = await db
+    .select({ role: member.role })
+    .from(member)
+    .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
+    .limit(1);
+  return row ? asRole(row.role) : undefined;
+};
+
 /** True when the user belongs to the workspace. */
 export const isMember = async (db: Database, userId: string, organizationId: string) =>
-  (
-    await db
-      .select({ id: member.id })
-      .from(member)
-      .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId)))
-      .limit(1)
-  ).length > 0;
+  (await memberRole(db, userId, organizationId)) !== undefined;
+
+/** A stored role; anything unknown counts as the least privileged one. */
+export const asRole = (value: string): Role => (isRole(value) ? value : "member");
 
 /** Workspaces the user belongs to, oldest membership first. */
 export const listWorkspaces = (db: Database, userId: string) =>

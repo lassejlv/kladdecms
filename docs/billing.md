@@ -32,6 +32,7 @@ custom domain). Self-hosted instances never call Polar, even with Polar settings
 | MCP                                       | Yes (fair use) | Yes (fair use)                                       |
 | History and restore                       | Yes            | Yes                                                  |
 | Custom domain                             | No             | 1                                                    |
+| Team members (pending invitations count)  | 1 (the owner)  | 25                                                   |
 | Branches, change requests, preview tokens | No             | Yes                                                  |
 
 Limits are hard caps with an upgrade prompt. There is no overage billing. The numbers
@@ -75,6 +76,7 @@ larger of `MEDIA_QUOTA_MB` and 25 GB of storage, one custom domain and branches.
 | Add a custom domain          | Refused                                    | 402 `plan_limit`, `limit: custom_domains` |
 | Create a branch (admin, MCP) | Refused                                    | 402 `plan_limit`, `limit: branches`       |
 | Create a preview token       | Refused                                    | 402 `plan_limit`, `limit: preview_tokens` |
+| Invite a member              | Refused (Pro: at 25 incl. pending)         | 402 `plan_limit`, `limit: members`        |
 
 MCP write tools return the same error as a tool error (`isError: true`, the message as text, the JSON body as
 structured content). The version control switch stays available on Free because history and restore are in every

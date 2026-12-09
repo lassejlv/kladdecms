@@ -1,12 +1,12 @@
 import { and, count, eq, lt, ne, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Conflict, NotFound, PlanLimit, ValidationFailed } from "../api/errors";
+import { Conflict, type Forbidden, NotFound, PlanLimit, ValidationFailed } from "../api/errors";
 import { customDomains, type DnsRecord, organization } from "../db/schema";
 import { Billing, billingEnabled, entitlementFor, planLimitMessage } from "./billing";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
 import { instanceUrl } from "./instance";
-import { Workspace } from "./workspace";
+import { requireRole, Workspace } from "./workspace";
 
 /** Custom domains a workspace may connect. One for now; pricing tiers can raise it later. */
 
@@ -254,9 +254,12 @@ export class CustomDomains extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<CustomDomain>>;
     /** How many custom domains the workspace's plan allows. */
     readonly limit: Effect.Effect<number>;
-    readonly add: (hostname: string) => Effect.Effect<CustomDomain, ValidationFailed | Conflict | PlanLimit>;
-    readonly refresh: (id: string) => Effect.Effect<CustomDomain, NotFound>;
-    readonly remove: (id: string) => Effect.Effect<void, NotFound>;
+    /** Adding, refreshing and removing take an admin or owner. */
+    readonly add: (
+      hostname: string,
+    ) => Effect.Effect<CustomDomain, ValidationFailed | Conflict | PlanLimit | Forbidden>;
+    readonly refresh: (id: string) => Effect.Effect<CustomDomain, NotFound | Forbidden>;
+    readonly remove: (id: string) => Effect.Effect<void, NotFound | Forbidden>;
   }
 >()("kladde/CustomDomains") {
   static readonly layer = (env: Env) =>
@@ -271,6 +274,7 @@ export class CustomDomains extends Context.Service<
         const appHost = URL.canParse(instanceUrl(env)) ? new URL(instanceUrl(env)).hostname : undefined;
         const inWorkspace = eq(customDomains.organizationId, workspace.id);
         const services = Layer.mergeAll(Layer.succeed(Db, db), Layer.succeed(Hostnames, hostnames));
+        const manage = requireRole(workspace, "admin", "Only workspace admins and owners can manage custom domains");
 
         const find = (id: string) =>
           Effect.orDie(
@@ -288,6 +292,7 @@ export class CustomDomains extends Context.Service<
         const limit = billing.entitlement(workspace.id).pipe(Effect.map(({ limits }) => limits.customDomains));
 
         const add = Effect.fn("CustomDomains.add")(function* (input: string) {
+          yield* manage;
           const checked = normalizeHostname(input, appHost);
           if ("error" in checked) return yield* validation(checked.error);
           const { hostname } = checked;
@@ -348,11 +353,13 @@ export class CustomDomains extends Context.Service<
         });
 
         const refresh = Effect.fn("CustomDomains.refresh")(function* (id: string) {
+          yield* manage;
           const row = yield* find(id);
           return toCustomDomain(yield* sync(row, target).pipe(Effect.provide(services)));
         });
 
         const remove = Effect.fn("CustomDomains.remove")(function* (id: string) {
+          yield* manage;
           const row = yield* find(id);
           if (row.cloudflareId) yield* Effect.orDie(hostnames.remove(row.cloudflareId));
           yield* Effect.orDie(db.run((d) => d.delete(customDomains).where(eq(customDomains.id, row.id))));

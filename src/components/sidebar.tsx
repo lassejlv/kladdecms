@@ -1,6 +1,15 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
+import { atLeast } from "../domain/roles";
 import { useI18n } from "../i18n/context";
-import { api, type Branch, type BranchSummary, type Collection, type Session, type Workspace } from "../lib/api";
+import {
+  api,
+  type Branch,
+  type BranchSummary,
+  type Collection,
+  roleIn,
+  type Session,
+  type Workspace,
+} from "../lib/api";
 import { cn } from "../lib/cn";
 import { firstName } from "../lib/text";
 import { BranchSwitcher } from "./branches";
@@ -142,14 +151,18 @@ export function Sidebar({
       ) : null}
       <div className="flex items-center justify-between pt-2 pr-1 pb-1 pl-2">
         <span className="font-medium text-fg-subtle text-xs">{t("nav.collections")}</span>
-        <Link
-          to="/collections/new"
-          aria-label={t("nav.newCollection")}
-          title={t("nav.newCollection")}
-          className={buttonClass({ variant: "ghost-muted", size: "xs", icon: true }, "max-md:size-9")}
-        >
-          <PlusIcon />
-        </Link>
+        {atLeast(roleIn(session), "admin") ? (
+          <Link
+            to="/collections/new"
+            aria-label={t("nav.newCollection")}
+            title={t("nav.newCollection")}
+            className={buttonClass({ variant: "ghost-muted", size: "xs", icon: true }, "max-md:size-9")}
+          >
+            <PlusIcon />
+          </Link>
+        ) : (
+          <span className="size-6 max-md:size-9" />
+        )}
       </div>
       <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label={t("nav.collections")}>
         {collections.map((collection) => {

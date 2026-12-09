@@ -64,6 +64,7 @@ const unplanned = (env: Env, atLeastBytes = 0): PlanLimits => ({
   customDomains: UNPLANNED_CUSTOM_DOMAINS,
   branches: true,
   requests: null,
+  members: null,
 });
 
 /** One primary-key read: the plan row and whether an instance admin owns the workspace. */

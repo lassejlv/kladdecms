@@ -310,7 +310,11 @@ export const member = sqliteTable(
     role: text("role").default("member").notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
-  (t) => [index("member_organizationId_idx").on(t.organizationId), index("member_userId_idx").on(t.userId)],
+  (t) => [
+    index("member_organizationId_idx").on(t.organizationId),
+    index("member_userId_idx").on(t.userId),
+    uniqueIndex("member_organization_user_idx").on(t.organizationId, t.userId),
+  ],
 );
 
 export const invitation = sqliteTable(
