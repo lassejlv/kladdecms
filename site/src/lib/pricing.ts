@@ -1,7 +1,10 @@
-import { PLANS, PRO_PRICES, type PlanId, type PlanLimits } from "../../../src/domain/plans";
+/**
+ * Plans and prices come from the app's single source, src/domain/plans.ts, so the landing page and the
+ * admin can't disagree.
+ */
+import { PLANS, type PlanLimits, PRO_PRICES } from "../../../src/domain/plans";
 
-export { PLANS, PRO_PRICES };
-export type { PlanId };
+export { type Currency, PLANS, PRO_PRICES } from "../../../src/domain/plans";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -11,7 +14,8 @@ const number = new Intl.NumberFormat("en-US");
 export const count = (value: number | null) => (value === null ? "Unlimited" : number.format(value));
 
 /** "500 MB", "25 GB". */
-export const size = (bytes: number) => (bytes >= GB ? `${number.format(bytes / GB)} GB` : `${number.format(bytes / MB)} MB`);
+export const size = (bytes: number) =>
+  bytes >= GB ? `${number.format(bytes / GB)} GB` : `${number.format(bytes / MB)} MB`;
 
 /** A price per currency in minor units, as the pricing script reads it from `data-price`. */
 export type Prices = Record<keyof typeof PRO_PRICES, number>;

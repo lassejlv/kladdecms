@@ -2,7 +2,7 @@
 import ArrowRightIcon from "../icons/arrow-right.svg";
 import CheckIcon from "../icons/check.svg";
 import { APP_URL } from "../lib/links";
-import { plans } from "../lib/plans";
+import { plans } from "../lib/pricing";
 import PricingScript from "./PricingScript.astro";
 
 const usd = (minor: number) => `$${minor / 100}`;
@@ -35,6 +35,7 @@ const usd = (minor: number) => `$${minor / 100}`;
                   {usd(plan.month.usd)}
                 </span>
                 <span class="per">per month</span>
+                {plan.id === "pro" && <span class="vat">excl. VAT</span>}
               </p>
               <p class="note">
                 {plan.id === "pro" ? (
@@ -63,7 +64,7 @@ const usd = (minor: number) => `$${minor / 100}`;
       }
     </div>
     <div class="foot">
-      <p class="fine">Prices exclude VAT, added at checkout where it applies. Self-hosting is free and has no limits.</p>
+      <p class="fine">Prices exclude VAT; VAT is added at checkout where applicable. Self-hosting is free and has no limits.</p>
       <a class="btn btn-ghost" href="/pricing">
         Compare plans
         <ArrowRightIcon aria-hidden="true" />
@@ -185,6 +186,11 @@ const usd = (minor: number) => `$${minor / 100}`;
   .per {
     color: var(--fg-muted);
     font-size: 14px;
+  }
+
+  .vat {
+    color: var(--fg-subtle);
+    font-size: 13px;
   }
 
   ul {

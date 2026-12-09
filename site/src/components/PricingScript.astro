@@ -20,7 +20,7 @@
       current = currency;
       for (const node of document.querySelectorAll("[data-price]")) {
         const amount = JSON.parse(node.dataset.price)[currency] / 100;
-        node.textContent = new Intl.NumberFormat(locale, {
+        node.textContent = new Intl.NumberFormat(currency === "dkk" ? "da-DK" : locale, {
           style: "currency",
           currency: currency.toUpperCase(),
           minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,

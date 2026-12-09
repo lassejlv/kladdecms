@@ -7,7 +7,7 @@ import CheckIcon from "../icons/check.svg";
 import PlusIcon from "../icons/plus.svg";
 import Base from "../layouts/Base.astro";
 import { BILLING_URL, LICENSE_URL, SELF_HOST_URL, SIGN_UP_URL } from "../lib/links";
-import { count, PLANS, PRO_PRICES, plans, size } from "../lib/plans";
+import { count, PLANS, PRO_PRICES, plans, size } from "../lib/pricing";
 
 const usd = (minor: number) => `$${minor / 100}`;
 const cta = {
@@ -31,7 +31,13 @@ const compare: ReadonlyArray<{ group: string; rows: ReadonlyArray<[string, [Cell
     group: "API and MCP",
     rows: [
       ["Public API requests per month", [count(PLANS.free.requests), count(PLANS.pro.requests)]],
-      ["Custom domain for the content API", [PLANS.free.customDomains > 0 && String(PLANS.free.customDomains), PLANS.pro.customDomains > 0 && String(PLANS.pro.customDomains)]],
+      [
+        "Custom domain for the content API",
+        [
+          PLANS.free.customDomains > 0 && String(PLANS.free.customDomains),
+          PLANS.pro.customDomains > 0 && String(PLANS.pro.customDomains),
+        ],
+      ],
       ["MCP server for Claude and Cursor", both(true)],
     ],
   },
@@ -67,7 +73,7 @@ const faq = [
   },
   {
     q: "How is VAT handled?",
-    a: "Polar is our merchant of record: it charges your card, works out and collects VAT or sales tax for your country, and sends the receipts. Prices are shown without VAT and the tax is added and itemised at checkout, so a Danish customer pays 75 kr plus 25% moms. Businesses with a valid VAT number get the reverse charge.",
+    a: "Prices exclude VAT. Polar, our merchant of record, adds VAT at checkout where applicable: it charges your card, collects the VAT or sales tax for your country and itemises it on the receipt, so a Danish customer pays 75 kr plus 25% moms. Businesses with a valid VAT number get the reverse charge.",
   },
   {
     q: "Which currency do I pay in?",
@@ -144,10 +150,12 @@ const structuredData = {
               <p class="price month">
                 <span class="amount tnum" data-price={JSON.stringify(plan.month)}>{usd(plan.month.usd)}</span>
                 <span class="per">per month</span>
+                {plan.id === "pro" && <span class="vat">excl. VAT</span>}
               </p>
               <p class="price year">
                 <span class="amount tnum" data-price={JSON.stringify(plan.year)}>{usd(plan.year.usd)}</span>
                 <span class="per">per year</span>
+                {plan.id === "pro" && <span class="vat">excl. VAT</span>}
               </p>
               {plan.id === "pro" ? (
                 <>
@@ -202,7 +210,7 @@ const structuredData = {
         </div>
       </article>
       <p class="fine">
-        Prices exclude VAT, which Polar adds at checkout where it applies. Self-hosting is free under the
+        Prices exclude VAT; VAT is added at checkout where applicable. Self-hosting is free under the
         <a href={LICENSE_URL}>MIT license</a>.
       </p>
     </section>
@@ -460,6 +468,11 @@ const structuredData = {
   .per {
     color: var(--fg-muted);
     font-size: 14px;
+  }
+
+  .vat {
+    color: var(--fg-subtle);
+    font-size: 13px;
   }
 
   :global(:root[data-interval="year"]) .month,
