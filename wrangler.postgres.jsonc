@@ -1,0 +1,39 @@
+// A kladdecms instance on PostgreSQL through Hyperdrive (see docs/database.md and the README).
+// Deploy with `wrangler deploy -c wrangler.postgres.jsonc` after `bun run build` with WRANGLER_CONFIG set
+// to this file. Locally, `localConnectionString` is the database `vite dev` and the Postgres e2e use.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kladdecms",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "./src/server.ts",
+  "observability": { "enabled": true },
+  "workers_dev": true,
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "ADMIN_EMAIL"] },
+  "vars": {
+    "DB_DRIVER": "postgres",
+    // X-Kladde-StorageRegion: Hyperdrive reports no region, so set where the database runs.
+    "DB_REGION": "WEUR",
+    "R2_REGION": "WEUR",
+    "BETTER_AUTH_URL": "http://localhost:5173",
+    "TRUSTED_ORIGINS": "",
+    "MAIL_FROM": "noreply@example.com",
+    "MAIL_TRANSPORT": "cloudflare",
+    "MEDIA_MAX_FILE_MB": "25",
+    "MEDIA_QUOTA_MB": "1024"
+  },
+  "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
+  // Mail through Cloudflare Email Sending (MAIL_TRANSPORT=cloudflare) needs the EMAIL binding:
+  // "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@example.com"] }],
+  "hyperdrive": [
+    {
+      // A Hyperdrive config with caching disabled (`wrangler hyperdrive create … --caching-disabled`):
+      // the admin must read its own writes.
+      "binding": "DB",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://kladde:kladde@localhost:5432/kladde_e2e"
+    }
+    // Optional: a second config with caching on, used for public reads only.
+    // { "binding": "DB_CACHED", "id": "…" }
+  ]
+}

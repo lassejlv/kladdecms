@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [
     cloudflare({
       viteEnvironment: { name: "ssr" },
+      // WRANGLER_CONFIG=wrangler.postgres.jsonc runs the app on PostgreSQL.
+      ...(process.env.WRANGLER_CONFIG ? { configPath: process.env.WRANGLER_CONFIG } : {}),
       persistState: process.env.KLADDE_STATE ? { path: process.env.KLADDE_STATE } : true,
     }),
     tailwindcss(),
