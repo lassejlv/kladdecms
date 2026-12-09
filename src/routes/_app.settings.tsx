@@ -41,19 +41,20 @@ export const Route = createFileRoute("/_app/settings")({
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   loader: async ({ deps }) => {
-    const [origin, apps, instance] = await Promise.all([
+    const [origin, apps, instance, billing] = await Promise.all([
       currentOrigin(),
       deps.tab === "mcp" ? signedIn(api.connectedApps()) : [],
       api.instance().catch(() => null),
+      deps.tab === "billing" ? signedIn(api.billing()).catch(() => null) : null,
     ]);
-    return { origin, apps, cloud: instance?.cloud === true };
+    return { origin, apps, cloud: instance?.cloud === true, billing };
   },
   component: Settings,
 });
 
 function Settings() {
   const { tab: requested, checkout } = Route.useSearch();
-  const { cloud } = Route.useLoaderData();
+  const { cloud, billing: billingData } = Route.useLoaderData();
   const { session } = AppRoute.useLoaderData();
   const { t } = useI18n();
   const owner = session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.role === "owner";
@@ -98,7 +99,7 @@ function Settings() {
           ) : tab === "mcp" ? (
             <Assistants />
           ) : tab === "billing" ? (
-            <BillingSettings justPaid={checkout === "success"} />
+            <BillingSettings initial={billingData} justPaid={checkout === "success"} />
           ) : tab === "domain" ? (
             <CustomDomainSettings />
           ) : tab === "workspace" ? (

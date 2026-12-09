@@ -20,9 +20,15 @@ const currencies: ReadonlyArray<{ readonly value: Currency; readonly label: stri
  * Settings → Plan & billing (owners): the plan and usage from our database, Upgrade → Polar checkout,
  * Manage billing → Polar's customer portal.
  */
-export function BillingSettings({ justPaid }: { readonly justPaid: boolean }) {
+export function BillingSettings({
+  initial,
+  justPaid,
+}: {
+  readonly initial: Billing | null;
+  readonly justPaid: boolean;
+}) {
   const { t, locale } = useI18n();
-  const [billing, setBilling] = useState<Billing | null>(null);
+  const [billing, setBilling] = useState<Billing | null>(initial);
   const [failed, setFailed] = useState(false);
   const [interval, setInterval] = useState<BillingInterval>("month");
   const [currency, setCurrency] = useState<Currency | null>(null);
@@ -32,18 +38,20 @@ export function BillingSettings({ justPaid }: { readonly justPaid: boolean }) {
   useEffect(() => {
     let attempts = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Right after checkout the webhook can trail the redirect by a few seconds.
+    const waiting = (current: Billing) => justPaid && current.plan === "free" && attempts++ < 10;
     const load = () =>
       api.billing().then(
         (next) => {
           setBilling(next);
-          // Right after checkout the webhook can trail the redirect by a few seconds.
-          if (justPaid && next.plan === "free" && attempts++ < 10) timer = setTimeout(load, 3000);
+          if (waiting(next)) timer = setTimeout(load, 3000);
         },
         () => setFailed(true),
       );
-    void load();
+    if (!initial) void load();
+    else if (waiting(initial)) timer = setTimeout(load, 3000);
     return () => clearTimeout(timer);
-  }, [justPaid]);
+  }, [initial, justPaid]);
 
   if (failed) return <p className="m-0 text-fg-muted">{t("billing.loadFailed")}</p>;
   if (!billing) return <div className="h-40 rounded-card bg-fill" aria-busy="true" />;

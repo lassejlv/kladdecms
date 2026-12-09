@@ -3,6 +3,7 @@ import { RequestStatusBadge } from "../components/change-requests";
 import { Empty, EmptyState } from "../components/empty";
 import { PullRequestIcon } from "../components/icons";
 import { BarTitle, PageBar } from "../components/page-bar";
+import { ProBadge, UpgradeLink, usePlan } from "../components/plan";
 import { Segmented, SegmentedLink } from "../components/ui/segmented";
 import { useI18n } from "../i18n/context";
 import { api, type ChangeRequestStatus, signedIn } from "../lib/api";
@@ -27,10 +28,16 @@ function ChangeRequestList() {
   const requests = Route.useLoaderData();
   const { status } = Route.useSearch();
   const { t, locale } = useI18n();
+  const free = usePlan() === "free";
   return (
     <>
       <PageBar>
-        <BarTitle>{t("nav.changeRequests")}</BarTitle>
+        <BarTitle>
+          <span className="inline-flex items-center gap-2">
+            {t("nav.changeRequests")}
+            {free ? <ProBadge /> : null}
+          </span>
+        </BarTitle>
       </PageBar>
       <div className="flex items-center gap-2 px-4 pt-4 pb-3">
         <Segmented label={t("request.filter")}>
@@ -49,6 +56,11 @@ function ChangeRequestList() {
                 {status === "open" ? (
                   <EmptyState icon={PullRequestIcon} title={t("request.emptyTitle")}>
                     {t("request.emptyBody")}
+                    {free ? (
+                      <span className="mt-2 block">
+                        {t("billing.limit.branches")} <UpgradeLink />
+                      </span>
+                    ) : null}
                   </EmptyState>
                 ) : (
                   <Empty>{t(status === "merged" ? "request.noneMerged" : "request.noneClosed")}</Empty>

@@ -4,6 +4,7 @@ import { useI18n } from "../i18n/context";
 import { ApiError, api, type WorkspaceSettings as Settings } from "../lib/api";
 import { errorText } from "../lib/errors";
 import { useSwitchBranch } from "./branches";
+import { ProBadge, UpgradeLink, usePlan } from "./plan";
 import { Switch } from "./ui/switch";
 
 /**
@@ -14,6 +15,7 @@ export function WorkspaceSettings() {
   const { t } = useI18n();
   const router = useRouter();
   const switchTo = useSwitchBranch();
+  const free = usePlan() === "free";
   const [settings, setSettings] = useState<Settings | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +54,13 @@ export function WorkspaceSettings() {
             <p id="version-control-help" className="m-0 text-fg-muted">
               {t("workspace.versionControlHelp")}
             </p>
+            {free ? (
+              <p className="m-0 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
+                <ProBadge />
+                <span>{t("billing.feature.versionControl")}</span>
+                <UpgradeLink />
+              </p>
+            ) : null}
           </div>
           <Switch
             id="version-control"
