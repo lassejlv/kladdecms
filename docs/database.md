@@ -99,5 +99,28 @@ or `UNKNOWN` when it isn't set.
 ## Performance budget
 
 Uncached public reads on Postgres through Hyperdrive must stay within the same order as D1 primary
-reads. The check is measured with the same Globalping rounds as LAS-437, against a real Postgres behind a
-temporary Hyperdrive config.
+reads. Measured on 2026-12-09 for LAS-441:
+
+- **Setup:** Neon Postgres 18 in eu-central-1, a temporary Worker and Hyperdrive configs (since deleted).
+- **Measurement:** 6 Globalping rounds on `/api/v1/w/<ws>/entries`. Handler ms come from `wrangler tail`.
+- **D1 baselines:** D1 primary-only is from LAS-437, before replicas existed. D1 with replicas is production
+  the same day.
+
+Handler ms (median):
+
+| From          | D1 primary only | D1 + replicas | Postgres uncached | Postgres cached (`DB_CACHED`) |
+| ------------- | --------------- | ------------- | ----------------- | ----------------------------- |
+| Copenhagen    | 180             | 35            | 116               | 12                            |
+| Frankfurt     | 114             | 60            | 42                | 34                            |
+| New York      | 323             | 99            | 431               | 13                            |
+| San Francisco | 494             | 118           | 655               | 18                            |
+| Singapore     | 679             | 142           | 720               | 721 (mostly misses)           |
+| Sydney        | 986             | 27            | 1176              | 12                            |
+
+- **Uncached:** within 1.0–1.35× of D1's primary, inside the budget. Each query costs a round trip to the
+  database region, and there is one connection per request.
+- **Cached:** Hyperdrive's cache answers repeat public reads at the edge in ~10–20 ms.
+- **Prepared statements are required.** Drizzle only prepares statements named with `.prepare()`, and
+  Hyperdrive neither caches unprepared statements nor saves their extra round trip. The Postgres client
+  therefore forces `prepare: true` (`alwaysPrepared` in `src/services/db.ts`). Without it, nothing was
+  cached and each query took two round trips.

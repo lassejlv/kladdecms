@@ -70,6 +70,23 @@ export type DbEnv = Pick<Env, "DB"> & { readonly DB_CACHED?: Hyperdrive };
 const idleClients = new Map<string, postgres.Sql>();
 
 /**
+ * Drizzle asks postgres.js for a prepared statement only for queries named with `.prepare()`. Hyperdrive
+ * caches prepared statements only, and runs unprepared ones with an extra round trip to the database,
+ * so every query is prepared.
+ */
+const alwaysPrepared = (client: postgres.Sql): postgres.Sql =>
+  new Proxy(client, {
+    get(target, key) {
+      if (key === "unsafe") {
+        return (query: string, params?: Array<unknown>, options?: postgres.UnsafeQueryOptions) =>
+          target.unsafe(query, params as never, { ...options, prepare: true });
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+/**
  * One postgres.js client per connection string per request, ended when the request is done (Workers
  * can't share sockets across requests). Outside a request (tests calling the app directly) clients
  * are reused per isolate.
@@ -80,9 +97,10 @@ const postgresClient = (connectionString: string) => {
   let client = clients.get(connectionString) as postgres.Sql | undefined;
   if (!client) {
     const created = postgres(connectionString, { max: 5, fetch_types: false });
-    clients.set(connectionString, created);
+    const prepared = alwaysPrepared(created);
+    clients.set(connectionString, prepared);
     scoped?.cleanup(() => created.end({ timeout: 5 }));
-    client = created;
+    client = prepared;
   }
   return client;
 };
