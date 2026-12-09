@@ -1,12 +1,35 @@
 import { applyD1Migrations, env } from "cloudflare:test";
+import postgres from "postgres";
 
-await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.CLOUD_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.MEDIA_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.HISTORY_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.BRANCH_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.CR_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.VC_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.HEADERS_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.FREEZE_DB, env.TEST_MIGRATIONS);
-await applyD1Migrations(env.SESSIONS_DB, env.TEST_MIGRATIONS);
+/** Every database binding a test file may use; each starts empty and migrated. */
+const bindings = [
+  "DB",
+  "CLOUD_DB",
+  "MEDIA_DB",
+  "HISTORY_DB",
+  "BRANCH_DB",
+  "CR_DB",
+  "VC_DB",
+  "HEADERS_DB",
+  "FREEZE_DB",
+  "SESSIONS_DB",
+] as const;
+
+if (env.DB_DRIVER === "postgres") {
+  // Each binding becomes a Hyperdrive-shaped object on its own database, copied from the migrated template.
+  const admin = postgres(env.TEST_POSTGRES_URL, { max: 1, fetch_types: false, onnotice: () => {} });
+  const run = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+  try {
+    for (const name of bindings) {
+      const database = `kt_${run}_${name.toLowerCase()}`;
+      await admin.unsafe(`create database "${database}" template "${env.TEST_POSTGRES_TEMPLATE}"`);
+      const url = new URL(env.TEST_POSTGRES_URL);
+      url.pathname = `/${database}`;
+      Object.assign(env, { [name]: { connectionString: url.toString() } });
+    }
+  } finally {
+    await admin.end();
+  }
+} else {
+  for (const name of bindings) await applyD1Migrations(env[name], env.TEST_MIGRATIONS);
+}

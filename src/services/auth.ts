@@ -63,7 +63,7 @@ const translatorFor = async (user: { readonly email: string; readonly language?:
   (await requestTranslator(request, user.language)).t;
 
 const build = (env: Env) => {
-  const db = requestDatabase(env.DB);
+  const db = requestDatabase(env);
   const cloud = isCloudInstance(env);
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL,

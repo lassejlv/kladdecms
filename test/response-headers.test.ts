@@ -5,7 +5,11 @@ import { app } from "../src/api/app";
 import { createDb } from "../src/services/db";
 import { withRequestContext } from "../src/services/request-context";
 import { edgeCache } from "../src/services/storage";
+import { onPostgres } from "./db";
 import { json, origin, sessionCookie } from "./helpers";
+
+/** Hyperdrive reports no region, so Postgres responses carry the configured DB_REGION. */
+const databaseRegion = onPostgres ? env.DB_REGION : env.D1_REGION;
 
 const headersEnv: Env = { ...env, DB: env.HEADERS_DB };
 const admin = "/api/v1/admin";
@@ -60,12 +64,12 @@ describe("response headers", () => {
     expect(idOf(first)).toMatch(uuid);
     expect(idOf(second)).toMatch(uuid);
     expect(idOf(second)).not.toBe(idOf(first));
-    expect(regionOf(first)).toBe(env.D1_REGION);
+    expect(regionOf(first)).toBe(databaseRegion);
     expect(first.headers.get("access-control-allow-origin")).toBe("*");
     expect(first.headers.get("access-control-expose-headers")).toBe("X-Kladde-RequestId,X-Kladde-StorageRegion");
   });
 
-  it("takes the region from D1's result meta when a query reports one", async () => {
+  it.skipIf(onPostgres)("takes the region from D1's result meta when a query reports one", async () => {
     const replica = { served_by_region: "apac", served_by_primary: false };
     const statement = {
       bind: () => statement,
@@ -100,7 +104,7 @@ describe("response headers", () => {
     const missing = await serve("/api/v1/nothing-here");
     expect(missing.status).toBe(404);
     expect((await json(missing)).error.requestId).toBe(idOf(missing));
-    expect(regionOf(missing)).toBe(env.D1_REGION);
+    expect(regionOf(missing)).toBe(databaseRegion);
   });
 
   it("sets both on the /mcp OAuth challenge", async () => {
@@ -111,7 +115,7 @@ describe("response headers", () => {
     });
     expect(challenge.status).toBe(401);
     expect(idOf(challenge)).toMatch(uuid);
-    expect(regionOf(challenge)).toBe(env.D1_REGION);
+    expect(regionOf(challenge)).toBe(databaseRegion);
   });
 
   it("reports the media bucket's region on files, ranges and edge-cache hits, and keeps both out of the cache", async () => {

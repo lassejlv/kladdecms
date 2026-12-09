@@ -108,7 +108,10 @@ export class Collections extends Context.Service<
               d
                 .select({
                   collectionId: branchDocs.collectionId,
-                  delta: sql<number>`sum(case when ${branchDocs.baseCommitId} is null and not ${branchDocs.deleted} then 1 when ${branchDocs.baseCommitId} is not null and ${branchDocs.deleted} then -1 else 0 end)`,
+                  delta:
+                    sql<number>`sum(case when ${branchDocs.baseCommitId} is null and not ${branchDocs.deleted} then 1 when ${branchDocs.baseCommitId} is not null and ${branchDocs.deleted} then -1 else 0 end)`.mapWith(
+                      Number,
+                    ),
                 })
                 .from(branchDocs)
                 .where(and(eq(branchDocs.branchId, branch.id), eq(branchDocs.kind, "entry")))

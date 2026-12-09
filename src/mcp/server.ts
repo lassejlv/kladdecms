@@ -24,7 +24,7 @@ import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/
 import { Branches, CreateBranch, findBranch } from "../services/branches";
 import { ChangeRequests, OpenChangeRequest } from "../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
-import { createDb, Db } from "../services/db";
+import { Db, databaseFor } from "../services/db";
 import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../services/entries";
 import { isReadOnly, readOnlyMessage } from "../services/maintenance";
 import { Storage } from "../services/storage";
@@ -91,7 +91,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
     }).pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
-      Effect.provide(Layer.mergeAll(Db.layer(env.DB), Storage.layer(env))),
+      Effect.provide(Layer.mergeAll(Db.layer(env), Storage.layer(env))),
       Effect.runPromise,
     );
   /** A write tool's run: refused during read-only maintenance, before it reaches the database. */
@@ -352,7 +352,7 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
       if (
         typeof workspaceId !== "string" ||
         !userId ||
-        !(await hasClientAccess(createDb(env.DB), userId, clientId, workspaceId))
+        !(await hasClientAccess(databaseFor(env), userId, clientId, workspaceId))
       ) {
         const metadata = new URL("/.well-known/oauth-protected-resource/mcp", env.BETTER_AUTH_URL).href;
         return Response.json(
@@ -371,7 +371,7 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
         resource: new URL(resource),
         extra: { userId, workspaceId },
       };
-      const [settings] = await createDb(env.DB)
+      const [settings] = await databaseFor(env)
         .select({ versionControl: organization.versionControl })
         .from(organization)
         .where(eq(organization.id, workspaceId))

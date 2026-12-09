@@ -1,12 +1,13 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type DiffPart, diffLines, diffTokens, diffWords } from "../src/domain/diff";
+import { onPostgres, raw } from "./db";
 import { client, json, lastMailTo, sessionCookie } from "./helpers";
 
 const historyEnv: Env = { ...env, DB: env.HISTORY_DB, IS_CLOUD_INSTANCE: "true" };
 const admin = "/api/v1/admin";
 const password = "correct-horse-battery";
-const db = env.HISTORY_DB;
+const db = raw(env.HISTORY_DB);
 
 type Client = ReturnType<typeof client>;
 
@@ -32,7 +33,14 @@ const commitsOf = async (path: string, query = "") => (await send(ada, `${path}/
 
 /** Moves a commit's creation into the past, as if the author had paused. */
 const age = (id: string, ms: number) =>
-  db.prepare("update commits set created_at = created_at - ? where id = ?").bind(ms, id).run();
+  db
+    .prepare(
+      onPostgres
+        ? "update commits set created_at = created_at - (?::bigint * interval '1 millisecond') where id = ?"
+        : "update commits set created_at = created_at - ? where id = ?",
+    )
+    .bind(ms, id)
+    .run();
 
 beforeAll(async () => {
   adaId = (await signUp(ada, "ada+history@example.com", "Ada")).userId;
@@ -214,7 +222,8 @@ describe("entry history", () => {
   });
 });
 
-it("backfills one commit per existing collection and entry", async () => {
+// D1 migrations: the Postgres baseline starts after them.
+it.skipIf(onPostgres)("backfills one commit per existing collection and entry", async () => {
   const target = env.HISTORY_BACKFILL_DB;
   const migrations = env.TEST_MIGRATIONS;
   const index = migrations.findIndex((migration) => migration.name.startsWith("0007"));

@@ -72,7 +72,7 @@ const requestLayer = (env: Env, headers: Headers) =>
     Auth.layer(env, headers),
     Storage.layer(env),
     Layer.succeed(RequestContext, { id: currentRequest()?.id }),
-  ).pipe(Layer.provideMerge(Db.layer(env.DB)));
+  ).pipe(Layer.provideMerge(Db.layer(env)));
 
 /** Content services bound to one workspace and branch, acting as `workspace.userId` when someone is signed in. */
 export const contentLayer = (workspace: Workspace["Service"]) =>

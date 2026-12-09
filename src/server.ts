@@ -7,7 +7,7 @@ import { refreshDue } from "./services/custom-domains";
 import { Db } from "./services/db";
 import { Hostnames } from "./services/hostnames";
 import { isReadOnly } from "./services/maintenance";
-import { withRequestContext } from "./services/request-context";
+import { withDatabaseScope, withRequestContext } from "./services/request-context";
 
 /** One Worker: Hono serves the API, MCP and OAuth screens; TanStack Start renders everything else. */
 const start = createServerEntry({
@@ -35,8 +35,10 @@ export default {
   scheduled(_controller: ScheduledController, workerEnv: Env, ctx: ExecutionContext) {
     if (isReadOnly(workerEnv)) return;
     ctx.waitUntil(
-      Effect.runPromise(
-        refreshDue(workerEnv).pipe(Effect.provide(Db.layer(workerEnv.DB)), Effect.provide(Hostnames.layer(workerEnv))),
+      withDatabaseScope(workerEnv, () =>
+        Effect.runPromise(
+          refreshDue(workerEnv).pipe(Effect.provide(Db.layer(workerEnv)), Effect.provide(Hostnames.layer(workerEnv))),
+        ),
       ),
     );
   },

@@ -17,7 +17,7 @@ export default defineConfig({
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },
   webServer: {
-    command: "bun run e2e:server",
+    command: process.env.KLADDE_E2E_DRIVER === "postgres" ? "bun run e2e:server:pg" : "bun run e2e:server",
     url: "http://localhost:5173/sign-in",
     reuseExistingServer: false,
     timeout: 120_000,

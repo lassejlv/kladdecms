@@ -526,8 +526,7 @@ export class ChangeRequests extends Context.Service<
               Effect.fail(new Conflict({ message: "A slug in this change request is already taken on main" })),
             ),
             Effect.catchDefect((defect) =>
-              String(defect).includes("malformed JSON") ||
-              String((defect as Error)?.cause ?? "").includes("malformed JSON")
+              dialect.isAbort(defect)
                 ? Effect.fail(
                     new Conflict({ message: "Main changed while merging. Review the changes and merge again." }),
                   )

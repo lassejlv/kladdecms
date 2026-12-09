@@ -81,7 +81,7 @@ export class Branches extends Context.Service<
             .leftJoin(user, eq(user.id, branches.createdBy))
             .leftJoin(branchDocs, eq(branchDocs.branchId, branches.id))
             .where(and(inWorkspace, isNull(branches.mergedAt)))
-            .groupBy(branches.id)
+            .groupBy(branches.id, user.id)
             .orderBy(desc(branches.createdAt)),
         )
         .pipe(

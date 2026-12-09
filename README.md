@@ -21,20 +21,35 @@ bun run dev         # http://localhost:5173, runs in the Workers runtime via the
 bun run typecheck   # wrangler types --check + tsc
 bun run lint        # biome
 bun run test        # vitest inside workerd against a local D1
+bun run test:pg     # the same suite on Postgres (TEST_POSTGRES_URL, default postgres://kladde:kladde@localhost:5432/kladde)
+bun run e2e:pg      # Playwright on Postgres (wrangler.postgres.jsonc)
 ```
 
 After changing `wrangler.jsonc`, run `bun run cf-typegen` and commit `worker-configuration.d.ts`.
 
 ## Database
 
-The schema is in `src/db/schema.ts`. To change it:
+An instance runs on D1 (the default) or on PostgreSQL through Hyperdrive. The design is in `docs/database.md`. The schema's source of truth is `src/db/schema.sqlite.ts`; `src/db/schema.pg.ts` and `src/db/schema.ts` are generated from it. To change it:
 
 ```sh
-bun run db:generate        # writes a new SQL migration to drizzle/
-bun run db:migrate:local   # applies it locally
+bun run db:schema          # regenerate the Postgres schema and the per-instance selector
+bun run db:generate        # writes a new SQL migration to drizzle/ (D1) and drizzle-pg/ (Postgres)
+bun run db:migrate:local   # applies the D1 one locally
 ```
 
-Review the generated SQL before applying it remotely with `bun run db:migrate:remote`.
+Review the generated SQL before applying it remotely with `bun run db:migrate:remote` (D1) or `DATABASE_URL=… bun run db:migrate:pg` (Postgres). CI fails when the generated schema or either migration folder is out of date. Data migrations (backfills) are written by hand, once per dialect.
+
+### Self-hosting on PostgreSQL
+
+Any Postgres 14+ that Cloudflare can reach works: Neon, Supabase, RDS, or your own.
+
+1. Create the database, then apply the schema: `DATABASE_URL=postgres://… bun run db:migrate:pg`.
+2. Create a Hyperdrive config with **caching disabled**, so the admin always reads its own writes: `wrangler hyperdrive create kladdecms --connection-string="postgres://…" --caching-disabled`. Optionally create a second one with caching on for public reads and bind it as `DB_CACHED`.
+3. In `wrangler.postgres.jsonc`, put the Hyperdrive id on the `DB` binding. Set `DB_REGION` to where the database runs (it fills `X-Kladde-StorageRegion`), and set `BETTER_AUTH_URL` and the R2 bucket.
+4. `wrangler secret put BETTER_AUTH_SECRET -c wrangler.postgres.jsonc` and `wrangler secret put ADMIN_EMAIL -c wrangler.postgres.jsonc`.
+5. `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run deploy`.
+
+For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run dev` connects to `localConnectionString` in that file. D1's Time Travel has no Postgres equivalent; use your provider's point-in-time recovery.
 
 ## Deploy
 

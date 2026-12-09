@@ -1,10 +1,13 @@
 import { env } from "cloudflare:test";
+import { count, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
+import { dialect } from "../src/db/dialect";
+import { changeRequestEvents, changeRequests } from "../src/db/schema";
+import { atomic, databaseFor } from "../src/services/db";
 import { client, json, lastMailTo, sessionCookie } from "./helpers";
 
 const crEnv: Env = { ...env, DB: env.CR_DB, IS_CLOUD_INSTANCE: "true" };
 const admin = "/api/v1/admin";
-const db = env.CR_DB;
 
 type Client = ReturnType<typeof client>;
 const ada = client(crEnv);
@@ -187,18 +190,26 @@ describe("change requests", () => {
   });
 });
 
-it("rolls a whole batch back when a merge guard fails, which is what makes merges atomic on D1", async () => {
-  const before = await db.prepare("select count(*) as n from change_request_events").first<{ n: number }>();
-  await expect(
-    db.batch([
-      db.prepare(
-        "insert into change_request_events (id, change_request_id, kind) select 'x', id, 'comment' from change_requests limit 1",
-      ),
-      db.prepare("select json(case when 1 is 2 then '1' else 'main moved' end)"),
-    ]),
-  ).rejects.toThrow(/malformed JSON/);
-  expect(await db.prepare("select count(*) as n from change_request_events").first<{ n: number }>()).toEqual(before);
-  expect(await db.prepare("select json(case when 1 is 1 then '1' else 'main moved' end) as ok").first()).toEqual({
-    ok: "1",
-  });
+it("rolls the whole atomic unit back when a merge guard fails, which is what makes merges atomic", async () => {
+  const database = databaseFor({ DB: env.CR_DB });
+  const events = async () => (await database.select({ n: count() }).from(changeRequestEvents))[0]?.n;
+  const before = await events();
+  const [request] = await database.select({ id: changeRequests.id }).from(changeRequests).limit(1);
+  const failed = await atomic(database, (d) => [
+    d.insert(changeRequestEvents).values({ id: "x", changeRequestId: request?.id ?? "", kind: "comment" }),
+    d
+      .select({ ok: dialect.abortUnless(sql`1 = 2`, "main moved") })
+      .from(changeRequests)
+      .limit(1),
+  ]).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(dialect.isAbort(failed)).toBe(true);
+  expect(await events()).toBe(before);
+  const passing = database
+    .select({ ok: dialect.abortUnless(sql`1 = 1`, "main moved") })
+    .from(changeRequests)
+    .limit(1);
+  expect(await passing).toHaveLength(1);
 });

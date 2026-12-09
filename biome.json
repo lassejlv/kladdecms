@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!src/routeTree.gen.ts", "!worker-configuration.d.ts", "!drizzle/meta"]
+    "includes": ["**", "!src/routeTree.gen.ts", "!worker-configuration.d.ts", "!drizzle/meta", "!drizzle-pg/meta"]
   },
   "formatter": {
     "indentStyle": "space",

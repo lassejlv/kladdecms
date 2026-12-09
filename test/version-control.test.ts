@@ -1,10 +1,11 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { onPostgres, raw } from "./db";
 import { client, json, lastMailTo, sessionCookie } from "./helpers";
 
 const vcEnv: Env = { ...env, DB: env.VC_DB, IS_CLOUD_INSTANCE: "true" };
 const admin = "/api/v1/admin";
-const db = env.VC_DB;
+const db = raw(env.VC_DB);
 
 type Client = ReturnType<typeof client>;
 const ada = client(vcEnv);
@@ -117,9 +118,9 @@ describe("the switch", () => {
   it("lets only owners turn it on", async () => {
     await db
       .prepare(
-        "insert into member (id, organization_id, user_id, role, created_at) select 'm-bob', ?, id, 'member', ? from user where email = 'bob+vc@example.com'",
+        `insert into member (id, organization_id, user_id, role, created_at) select 'm-bob', ?, id, 'member', ? from "user" where email = 'bob+vc@example.com'`,
       )
-      .bind(workspaceId, Date.now())
+      .bind(workspaceId, onPostgres ? new Date() : Date.now())
       .run();
     await bob.request("/api/auth/organization/set-active", { method: "POST", body: { organizationId: workspaceId } });
     const bobSettings = await send(bob, "/workspace");
@@ -156,7 +157,8 @@ describe("the switch", () => {
   });
 });
 
-it("turns version control on in the migration only for workspaces already using it", async () => {
+// D1 migrations: the Postgres baseline starts after them.
+it.skipIf(onPostgres)("turns version control on in the migration only for workspaces already using it", async () => {
   const target = env.VC_MIGRATION_DB;
   const migrations = env.TEST_MIGRATIONS;
   const index = migrations.findIndex((migration) => migration.name.startsWith("0010"));

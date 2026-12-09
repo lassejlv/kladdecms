@@ -1,11 +1,12 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { raw } from "./db";
 import { client, json, lastMailTo, sessionCookie } from "./helpers";
 
 const branchEnv: Env = { ...env, DB: env.BRANCH_DB, IS_CLOUD_INSTANCE: "true" };
 const admin = "/api/v1/admin";
 const password = "correct-horse-battery";
-const db = env.BRANCH_DB;
+const db = raw(env.BRANCH_DB);
 
 type Client = ReturnType<typeof client>;
 

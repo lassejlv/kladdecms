@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { isCloudInstance } from "../services/auth";
 import { workspaceForHost } from "../services/custom-domains";
-import { createDb } from "../services/db";
+import { databaseFor } from "../services/db";
 import type { AppEnv } from "./handler";
 import { serveMedia } from "./routes/delivery";
 import { publicApi } from "./routes/public";
@@ -34,7 +34,7 @@ export const isCustomHost = (env: Env, hostname: string) => {
  */
 export const customHostApi = new Hono<AppEnv>()
   .use(async (c, next) => {
-    const workspace = await workspaceForHost(createDb(c.env.DB), new URL(c.req.url).hostname);
+    const workspace = await workspaceForHost(databaseFor(c.env), new URL(c.req.url).hostname);
     if (!workspace) return notFound();
     c.set("hostWorkspace", workspace);
     return next();
