@@ -29,6 +29,7 @@ custom domain). Self-hosted instances never call Polar, even with Polar settings
 | Entries (on main)                         | 1,000          | 25,000                                               |
 | Media storage                             | 500 MB         | 25 GB                                                |
 | Public API requests / month               | 5,000          | 500,000                                              |
+| Media bandwidth / month                   | 5 GB           | 250 GB                                               |
 | MCP                                       | Yes (fair use) | Yes (fair use)                                       |
 | History and restore                       | Yes            | Yes                                                  |
 | Custom domain                             | No             | 1                                                    |
@@ -99,6 +100,23 @@ from a cache, because the Worker runs either way. Admin, auth, MCP and `/media` 
 - **Plan changes**: each isolate caches a workspace's limit for 60 seconds, so an upgrade lifts the limit within about
   two minutes.
 - The instance admin's workspaces are never limited, and self-hosted instances don't count at all.
+
+## Media bandwidth
+
+Bytes served from `/media` count per workspace per calendar month in UTC, on the app host
+(`/media/<slug>/<id>/<file>`) and on custom domains (`/media/<id>/<file>`), whether the bytes came from R2 or
+the edge cache. A 200 counts the file, a 206 the range length, and a 304 or an error counts nothing. `/media` still
+doesn't count as an API request.
+
+- **Counting**: the same `RequestCounter` Durable Object keeps a second counter (`b:<month>`), incremented in
+  `ctx.waitUntil` with the response's `Content-Length`. App-host cache hits only know the slug, so the slug's
+  workspace id is looked up after the response and remembered per isolate.
+- **Over the limit**: `429` with `{ error: { code: "media_egress_exceeded", message, requestId } }`, `Retry-After`
+  until the 1st (UTC) and `Cache-Control: no-store`. Images on a site simply fail to load; Free's message points to
+  Pro.
+- **Overshoot**: as for requests, an isolate learns from its own next file, so a workspace can go over by about one
+  file per active isolate plus what was in flight. Large files (up to 25 MB each) make that a few hundred MB at worst.
+- Same exemptions: the instance admin's workspaces are never limited, and self-hosted instances don't count.
 
 ## Downgrades
 

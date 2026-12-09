@@ -26,7 +26,13 @@ const compare: ReadonlyArray<{ group: string; rows: ReadonlyArray<[string, [Cell
       ["History and restore", both(true)],
     ],
   },
-  { group: "Media", rows: [["Media storage", [size(PLANS.free.storageBytes), size(PLANS.pro.storageBytes)]]] },
+  {
+    group: "Media",
+    rows: [
+      ["Media storage", [size(PLANS.free.storageBytes), size(PLANS.pro.storageBytes)]],
+      ["Media bandwidth per month", [size(PLANS.free.mediaEgress ?? 0), size(PLANS.pro.mediaEgress ?? 0)]],
+    ],
+  },
   {
     group: "API and MCP",
     rows: [

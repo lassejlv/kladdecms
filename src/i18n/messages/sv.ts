@@ -663,7 +663,8 @@ export const sv: Dictionary = {
   "billing.storage": "Medielagring",
   "billing.usageOf": "{used} av {limit}",
   "billing.usedUnlimited": "{used}, ingen gräns",
-  "billing.freeIncludes": "1 000 poster, 500 MB media, 5 000 API-anrop i månaden, MCP samt historik med återställning.",
+  "billing.freeIncludes":
+    "1 000 poster, 500 MB media, 5 GB mediebandbredd och 5 000 API-anrop i månaden, MCP samt historik med återställning.",
   "billing.exempt": "Den här arbetsytan tillhör instansens administratör.",
   "billing.ownersOnly": "Bara ägare av arbetsytan kan ändra abonnemanget.",
   "billing.unavailable": "Betalning är inte konfigurerad på den här instansen.",
@@ -681,6 +682,8 @@ export const sv: Dictionary = {
   "billing.feature.storage": "{size} medielagring",
   "billing.requests": "API-anrop den här månaden",
   "billing.feature.requests": "{count} API-anrop i månaden",
+  "billing.mediaEgress": "Mediebandbredd den här månaden",
+  "billing.feature.mediaEgress": "{size} mediebandbredd i månaden",
   "billing.feature.domain": "En egen domän för innehålls-API:et",
   "billing.feature.versionControl": "Brancher, ändringsförslag och förhandsvisningstokens",
   "billing.limit.entries":

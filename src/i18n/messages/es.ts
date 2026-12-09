@@ -689,6 +689,8 @@ export const es: Dictionary = {
   "billing.feature.storage": "{size} de almacenamiento de medios",
   "billing.requests": "Solicitudes a la API este mes",
   "billing.feature.requests": "{count} solicitudes a la API al mes",
+  "billing.mediaEgress": "Ancho de banda de medios este mes",
+  "billing.feature.mediaEgress": "{size} de ancho de banda de medios al mes",
   "billing.feature.domain": "Un dominio propio para la API de contenido",
   "billing.feature.versionControl": "Ramas, solicitudes de cambios y tokens de vista previa",
   "billing.limit.entries":

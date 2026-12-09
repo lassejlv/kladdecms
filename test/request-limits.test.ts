@@ -4,12 +4,15 @@ import { app as api } from "../src/api/app";
 import { customHostApi } from "../src/api/custom-host";
 import {
   flushRequestCounts,
+  mediaEgressCount,
+  mediaEgressLimit,
   monthOf,
   nextMonthStart,
   requestCount,
   requestLimit,
   resetRequestLimitCache,
 } from "../src/services/request-limits";
+import { edgeCache } from "../src/services/storage";
 import { onPostgres, raw } from "./db";
 import { client, json, lastMailTo, sessionCookie } from "./helpers";
 
@@ -37,10 +40,10 @@ const signUp = async (as: Client, email: string) => {
   return json(await as.request("/api/v1/me"));
 };
 
-/** Sets a workspace's count for a month straight in its Durable Object. */
-const setCount = (workspaceId: string, count: number, month = monthOf(Date.now())) =>
+/** Sets a workspace's count for a month straight in its Durable Object ("m" requests, "b" media bytes). */
+const setCount = (workspaceId: string, count: number, month = monthOf(Date.now()), prefix: "m" | "b" = "m") =>
   runInDurableObject(env.REQUEST_COUNTER.get(env.REQUEST_COUNTER.idFromName(workspaceId)), (_, state) =>
-    state.storage.put(`m:${month}`, count),
+    state.storage.put(`${prefix}:${month}`, count),
   );
 
 const read = (slug: string, path = "/entries", testEnv = limitsEnv) =>
@@ -163,5 +166,113 @@ describe("monthly request limits", () => {
     expect(requestLimit(selfHosted, workspaceId)).toBeUndefined();
     await flushRequestCounts();
     expect(await requestCount(selfHosted, workspaceId)).toBe(0);
+  });
+});
+
+describe("monthly media bandwidth", () => {
+  const GB = 1024 ** 3;
+  let url = "";
+  let size = 0;
+  const media = (path: string, headers: Record<string, string> = {}) => api.request(path, { headers }, limitsEnv);
+
+  beforeAll(async () => {
+    await db.prepare("delete from workspace_plan where organization_id = ?").bind(workspaceId).run();
+    const text = "kladde media bandwidth test, counted byte by byte.";
+    const response = await api.request(
+      "/api/v1/admin/media?filename=bandwidth.txt",
+      {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:5173",
+          cookie: ada.cookie,
+          "content-type": "text/plain",
+          "content-length": String(text.length),
+        },
+        body: text,
+      },
+      limitsEnv,
+    );
+    expect(response.status).toBe(201);
+    const item = await json(response);
+    // The workspace has a custom domain by now, so build the app-host form of the file's URL.
+    url = `/media/${slug}/${item.id}/${new URL(item.url).pathname.split("/").pop()}`;
+    size = text.length;
+  });
+
+  it("counts the bytes sent: whole files, ranges, nothing for 304, and edge cache hits", async () => {
+    await setCount(workspaceId, 0, monthOf(Date.now()), "b");
+    const requestsBefore = await requestCount(limitsEnv, workspaceId);
+    const first = await media(url);
+    expect(first.status).toBe(200);
+    const etag = first.headers.get("etag") ?? "";
+    await first.arrayBuffer();
+    await flushRequestCounts();
+    expect(await mediaEgressCount(limitsEnv, workspaceId)).toBe(size);
+
+    const ranged = await media(url, { range: "bytes=0-9" });
+    expect(ranged.status).toBe(206);
+    await ranged.arrayBuffer();
+    await flushRequestCounts();
+    expect(await mediaEgressCount(limitsEnv, workspaceId)).toBe(size + 10);
+
+    const unchanged = await media(url, { "if-none-match": etag });
+    expect(unchanged.status).toBe(304);
+    await flushRequestCounts();
+    expect(await mediaEgressCount(limitsEnv, workspaceId)).toBe(size + 10);
+
+    const key = new Request(`http://localhost${url}`);
+    for (let attempt = 0; attempt < 50 && !(await edgeCache().match(key)); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await edgeCache().match(key)).toBeDefined();
+    const cached = await media(url);
+    expect(cached.status).toBe(200);
+    await cached.arrayBuffer();
+    await flushRequestCounts();
+    expect(await mediaEgressCount(limitsEnv, workspaceId)).toBe(2 * size + 10);
+    // Media doesn't count as API requests.
+    expect(await requestCount(limitsEnv, workspaceId)).toBe(requestsBefore);
+    const billing = await json(await ada.request("/api/v1/admin/billing"));
+    expect(billing).toMatchObject({ limits: { mediaEgress: 5 * GB }, usage: { mediaEgress: 2 * size + 10 } });
+  });
+
+  it("answers 429 media_egress_exceeded once Free's 5 GB are used, until the 1st", async () => {
+    await setCount(workspaceId, 5 * GB - 5, monthOf(Date.now()), "b");
+    const last = await media(url);
+    expect(last.status).toBe(200);
+    await last.arrayBuffer();
+    await flushRequestCounts();
+    const over = await media(url);
+    expect(over.status).toBe(429);
+    expect(over.headers.get("cache-control")).toBe("no-store");
+    expect(Number(over.headers.get("retry-after"))).toBeGreaterThan(0);
+    const body = await json(over);
+    expect(body.error.code).toBe("media_egress_exceeded");
+    expect(body.error.message).toMatch(/5\sGB of media bandwidth/);
+    expect(body.error.message).toContain("Upgrade to Pro");
+    // The public API keeps working; the next month starts over.
+    expect((await read(slug)).status).toBe(200);
+    const next = nextMonthStart(Date.now()) + 1000;
+    expect(mediaEgressLimit(limitsEnv, { id: workspaceId }, next)).toBeUndefined();
+  });
+
+  it("never limits the instance admin or a self-hosted instance", async () => {
+    const selfHosted: Env = { ...limitsEnv, IS_CLOUD_INSTANCE: "false" };
+    expect(mediaEgressLimit(selfHosted, { id: workspaceId })).toBeUndefined();
+    expect(await mediaEgressCount(selfHosted, workspaceId)).toBe(0);
+    const owner = client(limitsEnv);
+    const me = await json(await owner.request("/api/v1/me"));
+    expect(me).toBeDefined();
+    const admins = await db
+      .prepare(
+        'select m.organization_id as id from member m join "user" u on u.id = m.user_id where u.is_instance_admin = ?',
+      )
+      .bind(onPostgres ? true : 1)
+      .all<{ id: string }>();
+    const adminWorkspace = admins.results[0]?.id ?? "";
+    expect(adminWorkspace).not.toBe("");
+    await setCount(adminWorkspace, 10_000 * GB, monthOf(Date.now()), "b");
+    resetRequestLimitCache();
+    expect(mediaEgressLimit(limitsEnv, { id: adminWorkspace })).toBeUndefined();
   });
 });

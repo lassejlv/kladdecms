@@ -223,8 +223,14 @@ export interface Billing {
     readonly customDomains: number;
     readonly branches: boolean;
     readonly requests: number | null;
+    readonly mediaEgress: number | null;
   };
-  readonly usage: { readonly entries: number; readonly storageBytes: number; readonly requests: number };
+  readonly usage: {
+    readonly entries: number;
+    readonly storageBytes: number;
+    readonly requests: number;
+    readonly mediaEgress: number;
+  };
   readonly subscription: {
     readonly interval: BillingInterval | null;
     readonly status: string;
