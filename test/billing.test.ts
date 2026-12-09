@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { app as api } from "../src/api/app";
 import { PlanLimit } from "../src/api/errors";
 import { toolError } from "../src/mcp/server";
-import { createCheckout, verifyWebhook } from "../src/services/billing";
+import { createCheckout, entitlementFor, exemptEmails, verifyWebhook } from "../src/services/billing";
 import { detachLapsed } from "../src/services/custom-domains";
 import { Db } from "../src/services/db";
 import { Hostnames } from "../src/services/hostnames";
@@ -469,6 +469,55 @@ describe("cloud billing", () => {
       .bind("dom-free", "dom-admin")
       .first<{ n: number }>();
     expect(Number(left?.n)).toBe(2);
+  });
+
+  it("exempts the workspaces owned by EXEMPT_EMAILS accounts on every path, case-insensitively", async () => {
+    const exemptEnv: Env = { ...billingEnv, EXEMPT_EMAILS: " other@example.net , BOB@Example.com " };
+    const bobWorkspace =
+      (
+        await db
+          .prepare(
+            'select m.organization_id as id from member m join "user" u on u.id = m.user_id where u.email = ? and m.role = ?',
+          )
+          .bind("bob@example.com", "owner")
+          .first<{ id: string }>()
+      )?.id ?? "";
+    const before = await Effect.runPromise(
+      Db.use((d) => d.run((database) => entitlementFor(billingEnv, database, bobWorkspace))).pipe(
+        Effect.provide(Db.layer(billingEnv)),
+      ),
+    );
+    expect(before).toMatchObject({ exempt: false, billed: true, plan: "free" });
+    const after = await Effect.runPromise(
+      Db.use((d) => d.run((database) => entitlementFor(exemptEnv, database, bobWorkspace))).pipe(
+        Effect.provide(Db.layer(exemptEnv)),
+      ),
+    );
+    expect(after).toMatchObject({
+      exempt: true,
+      billed: false,
+      limits: { entries: null, requests: null, branches: true },
+    });
+    expect(exemptEmails(exemptEnv)).toEqual(["other@example.net", "bob@example.com"]);
+    // The cron uses the same rule: even after a paid period ends, an exempt workspace keeps its domain.
+    const ended = onPostgres ? new Date(Date.now() - 30 * 86_400_000).toISOString() : Date.now() - 30 * 86_400_000;
+    await db
+      .prepare(
+        "insert into workspace_plan (organization_id, plan, interval, status, current_period_end, cancel_at_period_end, synced_at) values (?, ?, ?, ?, ?, ?, ?)",
+      )
+      .bind(bobWorkspace, "pro", "month", "canceled", ended, onPostgres ? false : 0, ended)
+      .run();
+    const hostnames = Layer.succeed(Hostnames, {
+      create: () => Effect.die("unused"),
+      get: () => Effect.succeed(undefined),
+      remove: () => Effect.void,
+    });
+    const sweep = (testEnv: Env) =>
+      Effect.runPromise(detachLapsed(testEnv).pipe(Effect.provide(Db.layer(testEnv)), Effect.provide(hostnames)));
+    expect(await sweep(exemptEnv)).toBe(0);
+    expect(await db.prepare("select id from custom_domains where id = ?").bind("dom-free").first()).not.toBeNull();
+    // Without the exemption the same workspace's ended plan would lapse.
+    expect(await sweep(billingEnv)).toBe(1);
   });
 
   it("turns MCP limit errors into a tool error that says what to do", () => {
