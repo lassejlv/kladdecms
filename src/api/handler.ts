@@ -15,6 +15,7 @@ import { Entries } from "../services/entries";
 import { History } from "../services/history";
 import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
+import { Members } from "../services/members";
 import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
 import { currentRequest, RequestContext } from "../services/request-context";
 import { requestLimit } from "../services/request-limits";
@@ -64,7 +65,9 @@ export type ServicesFor<A extends Access> = A extends "member" | "workspace"
       | Auth
       | Storage
       | Billing
-  : Auth | Storage | Billing;
+      | Members
+      | Db
+  : Auth | Storage | Billing | Db;
 
 /**
  * Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding,
@@ -93,10 +96,11 @@ export const contentLayer = (workspace: Workspace["Service"]) =>
     Layer.provide(Layer.succeed(Workspace, workspace)),
   );
 
-/** Everything a workspace-scoped route may use: content plus its custom domains. */
+/** Everything a workspace-scoped route may use: content, its custom domains and its members. */
 const workspaceLayer = (env: Env, workspace: Workspace["Service"]) =>
   Layer.mergeAll(
     contentLayer(workspace),
+    Members.layer(env).pipe(Layer.provide(Layer.succeed(Workspace, workspace))),
     CustomDomains.layer(env).pipe(
       Layer.provide(Hostnames.layer(env)),
       Layer.provide(Layer.succeed(Workspace, workspace)),
@@ -162,6 +166,7 @@ interface RouteInput<Params, Query, Body> {
   readonly body: Body;
   /** The raw request, for routes that stream their body (uploads) or read its headers. */
   readonly request: Request;
+  readonly env: Env;
 }
 
 const decode = <A>(schema: Schema.Decoder<A>, target: string, input: unknown) =>
@@ -197,7 +202,7 @@ export const handler =
       const { ref, ...rawQuery } = c.req.query();
       const member = access === "member" ? yield* Auth.use((auth) => auth.requireMember) : undefined;
       const scope = member
-        ? { id: member.workspaceId, userId: member.user.id }
+        ? { id: member.workspaceId, userId: member.user.id, role: member.role }
         : access === "workspace"
           ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
           : undefined;
@@ -235,7 +240,7 @@ export const handler =
       const params = spec.params ? yield* decode(spec.params, "params", routeParams) : undefined;
       const query = spec.query ? yield* decode(spec.query, "query", rawQuery) : undefined;
       const body = spec.body ? yield* decode(spec.body, "body", yield* readJson(c)) : undefined;
-      const run = program({ params, query, body, request: c.req.raw } as RouteInput<
+      const run = program({ params, query, body, request: c.req.raw, env: c.env } as RouteInput<
         Params,
         Query,
         Body
@@ -253,9 +258,11 @@ export const handler =
         | Auth
         | Storage
         | Billing
+        | Members
+        | Db
       >;
       const result = yield* workspace === undefined
-        ? (run as Effect.Effect<Out, ApiError, Auth | Storage | Billing>)
+        ? (run as Effect.Effect<Out, ApiError, Auth | Storage | Billing | Db>)
         : run.pipe(Effect.provide(workspaceLayer(c.env, workspace)));
       if (result instanceof Response) return result;
       if (spec.cacheControl) c.header("Cache-Control", preview ? "private, no-store" : spec.cacheControl);

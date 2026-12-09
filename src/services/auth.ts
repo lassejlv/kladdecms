@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { mcp } from "@better-auth/mcp";
@@ -7,15 +8,16 @@ import { betterAuth } from "better-auth/minimal";
 import { jwt, organization } from "better-auth/plugins";
 import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { EmailNotVerified, Forbidden, Unauthorized } from "../api/errors";
+import { EmailNotVerified, Unauthorized } from "../api/errors";
 import { dialect } from "../db/dialect";
 import * as schema from "../db/schema";
+import type { Role } from "../domain/roles";
 import { isLocale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
 import { Db, requestDatabase } from "./db";
 import { instanceUrl, trustedOrigins } from "./instance";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
-import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
+import { asRole, ensurePersonalWorkspace, isMember, listWorkspaces, memberRole } from "./workspaces";
 
 /** OAuth scopes the MCP server understands. Write implies read. */
 export const McpScope = { read: "content:read", write: "content:write" } as const;
@@ -44,9 +46,22 @@ const fetchClientMetadataResource: ClientMetadataResourceFetch = (input, init) =
 };
 
 /** Cloud mode (IS_CLOUD_INSTANCE=true): open sign-up with required email verification. Otherwise self-hosted. */
-export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE?.trim().toLowerCase() === "true";
+export const isCloudInstance = (env: Pick<Env, "IS_CLOUD_INSTANCE">) =>
+  env.IS_CLOUD_INSTANCE?.trim().toLowerCase() === "true";
+
+/**
+ * Set while an invitation creates its invitee's account: the invited address. Holding the link from
+ * that inbox proves the address, so the account starts verified, even where sign-up is otherwise closed,
+ * and joins the inviting workspace instead of getting a personal one.
+ */
+const invitedSignUp = new AsyncLocalStorage<string>();
+
+const isInvitedEmail = (email: string) => invitedSignUp.getStore()?.toLowerCase() === email.trim().toLowerCase();
 
 const isAdminEmail = (env: Env, email: string) => email.trim().toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
+
+/** Whether this instance sends mail at all (an EMAIL binding with MAIL_FROM, or the test capture). */
+export const mailEnabled = (env: Env) => env.MAIL_TRANSPORT === "capture" || Boolean(env.EMAIL && env.MAIL_FROM);
 
 const mailerLayer = (env: Env) =>
   env.MAIL_TRANSPORT === "capture"
@@ -55,7 +70,7 @@ const mailerLayer = (env: Env) =>
       ? Mailer.cloudflare(env.EMAIL, env.MAIL_FROM)
       : Mailer.disabled;
 
-const sendMail = (env: Env, mail: Mail) =>
+export const sendMail = (env: Env, mail: Mail) =>
   Effect.runPromise(
     Mailer.use((mailer) => mailer.send(mail)).pipe(
       Effect.tapError((error) => Effect.logError("Sending mail failed", error.code, error.message)),
@@ -64,7 +79,7 @@ const sendMail = (env: Env, mail: Mail) =>
   );
 
 /** Mail goes out in the recipient's saved language, else the one the request that sent it was in. */
-const translatorFor = async (user: { readonly email: string; readonly language?: unknown }, request?: Request) =>
+export const translatorFor = async (user: { readonly email: string; readonly language?: unknown }, request?: Request) =>
   (await requestTranslator(request, user.language)).t;
 
 const build = (env: Env) => {
@@ -93,8 +108,10 @@ const build = (env: Env) => {
     emailVerification: {
       sendOnSignUp: cloud,
       autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url }, request) =>
-        sendMail(env, verifyEmailMail(user.email, url, await translatorFor(user, request))),
+      sendVerificationEmail: async ({ user, url }, request) => {
+        if (user.emailVerified) return;
+        await sendMail(env, verifyEmailMail(user.email, url, await translatorFor(user, request)));
+      },
     },
     rateLimit: {
       enabled: true,
@@ -113,6 +130,9 @@ const build = (env: Env) => {
       user: {
         create: {
           before: async (user) => {
+            if (isInvitedEmail(user.email)) {
+              return { data: { ...user, emailVerified: true, isInstanceAdmin: isAdminEmail(env, user.email) } };
+            }
             if (!cloud) {
               if (!isAdminEmail(env, user.email)) {
                 throw new APIError("FORBIDDEN", { message: "Sign-up is restricted to the configured admin email" });
@@ -131,7 +151,7 @@ const build = (env: Env) => {
             };
           },
           after: async (user) => {
-            await ensurePersonalWorkspace(db, user);
+            if (!isInvitedEmail(user.email)) await ensurePersonalWorkspace(db, user);
           },
         },
         update: {
@@ -146,7 +166,8 @@ const build = (env: Env) => {
         create: {
           before: async (session) => {
             const [user] = await db.select().from(schema.user).where(eq(schema.user.id, session.userId)).limit(1);
-            if (!user) return;
+            // The invitee's account joins the inviting workspace right after; its next session lands there.
+            if (!user || isInvitedEmail(user.email)) return;
             const activeOrganizationId = await ensurePersonalWorkspace(db, user);
             return { data: { ...session, activeOrganizationId } };
           },
@@ -186,6 +207,30 @@ const build = (env: Env) => {
 
 export type AuthInstance = ReturnType<typeof build>;
 
+/**
+ * Creates the invitee's account with the invited address. It starts verified, since the link came
+ * from that inbox, and gets no personal workspace: the caller adds it to the inviting one.
+ */
+export const createInvitedAccount = async (
+  env: Env,
+  input: { readonly email: string; readonly name: string; readonly password: string },
+) => {
+  const { user } = await invitedSignUp.run(input.email, () =>
+    createAuth(env).api.signUpEmail({ body: { email: input.email, name: input.name, password: input.password } }),
+  );
+  return { id: user.id, email: user.email };
+};
+
+/** Signs in with email and password and returns the new session's Set-Cookie headers. */
+export const signInHeaders = async (env: Env, request: Request, email: string, password: string) => {
+  const { headers } = await createAuth(env).api.signInEmail({
+    body: { email, password },
+    headers: request.headers,
+    returnHeaders: true,
+  });
+  return headers;
+};
+
 const instances = new WeakMap<Env, Map<string, AuthInstance>>();
 
 /**
@@ -219,13 +264,14 @@ export interface SessionUser {
 export interface Membership {
   readonly user: SessionUser;
   readonly workspaceId: string;
+  readonly role: Role;
 }
 
 export interface WorkspaceSummary {
   readonly id: string;
   readonly name: string;
   readonly slug: string;
-  readonly role: string;
+  readonly role: Role;
   /** History, branches and change requests are on (see Settings → Workspace). */
   readonly versionControl: boolean;
 }
@@ -238,7 +284,7 @@ export class Auth extends Context.Service<
     /** The signed-in user, or Unauthorized. In cloud mode an unverified email is EmailNotVerified. */
     readonly requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified>;
     /** The signed-in user and the workspace they act in, checked against their memberships. */
-    readonly requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden>;
+    readonly requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified>;
     /** Workspaces the user belongs to, oldest first. */
     readonly workspaces: (userId: string) => Effect.Effect<ReadonlyArray<WorkspaceSummary>>;
   }
@@ -250,7 +296,13 @@ export class Auth extends Context.Service<
         const db = yield* Db;
         const cloud = isCloudInstance(env);
 
-        const workspaces = (userId: string) => db.run((d) => listWorkspaces(d, userId)).pipe(Effect.orDie);
+        const workspaces = (userId: string) =>
+          db
+            .run((d) => listWorkspaces(d, userId))
+            .pipe(
+              Effect.orDie,
+              Effect.map((rows) => rows.map((row) => ({ ...row, role: asRole(row.role) }))),
+            );
 
         const requireUser: Effect.Effect<SessionUser, Unauthorized | EmailNotVerified> = yield* Effect.cached(
           Effect.gen(function* () {
@@ -269,17 +321,18 @@ export class Auth extends Context.Service<
           }),
         );
 
-        const requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified | Forbidden> = Effect.gen(
-          function* () {
+        const requireMember: Effect.Effect<Membership, Unauthorized | EmailNotVerified> = yield* Effect.cached(
+          Effect.gen(function* () {
             const user = yield* requireUser;
             const active = user.activeWorkspaceId;
-            if (active && (yield* db.run((d) => isMember(d, user.id, active)).pipe(Effect.orDie))) {
-              return { user, workspaceId: active };
-            }
+            const role = active ? yield* db.run((d) => memberRole(d, user.id, active)).pipe(Effect.orDie) : undefined;
+            if (active && role) return { user, workspaceId: active, role };
             const [first] = yield* workspaces(user.id);
-            if (!first) return yield* new Forbidden({ message: "You do not belong to a workspace" });
-            return { user, workspaceId: first.id };
-          },
+            if (first) return { user, workspaceId: first.id, role: first.role };
+            // Removed from (or left) their last workspace: they get a personal one back, as at sign-up.
+            const personal = yield* db.run((d) => ensurePersonalWorkspace(d, user)).pipe(Effect.orDie);
+            return { user, workspaceId: personal, role: "owner" as const };
+          }),
         );
 
         const instance = cloud

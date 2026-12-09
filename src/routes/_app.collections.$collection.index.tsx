@@ -18,7 +18,7 @@ import { api, type EntryStatus, signedIn } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle } from "../lib/entry";
 import { formatDateTime, timeAgo } from "../lib/text";
-import { useCollection } from "./_app";
+import { useCanEditSchema, useCollection } from "./_app";
 
 const pageSize = 25;
 const statuses = ["draft", "published"] as const;
@@ -66,6 +66,7 @@ function CollectionPage() {
   const page = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const canEditSchema = useCanEditSchema();
   const { t, locale } = useI18n();
   if (!collection) return <Empty>{t("collection.missing")}</Empty>;
 
@@ -119,22 +120,24 @@ function CollectionPage() {
       <PageBar
         actions={
           <>
-            <Menu
-              trigger={
-                <Button icon aria-label={t("collection.actions")}>
-                  <MoreHorizontalIcon />
-                </Button>
-              }
-            >
-              <MenuItem
-                onClick={() =>
-                  navigate({ to: "/collections/$collection/schema", params: { collection: collection.slug } })
+            {canEditSchema ? (
+              <Menu
+                trigger={
+                  <Button icon aria-label={t("collection.actions")}>
+                    <MoreHorizontalIcon />
+                  </Button>
                 }
               >
-                <LayersIcon />
-                {t("collection.editSchema")}
-              </MenuItem>
-            </Menu>
+                <MenuItem
+                  onClick={() =>
+                    navigate({ to: "/collections/$collection/schema", params: { collection: collection.slug } })
+                  }
+                >
+                  <LayersIcon />
+                  {t("collection.editSchema")}
+                </MenuItem>
+              </Menu>
+            ) : null}
             {emptyCollection ? null : (
               <Link
                 to="/collections/$collection/entries/new"

@@ -34,6 +34,7 @@ const planLimitKeys: Record<PlanLimitKind, MessageKey> = {
   custom_domains: "billing.limit.customDomains",
   branches: "billing.limit.branches",
   preview_tokens: "billing.limit.previewTokens",
+  members: "billing.limit.members",
 };
 
 /** Whether an error is a plan limit, so the UI can offer an upgrade next to it. */

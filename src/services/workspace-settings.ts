@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, Forbidden } from "../api/errors";
-import { branches, changeRequests, member, organization } from "../db/schema";
+import { branches, changeRequests, organization } from "../db/schema";
 import { Db } from "./db";
 import { Workspace } from "./workspace";
 
@@ -26,19 +26,13 @@ export class WorkspaceSettings extends Context.Service<
       const workspace = yield* Workspace;
 
       const get = Effect.gen(function* () {
-        const [[org], [role], open, requests] = yield* Effect.all(
+        const [[org], open, requests] = yield* Effect.all(
           [
             db.run((d) =>
               d
                 .select({ versionControl: organization.versionControl })
                 .from(organization)
                 .where(eq(organization.id, workspace.id)),
-            ),
-            db.run((d) =>
-              d
-                .select({ role: member.role })
-                .from(member)
-                .where(and(eq(member.organizationId, workspace.id), eq(member.userId, workspace.userId ?? ""))),
             ),
             db.run((d) =>
               d
@@ -57,11 +51,11 @@ export class WorkspaceSettings extends Context.Service<
                 .where(and(eq(changeRequests.organizationId, workspace.id), eq(changeRequests.status, "open"))),
             ),
           ],
-          { concurrency: 4 },
+          { concurrency: 3 },
         ).pipe(Effect.orDie);
         return {
           versionControl: org?.versionControl === true,
-          canManage: role?.role === "owner",
+          canManage: workspace.role === "owner",
           openBranches: open.map((branch) => ({
             name: branch.name,
             request: requests.find((request) => request.branchId === branch.id)?.number ?? null,

@@ -4,7 +4,8 @@ import { BranchBanner } from "../components/branches";
 import { CommandPalette } from "../components/command-palette";
 import { MobileNav } from "../components/mobile-nav";
 import { Sidebar } from "../components/sidebar";
-import { api, signedIn } from "../lib/api";
+import { atLeast } from "../domain/roles";
+import { api, roleIn, signedIn } from "../lib/api";
 import { publicApi } from "../lib/public-api";
 
 export const Route = createFileRoute("/_app")({
@@ -92,7 +93,12 @@ function AppLayout() {
             <Outlet />
           </Fragment>
         </main>
-        <CommandPalette open={palette} onOpenChange={setPalette} collections={collections} />
+        <CommandPalette
+          open={palette}
+          onOpenChange={setPalette}
+          collections={collections}
+          canEditSchema={atLeast(roleIn(session), "admin")}
+        />
       </div>
     </MobileNav>
   );
@@ -110,6 +116,12 @@ export const useVersionControl = () => {
   const { session } = Route.useLoaderData();
   return session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.versionControl === true;
 };
+
+/** The signed-in user's role in the active workspace. */
+export const useRole = () => roleIn(Route.useLoaderData().session);
+
+/** Whether the signed-in user may change collections (admins and owners). */
+export const useCanEditSchema = () => atLeast(useRole(), "admin");
 
 export const useCollection = (slug: string) => {
   const { collections } = Route.useLoaderData();

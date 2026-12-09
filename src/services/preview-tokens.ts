@@ -1,10 +1,10 @@
 import { and, desc, eq } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
-import { NotFound, type PlanLimit } from "../api/errors";
+import { type Forbidden, NotFound, type PlanLimit } from "../api/errors";
 import { previewTokens } from "../db/schema";
 import { Billing, requireBranches } from "./billing";
 import { type Database, Db } from "./db";
-import { Workspace } from "./workspace";
+import { requireRole, Workspace } from "./workspace";
 
 export const CreatePreviewToken = Schema.Struct({
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
@@ -57,9 +57,9 @@ export class PreviewTokens extends Context.Service<
         readonly createdAt: string;
         readonly lastUsedAt: null;
       },
-      PlanLimit
+      PlanLimit | Forbidden
     >;
-    readonly revoke: (id: string) => Effect.Effect<void, NotFound>;
+    readonly revoke: (id: string) => Effect.Effect<void, NotFound | Forbidden>;
   }
 >()("kladde/PreviewTokens") {
   static readonly layer = Layer.effect(
@@ -69,6 +69,11 @@ export class PreviewTokens extends Context.Service<
       const billing = yield* Billing;
       const workspace = yield* Workspace;
       const inWorkspace = eq(previewTokens.organizationId, workspace.id);
+      const settingsAccess = requireRole(
+        workspace,
+        "admin",
+        "Only workspace admins and owners can manage preview tokens",
+      );
 
       const list = db
         .run((d) => d.select().from(previewTokens).where(inWorkspace).orderBy(desc(previewTokens.createdAt)))
@@ -85,6 +90,7 @@ export class PreviewTokens extends Context.Service<
         );
 
       const create = Effect.fn("PreviewTokens.create")(function* (input: CreatePreviewToken) {
+        yield* settingsAccess;
         yield* requireBranches(billing, workspace.id, "preview_tokens");
         const bytes = crypto.getRandomValues(new Uint8Array(32));
         const token =
@@ -112,6 +118,7 @@ export class PreviewTokens extends Context.Service<
       });
 
       const revoke = Effect.fn("PreviewTokens.revoke")(function* (id: string) {
+        yield* settingsAccess;
         const deleted = yield* db
           .run((d) =>
             d

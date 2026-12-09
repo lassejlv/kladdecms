@@ -18,6 +18,7 @@ import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppMediaRouteImport } from './routes/_app.media'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as AppChangeRequestsIndexRouteImport } from './routes/_app.change-requests.index'
 import { Route as AppChangeRequestsNumberRouteImport } from './routes/_app.change-requests.$number'
 import { Route as AppCollectionsNewRouteImport } from './routes/_app.collections.new'
@@ -71,6 +72,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => AppRoute,
+} as any)
+const InviteIdRoute = InviteIdRouteImport.update({
+  id: '/invite/$id',
+  path: '/invite/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppChangeRequestsIndexRoute = AppChangeRequestsIndexRouteImport.update({
   id: '/change-requests/',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/verify-email': typeof VerifyEmailRoute
   '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
+  '/invite/$id': typeof InviteIdRoute
   '/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/collections/new': typeof AppCollectionsNewRoute
   '/change-requests/': typeof AppChangeRequestsIndexRoute
@@ -151,6 +158,7 @@ export interface FileRoutesByTo {
   '/verify-email': typeof VerifyEmailRoute
   '/media': typeof AppMediaRoute
   '/settings': typeof AppSettingsRoute
+  '/invite/$id': typeof InviteIdRoute
   '/': typeof AppIndexRoute
   '/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/collections/new': typeof AppCollectionsNewRoute
@@ -172,6 +180,7 @@ export interface FileRoutesById {
   '/verify-email': typeof VerifyEmailRoute
   '/_app/media': typeof AppMediaRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/invite/$id': typeof InviteIdRoute
   '/_app/': typeof AppIndexRoute
   '/_app/change-requests/$number': typeof AppChangeRequestsNumberRoute
   '/_app/collections/new': typeof AppCollectionsNewRoute
@@ -194,6 +203,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/media'
     | '/settings'
+    | '/invite/$id'
     | '/change-requests/$number'
     | '/collections/new'
     | '/change-requests/'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/media'
     | '/settings'
+    | '/invite/$id'
     | '/'
     | '/change-requests/$number'
     | '/collections/new'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/_app/media'
     | '/_app/settings'
+    | '/invite/$id'
     | '/_app/'
     | '/_app/change-requests/$number'
     | '/_app/collections/new'
@@ -251,6 +263,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   VerifiedRoute: typeof VerifiedRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  InviteIdRoute: typeof InviteIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -317,6 +330,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/invite/$id': {
+      id: '/invite/$id'
+      path: '/invite/$id'
+      fullPath: '/invite/$id'
+      preLoaderRoute: typeof InviteIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/change-requests/': {
       id: '/_app/change-requests/'
@@ -427,6 +447,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   VerifiedRoute: VerifiedRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  InviteIdRoute: InviteIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

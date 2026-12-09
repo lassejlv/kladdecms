@@ -64,6 +64,7 @@ const unplanned = (env: Env, atLeastBytes = 0): PlanLimits => ({
   customDomains: UNPLANNED_CUSTOM_DOMAINS,
   branches: true,
   requests: null,
+  members: null,
   mediaEgress: null,
 });
 

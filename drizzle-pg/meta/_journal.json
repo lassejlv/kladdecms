@@ -15,6 +15,13 @@
       "when": 1796815988297,
       "tag": "0001_workspace_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796823108552,
+      "tag": "0002_member_unique",
+      "breakpoints": true
     }
   ]
 }

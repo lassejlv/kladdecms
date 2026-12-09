@@ -20,6 +20,7 @@ import {
 import { contentLayer } from "../api/handler";
 import { organization } from "../db/schema";
 import { Slug } from "../domain/fields";
+import { atLeast, type Role } from "../domain/roles";
 import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
 import { Billing } from "../services/billing";
 import { Branches, CreateBranch, findBranch } from "../services/branches";
@@ -30,7 +31,7 @@ import { CreateEntry, Entries, type Entry, Status, UpdateEntry } from "../servic
 import { instanceUrl } from "../services/instance";
 import { isReadOnly, readOnlyMessage } from "../services/maintenance";
 import { Storage } from "../services/storage";
-import { hasClientAccess } from "../services/workspaces";
+import { hasClientAccess, memberRole } from "../services/workspaces";
 
 /** Effect Schema as the Standard Schema + JSON Schema pair the MCP SDK takes for tool input. */
 const input = <S extends Schema.Decoder<unknown>>(schema: S) =>
@@ -71,7 +72,7 @@ const Ref = Schema.optionalKey(
  * The tools, thin over the workspace-scoped Collections and Entries services: every call runs in the
  * workspace the access token was issued for.
  */
-const buildServer = (env: Env, workspaceId: string, userId: string, versionControl: boolean) => {
+const buildServer = (env: Env, workspaceId: string, userId: string, role: Role, versionControl: boolean) => {
   const server = new McpServer({ name: "kladdecms", version: "1.0.0" });
   /** Runs a tool's program on main, or on the branch `ref` names. */
   const run = <A>(
@@ -89,7 +90,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
                 found ? Effect.succeed(found) : Effect.fail(new NotFound({ message: `Branch "${ref}" not found` })),
               ),
             );
-      return yield* program.pipe(Effect.provide(contentLayer({ id: workspaceId, userId, branch })));
+      return yield* program.pipe(Effect.provide(contentLayer({ id: workspaceId, userId, role, branch })));
     }).pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
@@ -257,39 +258,42 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
       ),
   );
 
-  server.registerTool(
-    "create_collection",
-    {
-      title: "Create collection",
-      description:
-        "Creates a collection. Each field has a unique 'name', a 'type' (text with optional maxLength, markdown, number with optional integer/min/max, boolean, date as ISO 8601, reference to another collection's entry, slug), and optional 'label' and 'required'.",
-      inputSchema: input(Schema.Struct({ ...CreateCollection.fields, ref: Ref })),
-      annotations: write,
-      scopeChallenge: writeScope,
-    },
-    ({ ref, ...collection }) =>
-      runWrite(
-        Collections.use((collections) => collections.create(collection)),
-        ref,
-      ),
-  );
+  // Schema tools exist only for admins and owners; the Collections service refuses members either way.
+  if (atLeast(role, "admin")) {
+    server.registerTool(
+      "create_collection",
+      {
+        title: "Create collection",
+        description:
+          "Creates a collection. Each field has a unique 'name', a 'type' (text with optional maxLength, markdown, number with optional integer/min/max, boolean, date as ISO 8601, reference to another collection's entry, slug), and optional 'label' and 'required'.",
+        inputSchema: input(Schema.Struct({ ...CreateCollection.fields, ref: Ref })),
+        annotations: write,
+        scopeChallenge: writeScope,
+      },
+      ({ ref, ...collection }) =>
+        runWrite(
+          Collections.use((collections) => collections.create(collection)),
+          ref,
+        ),
+    );
 
-  server.registerTool(
-    "update_collection",
-    {
-      title: "Update collection",
-      description:
-        "Renames a collection and/or replaces its field definitions. Existing entries are not migrated; they are validated against the new fields on their next update.",
-      inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields, ref: Ref })),
-      annotations: { ...write, idempotentHint: true },
-      scopeChallenge: writeScope,
-    },
-    ({ collection, ref, ...changes }) =>
-      runWrite(
-        Collections.use((collections) => collections.update(collection, changes)),
-        ref,
-      ),
-  );
+    server.registerTool(
+      "update_collection",
+      {
+        title: "Update collection",
+        description:
+          "Renames a collection and/or replaces its field definitions. Existing entries are not migrated; they are validated against the new fields on their next update.",
+        inputSchema: input(Schema.Struct({ collection: CollectionSlug, ...UpdateCollection.fields, ref: Ref })),
+        annotations: { ...write, idempotentHint: true },
+        scopeChallenge: writeScope,
+      },
+      ({ collection, ref, ...changes }) =>
+        runWrite(
+          Collections.use((collections) => collections.update(collection, changes)),
+          ref,
+        ),
+    );
+  }
 
   // Branch and change request tools exist only while the workspace has version control on.
   if (versionControl) {
@@ -373,15 +377,18 @@ export const handleMcp = (env: Env, request: Request): Promise<Response> => {
         resource: new URL(resource),
         extra: { userId, workspaceId },
       };
-      const [settings] = await databaseFor(env)
-        .select({ versionControl: organization.versionControl })
-        .from(organization)
-        .where(eq(organization.id, workspaceId))
-        .limit(1);
-      return createMcpHandler(() => buildServer(env, workspaceId, userId, settings?.versionControl === true)).fetch(
-        req,
-        { authInfo },
-      );
+      const db = databaseFor(env);
+      const [[settings], role] = await Promise.all([
+        db
+          .select({ versionControl: organization.versionControl })
+          .from(organization)
+          .where(eq(organization.id, workspaceId))
+          .limit(1),
+        memberRole(db, userId, workspaceId),
+      ]);
+      return createMcpHandler(() =>
+        buildServer(env, workspaceId, userId, role ?? "member", settings?.versionControl === true),
+      ).fetch(req, { authInfo });
     },
     { resource, challengeScopes: [McpScope.read, McpScope.write] },
   )(request);

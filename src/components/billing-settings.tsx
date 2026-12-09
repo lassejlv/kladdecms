@@ -193,6 +193,7 @@ export function BillingSettings({
                 t("billing.feature.storage", { size: formatBytes(pro.storageBytes, locale) }),
                 t("billing.feature.requests", { count: number.format(pro.requests ?? 0) }),
                 t("billing.feature.mediaEgress", { size: formatBytes(pro.mediaEgress ?? 0, locale) }),
+                t("billing.feature.members", { count: pro.members ?? 0 }),
                 t("billing.feature.domain"),
                 t("billing.feature.versionControl"),
               ].map((feature) => (

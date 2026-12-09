@@ -31,6 +31,7 @@ const features = (limits: PlanLimits) => [
   `${size(limits.storageBytes)} media storage`,
   `${count(limits.requests)} API requests / month`,
   ...(limits.mediaEgress === null ? [] : [`${size(limits.mediaEgress)} media bandwidth / month`]),
+  ...(limits.members !== null && limits.members > 1 ? [`Up to ${number.format(limits.members)} team members`] : []),
   ...(limits.customDomains === 0
     ? ["MCP, history and restore"]
     : [

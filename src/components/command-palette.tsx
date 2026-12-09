@@ -43,10 +43,13 @@ export function CommandPalette({
   open,
   onOpenChange,
   collections,
+  canEditSchema,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly collections: ReadonlyArray<Collection>;
+  /** Admins and owners get the New collection action. */
+  readonly canEditSchema: boolean;
 }) {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -109,17 +112,21 @@ export function CommandPalette({
           navigate({ to: "/collections/$collection/entries/new", params: { collection: collection.slug } }),
         ),
       })),
-      {
-        id: "new-collection",
-        group: "Actions",
-        label: t("nav.newCollection"),
-        icon: <PlusIcon />,
-        run: go(() => navigate({ to: "/collections/new" })),
-      },
+      ...(canEditSchema
+        ? [
+            {
+              id: "new-collection",
+              group: "Actions" as const,
+              label: t("nav.newCollection"),
+              icon: <PlusIcon />,
+              run: go(() => navigate({ to: "/collections/new" })),
+            },
+          ]
+        : []),
     ];
     const needle = query.trim().toLowerCase();
     return needle ? all.filter((command) => command.label.toLowerCase().includes(needle)) : all;
-  }, [collections, entries, query, navigate, onOpenChange, t]);
+  }, [collections, entries, query, navigate, onOpenChange, t, canEditSchema]);
 
   useEffect(() => {
     list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });

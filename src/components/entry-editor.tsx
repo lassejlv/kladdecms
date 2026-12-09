@@ -14,6 +14,7 @@ import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
 import { errorText, isPlanLimit, issueText, translatedIssues } from "../lib/errors";
 import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
+import { useCanEditSchema } from "../routes/_app";
 import { CommitRowBody, commitRowClass } from "./history";
 import { ChevronRightIcon, HistoryIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
@@ -63,6 +64,7 @@ export function EntryEditor({
   const router = useRouter();
   const navigate = useNavigate();
   const { t, locale } = useI18n();
+  const canEditSchema = useCanEditSchema();
   const fields = collection.fields;
   const title = titleField(fields);
   const [current, setCurrent] = useState<Entry | undefined>(entry);
@@ -329,13 +331,15 @@ export function EntryEditor({
             {fields.length === 0 ? (
               <p className="m-0 text-fg-muted">
                 {t("editor.noFields")}{" "}
-                <Link
-                  to="/collections/$collection/schema"
-                  params={{ collection: collection.slug }}
-                  className="text-link"
-                >
-                  {t("editor.addFields")}
-                </Link>
+                {canEditSchema ? (
+                  <Link
+                    to="/collections/$collection/schema"
+                    params={{ collection: collection.slug }}
+                    className="text-link"
+                  >
+                    {t("editor.addFields")}
+                  </Link>
+                ) : null}
               </p>
             ) : null}
             {fields.map((field) =>

@@ -1,12 +1,12 @@
 import { and, asc, count, eq, getTableColumns, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
-import { Conflict, NotFound } from "../api/errors";
+import { Conflict, type Forbidden, NotFound } from "../api/errors";
 import { branchDocs, collections, commits, entries } from "../db/schema";
 import { FieldDefinitions, Slug } from "../domain/fields";
 import type { CollectionSnapshot } from "../domain/history";
 import { Db } from "./db";
 import { History, Message } from "./history";
-import { Workspace } from "./workspace";
+import { requireRole, Workspace } from "./workspace";
 
 const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 
@@ -46,11 +46,12 @@ export class Collections extends Context.Service<
   {
     readonly list: Effect.Effect<ReadonlyArray<Collection & { readonly entryCount: number }>>;
     readonly get: (slug: string) => Effect.Effect<Collection, NotFound>;
-    readonly create: (input: CreateCollection) => Effect.Effect<Collection, Conflict>;
-    readonly update: (slug: string, input: UpdateCollection) => Effect.Effect<Collection, NotFound>;
-    readonly remove: (slug: string) => Effect.Effect<void, NotFound | Conflict>;
+    /** Schema changes (create, update, remove, restore) take an admin or owner. */
+    readonly create: (input: CreateCollection) => Effect.Effect<Collection, Conflict | Forbidden>;
+    readonly update: (slug: string, input: UpdateCollection) => Effect.Effect<Collection, NotFound | Forbidden>;
+    readonly remove: (slug: string) => Effect.Effect<void, NotFound | Conflict | Forbidden>;
     /** Writes an earlier commit's name and fields back as a new commit. */
-    readonly restore: (slug: string, commitId: string) => Effect.Effect<Collection, NotFound>;
+    readonly restore: (slug: string, commitId: string) => Effect.Effect<Collection, NotFound | Forbidden>;
   }
 >()("kladde/Collections") {
   static readonly layer = Layer.effect(
@@ -62,6 +63,7 @@ export class Collections extends Context.Service<
       const inWorkspace = eq(collections.organizationId, workspace.id);
       const bySlug = (slug: string) => and(inWorkspace, eq(collections.slug, slug));
       const orDie = <A>(effect: Effect.Effect<A, unknown>) => Effect.orDie(effect);
+      const schemaAccess = requireRole(workspace, "admin", "Only workspace admins and owners can change collections");
 
       const branch = workspace.branch;
 
@@ -165,6 +167,7 @@ export class Collections extends Context.Service<
       });
 
       const create = Effect.fn("Collections.create")(function* (input: CreateCollection) {
+        yield* schemaAccess;
         const id = crypto.randomUUID();
         const recordings = yield* history.record({
           kind: "collection",
@@ -232,6 +235,7 @@ export class Collections extends Context.Service<
       });
 
       const update = Effect.fn("Collections.update")(function* (slug: string, input: UpdateCollection) {
+        yield* schemaAccess;
         const current = yield* get(slug);
         return yield* write(
           current,
@@ -241,6 +245,7 @@ export class Collections extends Context.Service<
       });
 
       const restore = Effect.fn("Collections.restore")(function* (slug: string, commitId: string) {
+        yield* schemaAccess;
         const current = yield* get(slug);
         const commit = yield* history.get(commitId);
         if (commit.kind !== "collection" || commit.targetId !== current.id) {
@@ -255,6 +260,7 @@ export class Collections extends Context.Service<
       });
 
       const remove = Effect.fn("Collections.remove")(function* (slug: string) {
+        yield* schemaAccess;
         if (branch) {
           return yield* new Conflict({
             message: "Collections can only be deleted on main. Switch to main to delete it.",

@@ -13,6 +13,8 @@ export interface PlanLimits {
   readonly branches: boolean;
   /** Public content API requests per calendar month (UTC); null is unlimited. */
   readonly requests: number | null;
+  /** People in the workspace, owner included, counting pending invitations; null is unlimited. */
+  readonly members: number | null;
   /** Bytes served from /media per calendar month (UTC); null is unlimited. */
   readonly mediaEgress: number | null;
 }
@@ -28,6 +30,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
     branches: false,
     requests: 5_000,
     mediaEgress: 5 * GB,
+    members: 1,
   },
   pro: {
     entries: 25_000,
@@ -36,6 +39,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
     branches: true,
     requests: 500_000,
     mediaEgress: 250 * GB,
+    members: 25,
   },
 };
 

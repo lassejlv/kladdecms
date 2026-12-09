@@ -34,12 +34,12 @@ export class UnsupportedType extends Schema.TaggedError<UnsupportedType>()("Unsu
 }) {}
 
 /** What a plan limit caps; the admin shows an upgrade prompt for it. */
-export type LimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens";
+export type LimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens" | "members";
 
 /** The workspace's plan doesn't allow this. Nothing is deleted: reads and edits keep working, adding doesn't. */
 export class PlanLimit extends Schema.TaggedError<PlanLimit>()("PlanLimit", {
   message: Schema.String,
-  limit: Schema.Literals(["entries", "storage", "custom_domains", "branches", "preview_tokens"]),
+  limit: Schema.Literals(["entries", "storage", "custom_domains", "branches", "preview_tokens", "members"]),
 }) {}
 
 /** The instance is in read-only maintenance (MAINTENANCE_READONLY): reads work, writes come back later. */

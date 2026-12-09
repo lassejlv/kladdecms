@@ -101,3 +101,17 @@ export const verifyEmailMail = (to: string, url: string, t: Translate): Mail =>
 
 export const resetPasswordMail = (to: string, url: string, t: Translate): Mail =>
   message(to, t("mail.resetSubject"), [t("mail.resetBody")], { label: t("mail.resetAction"), url }, t("mail.ignore"));
+
+export const invitationMail = (
+  to: string,
+  url: string,
+  t: Translate,
+  invite: { readonly inviter: string; readonly workspace: string; readonly days: number },
+): Mail =>
+  message(
+    to,
+    t("mail.inviteSubject", { inviter: invite.inviter, workspace: invite.workspace }),
+    [t("mail.inviteBody", { workspace: invite.workspace }), t("mail.inviteExpires", { count: invite.days })],
+    { label: t("mail.inviteAction"), url },
+    t("mail.inviteIgnore"),
+  );

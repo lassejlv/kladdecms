@@ -33,19 +33,19 @@ let clientId = "";
 let workspaceId = "";
 
 /** Approves on the consent screen in the token's workspace and returns the client callback URL. */
-const approve = async (consentUrl: URL) => {
-  const consentPage = await admin.request(`${consentUrl.pathname}${consentUrl.search}`);
+const approve = async (consentUrl: URL, as = admin, workspace = workspaceId) => {
+  const consentPage = await as.request(`${consentUrl.pathname}${consentUrl.search}`);
   expect(consentPage.status).toBe(200);
   const pageHtml = await consentPage.text();
   expect(pageHtml).toContain("Allow Test agent to use kladde?");
-  expect(pageHtml).toContain(`value="${workspaceId}"`);
+  expect(pageHtml).toContain(`value="${workspace}"`);
   const oauthQuery = pageHtml.match(/name="oauth_query" value="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&") ?? "";
   const approved = await app.request(
     "/oauth/consent",
     {
       method: "POST",
-      headers: { origin, cookie: admin.cookie, "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ oauth_query: oauthQuery, workspace: workspaceId, decision: "approve" }).toString(),
+      headers: { origin, cookie: as.cookie, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ oauth_query: oauthQuery, workspace, decision: "approve" }).toString(),
     },
     env,
   );
@@ -54,7 +54,7 @@ const approve = async (consentUrl: URL) => {
 };
 
 /** Runs authorization code + PKCE (through the consent screen when consent is not yet stored) and returns the tokens. */
-const authorize = async (scope: string) => {
+const authorize = async (scope: string, as = admin, workspace = workspaceId) => {
   const { verifier, challenge } = await pkce();
   const params = new URLSearchParams({
     response_type: "code",
@@ -66,10 +66,10 @@ const authorize = async (scope: string) => {
     code_challenge_method: "S256",
     resource,
   });
-  const authorized = await admin.request(`/api/auth/oauth2/authorize?${params}`);
+  const authorized = await as.request(`/api/auth/oauth2/authorize?${params}`);
   expect(authorized.status).toBe(302);
   const next = new URL(authorized.headers.get("location") ?? "", origin);
-  const callback = next.pathname === "/oauth/consent" ? await approve(next) : next;
+  const callback = next.pathname === "/oauth/consent" ? await approve(next, as, workspace) : next;
   expect(`${callback.origin}${callback.pathname}`).toBe(redirectUri);
   expect(callback.searchParams.get("state")).toBe("xyz");
   expect(callback.searchParams.get("iss")).toBe(`${origin}/api/auth`);
@@ -473,6 +473,52 @@ describe("MCP over OAuth", () => {
     );
     expect(denied.status).toBe(302);
     expect(new URL(denied.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied");
+  });
+
+  it("gives a member's token the member's role: entries yes, schema no, and nothing once removed", async () => {
+    const invited = await admin.request("/api/v1/admin/members/invitations", {
+      method: "POST",
+      body: { email: "writer@example.com", role: "member" },
+    });
+    expect(invited.status).toBe(201);
+    const { id } = await json(invited);
+    const writer = httpClient(env);
+    const joined = await writer.request(`/api/v1/invitations/${id}/sign-up`, {
+      method: "POST",
+      body: { name: "Writer", password: "correct-horse-battery" },
+    });
+    expect(joined.status).toBe(201);
+    writer.setCookie(sessionCookie(joined));
+
+    const tokens = await authorize("content:read content:write", writer);
+    const mcp = await connect(tokens.access_token, "auto");
+    const names = (await mcp.listTools()).tools.map((tool) => tool.name);
+    expect(names).toContain("create_entry");
+    expect(names).not.toContain("create_collection");
+    expect(names).not.toContain("update_collection");
+    await expect(
+      mcp.callTool({ name: "update_collection", arguments: { collection: "notes", name: "Mine now" } }),
+    ).rejects.toThrow(/not found/);
+    const entry = await mcp.callTool({
+      name: "create_entry",
+      arguments: { collection: "notes", slug: "from-writer", data: { title: "Hi" } },
+    });
+    expect(entry.isError).toBeFalsy();
+    await mcp.close();
+
+    const { members } = await json(await admin.request("/api/v1/admin/members"));
+    const writerId = members.find((m: { email: string }) => m.email === "writer@example.com").id;
+    expect((await admin.request(`/api/v1/admin/members/${writerId}`, { method: "DELETE" })).status).toBe(204);
+    const after = await mcpFetch(resource, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${tokens.access_token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(after.status).toBe(401);
   });
 
   it("lists connected apps for the workspace and revokes one at once", async () => {

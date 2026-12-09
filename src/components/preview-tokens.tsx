@@ -15,9 +15,12 @@ import { Input } from "./ui/field";
 export function PreviewTokens({
   base,
   copyLine,
+  canManage,
 }: {
   readonly base: string;
   readonly copyLine: (value: string) => React.ReactNode;
+  /** Admins and owners create and revoke tokens; members see the list. */
+  readonly canManage: boolean;
 }) {
   const { t, locale } = useI18n();
   const [tokens, setTokens] = useState<ReadonlyArray<PreviewToken> | null>(null);
@@ -66,19 +69,21 @@ export function PreviewTokens({
 
   return (
     <>
-      <form onSubmit={create} className="flex flex-wrap items-start gap-2">
-        <Input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={t("preview.namePlaceholder")}
-          aria-label={t("preview.name")}
-          maxLength={100}
-          className="min-w-0 flex-1 basis-60"
-        />
-        <Button type="submit" loading={pending && !revoking} disabled={!name.trim()}>
-          {t("preview.create")}
-        </Button>
-      </form>
+      {canManage ? (
+        <form onSubmit={create} className="flex flex-wrap items-start gap-2">
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t("preview.namePlaceholder")}
+            aria-label={t("preview.name")}
+            maxLength={100}
+            className="min-w-0 flex-1 basis-60"
+          />
+          <Button type="submit" loading={pending && !revoking} disabled={!name.trim()}>
+            {t("preview.create")}
+          </Button>
+        </form>
+      ) : null}
       {error ? (
         <p role="alert" className="m-0 text-danger">
           {error}
@@ -106,9 +111,11 @@ export function PreviewTokens({
                     : t("preview.neverUsed")}
                 </span>
               </span>
-              <Button size="sm" variant="danger-ghost" onClick={() => setRevoking(token)}>
-                {t("preview.revoke")}
-              </Button>
+              {canManage ? (
+                <Button size="sm" variant="danger-ghost" onClick={() => setRevoking(token)}>
+                  {t("preview.revoke")}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
