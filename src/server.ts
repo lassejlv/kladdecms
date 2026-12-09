@@ -3,6 +3,7 @@ import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { Effect } from "effect";
 import { app, servesPath } from "./api/app";
 import { customHostApi, isCustomHost } from "./api/custom-host";
+import { sweepDeletions } from "./services/account-deletion";
 import { detachLapsed, refreshDue } from "./services/custom-domains";
 import { Db } from "./services/db";
 import { Hostnames } from "./services/hostnames";
@@ -33,16 +34,19 @@ export default {
       { customHost },
     );
   },
-  /** Cron Trigger: pulls custom domain status from Cloudflare so pending domains go live without a visit. */
+  /** Cron Trigger: pulls custom domain status from Cloudflare so pending domains go live without a visit, and continues account deletions. */
   scheduled(_controller: ScheduledController, workerEnv: Env, ctx: ExecutionContext) {
     if (isReadOnly(workerEnv)) return;
     ctx.waitUntil(
       withDatabaseScope(workerEnv, () =>
         Effect.runPromise(
-          Effect.all([refreshDue(workerEnv), detachLapsed(workerEnv)]).pipe(
-            Effect.provide(Db.layer(workerEnv)),
-            Effect.provide(Hostnames.layer(workerEnv)),
-          ),
+          Effect.all([
+            refreshDue(workerEnv),
+            detachLapsed(workerEnv),
+            Effect.promise(() =>
+              sweepDeletions(workerEnv).catch((error) => console.error("Account deletion sweep failed", error)),
+            ),
+          ]).pipe(Effect.provide(Db.layer(workerEnv)), Effect.provide(Hostnames.layer(workerEnv))),
         ),
       ),
     );

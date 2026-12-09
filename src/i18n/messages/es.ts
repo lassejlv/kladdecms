@@ -299,6 +299,12 @@ export const es: Dictionary = {
   },
   "mail.inviteAction": "Aceptar la invitación",
   "mail.inviteIgnore": "Si no lo esperabas, ignora este correo.",
+  "mail.deletedSubject": "Tu cuenta de kladde se ha eliminado",
+  "mail.deletedBody":
+    "Tu cuenta y los espacios de trabajo que eran solo tuyos se han eliminado, con sus entradas, medios y dominios propios. Las suscripciones asociadas han terminado.",
+  "mail.deletedBackups":
+    "Las copias de seguridad de la base de datos pueden conservar una copia hasta 7 días más; después desaparece para siempre.",
+  "mail.deletedFooter": "Recibes este correo porque has eliminado tu cuenta de kladde.",
   "nav.media": "Medios",
   "types.media": "Medio",
   "types.mediaHelp": "Una imagen, un vídeo o un archivo de la biblioteca de medios",
@@ -764,4 +770,26 @@ export const es: Dictionary = {
   "invite.createAndJoin": "Crear cuenta y unirme",
   "invite.ledeAdmin": "{name} te ha invitado como administrador.",
   "invite.ledeMember": "{name} te ha invitado como miembro.",
+  "deletion.title": "Eliminar cuenta",
+  "deletion.lede": "Elimina tu cuenta y cada espacio de trabajo que es solo tuyo. No se puede deshacer.",
+  "deletion.open": "Eliminar cuenta…",
+  "deletion.dialogTitle": "¿Eliminar tu cuenta?",
+  "deletion.loading": "Comprobando tus espacios de trabajo…",
+  "deletion.deletes":
+    "Se eliminan con todo lo que contienen: entradas, colecciones, historial, ramas, solicitudes de cambio, medios y dominios propios. Una suscripción Pro asociada termina al instante.",
+  "deletion.size": { one: "{count} entrada · {size} de medios", other: "{count} entradas · {size} de medios" },
+  "deletion.leaves": "Sales de estos. Lo que escribiste en ellos se queda, sin tu nombre.",
+  "deletion.blocked":
+    "Eres el único propietario de estos y otras personas trabajan en ellos. Haz propietario a otra persona primero o quita a los demás miembros.",
+  "deletion.manageMembers": "Abrir miembros",
+  "deletion.alsoGone":
+    "Tu perfil, tus inicios de sesión, las apps de IA conectadas y las invitaciones que enviaste también se eliminan.",
+  "deletion.typeEmail": "Escribe {email} para confirmar",
+  "deletion.password": "Tu contraseña",
+  "deletion.confirm": "Eliminar cuenta",
+  "deletion.wrongPassword": "Esa contraseña no es correcta.",
+  "deletion.doneTitle": "Tu cuenta se está eliminando",
+  "deletion.doneLede":
+    "Has cerrado sesión en todas partes. Te enviaremos un último correo cuando todo haya desaparecido.",
+  "deletion.doneHome": "Ir a kladdecms.com",
 };

@@ -600,3 +600,24 @@ export const workspacePlan = sqliteTable("workspace_plan", {
   syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Account deletions in progress (cloud). One row per account from the confirmed request until every
+ * step is done (sole-owned workspaces with their media, domains and subscription, then the user), when
+ * the row is deleted too. Each step is idempotent, so a failed run is simply run again.
+ */
+export const accountDeletion = sqliteTable("account_deletion", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().unique(),
+  /** For the confirmation mail once everything is gone. */
+  email: text("email").notNull(),
+  language: text("language"),
+  /** The workspaces the account owned alone when it asked, deleted with it. */
+  workspaces: text("workspaces", { mode: "json" }).notNull().$type<ReadonlyArray<string>>(),
+  attempts: integer("attempts").notNull().default(0),
+  lastError: text("last_error"),
+  nextRunAt: integer("next_run_at", { mode: "timestamp_ms" }).notNull(),
+  /** A runner holds the job until then, so the request's kick and the cron don't run it at once. */
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});

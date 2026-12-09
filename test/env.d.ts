@@ -29,6 +29,7 @@ declare global {
       REQUEST_DB: D1Database;
       MEMBERS_DB: D1Database;
       MEMBERS_SELF_DB: D1Database;
+      ACCOUNT_DB: D1Database;
     }
   }
 }

@@ -300,6 +300,22 @@ const polarPost = async <T>(env: Env, path: string, body: unknown): Promise<T> =
   return (await response.json()) as T;
 };
 
+/**
+ * Ends a subscription right away (Polar's revoke), for a workspace that is being deleted. Already
+ * ended or unknown subscriptions count as done, so a retried deletion doesn't fail on them.
+ * Needs `subscriptions:write` on POLAR_ACCESS_TOKEN.
+ */
+export const revokeSubscription = async (env: Env, subscriptionId: string) => {
+  const response = await fetch(`${polarBase(env)}/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${env.POLAR_ACCESS_TOKEN ?? ""}`, "polar-version": POLAR_VERSION },
+  });
+  if (response.ok || response.status === 404) return;
+  const detail = await response.text();
+  if (response.status === 403 && /AlreadyCanceled/i.test(detail)) return;
+  throw new PolarError(response.status, detail);
+};
+
 /** The Pro products, monthly and yearly; both are offered at checkout with the chosen one first. */
 export const proProducts = (env: Env) => ({
   month: env.POLAR_PRODUCT_PRO_MONTHLY ?? "",

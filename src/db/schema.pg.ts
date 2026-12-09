@@ -26,6 +26,19 @@ export const account = pgTable(
   (t) => [index("account_user_id_idx").on(t.userId)],
 );
 
+export const accountDeletion = pgTable("account_deletion", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().unique(),
+  email: text("email").notNull(),
+  language: text("language"),
+  workspaces: json("workspaces").notNull(),
+  attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+  lastError: text("last_error"),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true, precision: 3, mode: "date" }).notNull(),
+  lockedUntil: timestamp("locked_until", { withTimezone: true, precision: 3, mode: "date" }),
+  createdAt: timestamp("created_at", { withTimezone: true, precision: 3, mode: "date" }).notNull().defaultNow(),
+});
+
 export const branchDocs = pgTable(
   "branch_docs",
   {

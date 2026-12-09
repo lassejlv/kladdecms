@@ -14,6 +14,7 @@ const tables = (driver === "postgres" ? pg : sqlite) as unknown as typeof sqlite
 
 export const {
   account,
+  accountDeletion,
   branchDocs,
   branches,
   changeRequestEvents,

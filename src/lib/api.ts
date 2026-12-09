@@ -320,6 +320,19 @@ export interface MemberList {
   readonly role: Role;
 }
 
+export interface WorkspaceLine {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+}
+
+/** Settings → Account → Delete account: what happens to each workspace. */
+export interface DeletionPlan {
+  readonly deletes: ReadonlyArray<WorkspaceLine & { readonly entries: number; readonly mediaBytes: number }>;
+  readonly leaves: ReadonlyArray<WorkspaceLine>;
+  readonly blockers: ReadonlyArray<WorkspaceLine>;
+}
+
 /** The invitation page, before anyone signs in. */
 export interface InvitationDetails {
   readonly id: string;
@@ -434,6 +447,9 @@ export const api = {
   refreshCustomDomain: (id: string) =>
     request<CustomDomain>(`${admin}/custom-domains/${enc(id)}/refresh`, { method: "POST" }),
   removeCustomDomain: (id: string) => request<void>(`${admin}/custom-domains/${enc(id)}`, { method: "DELETE" }),
+  deletionPlan: () => request<DeletionPlan>("/api/v1/account/deletion"),
+  deleteAccount: (email: string, password: string) =>
+    request<{ deleting: true }>("/api/v1/account/deletion", { method: "POST", body: { email, password } }),
   members: () => request<MemberList>(`${admin}/members`),
   inviteMember: (email: string, role: Role) =>
     request<Invitation & { emailSent: boolean }>(`${admin}/members/invitations`, {

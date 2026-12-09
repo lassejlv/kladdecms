@@ -49,6 +49,11 @@ export class RequestCounter extends DurableObject<Env> {
   async bytes(month: string): Promise<number> {
     return (await this.ctx.storage.get<number>(`b:${month}`)) ?? 0;
   }
+
+  /** Forgets every count: the workspace was deleted. */
+  async wipe(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
 }
 
 /** Billing is on and the instance binds the counter (self-host templates may leave it out). */
