@@ -11,6 +11,8 @@ export type EntryStatus = "draft" | "published";
 
 export interface Collection {
   readonly id: string;
+  /** The project it belongs to. */
+  readonly projectId: string;
   readonly slug: string;
   readonly name: string;
   readonly fields: ReadonlyArray<FieldDefinition>;
@@ -44,6 +46,8 @@ export interface MediaItem {
   readonly width: number | null;
   readonly height: number | null;
   readonly alt: string | null;
+  /** The project it was uploaded in; null when that project is gone. */
+  readonly projectId: string | null;
   readonly url: string;
   readonly createdAt: string;
 }
@@ -55,6 +59,8 @@ export interface MediaUsage {
   readonly status: EntryStatus;
   readonly collection: string;
   readonly collectionName: string;
+  /** The entry's project, so the admin can switch to it before opening the entry. */
+  readonly projectId: string;
   readonly fields: ReadonlyArray<string>;
 }
 
@@ -72,6 +78,8 @@ export interface MediaPage extends Page<MediaItem> {
 export interface MediaQuery {
   readonly q?: string | undefined;
   readonly kind?: MediaKind | undefined;
+  /** Only files uploaded in this project. */
+  readonly projectId?: string | undefined;
   readonly cursor?: string | undefined;
   readonly limit?: number;
 }
@@ -159,6 +167,8 @@ export type ChangeRequestDoc = DocPlan & {
     readonly slug: string;
     readonly name: string;
     readonly fields: ReadonlyArray<FieldDefinition>;
+    /** The collection's project; null on a server from before projects. */
+    readonly project?: { readonly id: string; readonly slug: string; readonly name: string } | null;
   } | null;
 };
 
@@ -174,6 +184,35 @@ export interface ChangeRequest extends ChangeRequestSummary {
   }>;
   readonly docs: ReadonlyArray<ChangeRequestDoc>;
   readonly unresolved: number;
+}
+
+/** A site or app inside a workspace; it holds collections and their entries. */
+export interface Project {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly description: string | null;
+  /** Every workspace has one default project: it can be renamed but not deleted, and old paths serve it. */
+  readonly isDefault: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectSummary extends Project {
+  readonly collectionCount: number;
+  readonly entryCount: number;
+}
+
+export interface ProjectList {
+  readonly data: ReadonlyArray<ProjectSummary>;
+  /** The project the admin works in (the `kladde_project` cookie, else the default one). */
+  readonly current: ProjectSummary | null;
+}
+
+export interface ProjectInput {
+  readonly slug: string;
+  readonly name: string;
+  readonly description?: string | null;
 }
 
 export interface AdminUser {
@@ -281,6 +320,8 @@ export interface CustomDomain {
   readonly errors: ReadonlyArray<string>;
   readonly checkedAt: string | null;
   readonly createdAt: string;
+  /** The project it serves; null is the workspace's default project. */
+  readonly projectId: string | null;
 }
 
 export interface Issue {
@@ -447,6 +488,9 @@ export const api = {
   refreshCustomDomain: (id: string) =>
     request<CustomDomain>(`${admin}/custom-domains/${enc(id)}/refresh`, { method: "POST" }),
   removeCustomDomain: (id: string) => request<void>(`${admin}/custom-domains/${enc(id)}`, { method: "DELETE" }),
+  /** Points a domain at a project by slug; null is the default project. */
+  setCustomDomainProject: (id: string, project: string | null) =>
+    request<CustomDomain>(`${admin}/custom-domains/${enc(id)}`, { method: "PATCH", body: { project } }),
   deletionPlan: () => request<DeletionPlan>("/api/v1/account/deletion"),
   deleteAccount: (email: string, password: string) =>
     request<{ deleting: true }>("/api/v1/account/deletion", { method: "POST", body: { email, password } }),
@@ -471,6 +515,16 @@ export const api = {
     }),
   setActiveWorkspace: (organizationId: string) =>
     request<unknown>("/api/auth/organization/set-active", { method: "POST", body: { organizationId } }),
+  projects: () => request<ProjectList>(`${admin}/projects`),
+  createProject: (input: ProjectInput) => request<Project>(`${admin}/projects`, { method: "POST", body: input }),
+  updateProject: (slug: string, input: Partial<ProjectInput>) =>
+    request<Project>(`${admin}/projects/${enc(slug)}`, { method: "PATCH", body: input }),
+  /** Deletes a project with its collections and entries; `confirm` is its exact name. */
+  deleteProject: (slug: string, confirm: string) =>
+    request<void>(`${admin}/projects/${enc(slug)}?confirm=${enc(confirm)}`, { method: "DELETE" }),
+  /** Switches the project the admin works in (null is the default project); it is kept in a cookie. */
+  switchProject: (slug: string | null) =>
+    request<{ current: Project }>(`${admin}/project`, { method: "POST", body: { slug } }),
   collections: () => request<{ data: ReadonlyArray<Collection> }>(`${admin}/collections`).then((r) => r.data),
   createCollection: (input: CollectionInput) =>
     request<Collection>(`${admin}/collections`, { method: "POST", body: input }),
@@ -540,6 +594,7 @@ export const api = {
     const params = new URLSearchParams();
     if (query.q?.trim()) params.set("q", query.q.trim());
     if (query.kind) params.set("kind", query.kind);
+    if (query.projectId) params.set("projectId", query.projectId);
     if (query.cursor) params.set("cursor", query.cursor);
     params.set("limit", String(query.limit ?? 60));
     return request<MediaPage>(`${admin}/media?${params}`);

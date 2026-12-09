@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useMemo, useState } from "react";
 import type { CollectionSnapshot, EntrySnapshot } from "../domain/history";
 import { type DocPlan, planDoc, type Resolution, type Resolutions } from "../domain/merge";
 import { useI18n } from "../i18n/context";
@@ -311,6 +311,26 @@ function DocCard({
   );
 }
 
+/**
+ * The documents in order, grouped by their collection's project when more than one project appears
+ * (each group headed by the project's name); otherwise one group without a heading.
+ */
+const byProject = (docs: ReadonlyArray<ChangeRequestDoc>) => {
+  const groups = new Map<
+    string,
+    { key: string; name: string | undefined; docs: Array<{ doc: ChangeRequestDoc; index: number }> }
+  >();
+  docs.forEach((doc, index) => {
+    const project = doc.collection?.project;
+    const key = project?.id ?? "";
+    const group = groups.get(key) ?? { key, name: project?.name, docs: [] };
+    group.docs.push({ doc, index });
+    groups.set(key, group);
+  });
+  const all = [...groups.values()];
+  return all.length > 1 ? all : [{ key: "all", name: undefined, docs: all.flatMap((group) => group.docs) }];
+};
+
 /** A change request: what merging does, document by document, the conversation, and the merge. */
 export function RequestView({ request }: { readonly request: ChangeRequest }) {
   const { t, locale } = useI18n();
@@ -447,20 +467,29 @@ export function RequestView({ request }: { readonly request: ChangeRequest }) {
             <section className="flex flex-col gap-3">
               <h3 className="m-0 font-medium text-sm">{t("request.changes", { count: request.docs.length })}</h3>
               {request.docs.length === 0 ? <p className="m-0 text-fg-muted">{t("request.noChanges")}</p> : null}
-              {request.docs.map((doc, index) => (
-                <DocCard
-                  key={doc.key}
-                  doc={doc}
-                  plan={plans[index] ?? doc}
-                  readOnly={!open}
-                  resolutions={resolutions[doc.key] ?? {}}
-                  onResolve={(field, resolution) =>
-                    setResolutions((previous) => ({
-                      ...previous,
-                      [doc.key]: { ...previous[doc.key], [field]: resolution },
-                    }))
-                  }
-                />
+              {byProject(request.docs).map((group) => (
+                <Fragment key={group.key}>
+                  {group.name === undefined ? null : (
+                    <h4 className="m-0 mt-2 font-medium text-fg-muted text-sm first:mt-0 [overflow-wrap:anywhere]">
+                      {group.name}
+                    </h4>
+                  )}
+                  {group.docs.map(({ doc, index }) => (
+                    <DocCard
+                      key={doc.key}
+                      doc={doc}
+                      plan={plans[index] ?? doc}
+                      readOnly={!open}
+                      resolutions={resolutions[doc.key] ?? {}}
+                      onResolve={(field, resolution) =>
+                        setResolutions((previous) => ({
+                          ...previous,
+                          [doc.key]: { ...previous[doc.key], [field]: resolution },
+                        }))
+                      }
+                    />
+                  ))}
+                </Fragment>
               ))}
             </section>
             <section className="flex flex-col gap-3">

@@ -10,6 +10,7 @@ export { ChevronLeftIcon } from "./ChevronLeftIcon";
 export { ChevronRightIcon } from "./ChevronRightIcon";
 export { ChevronUpDownIcon } from "./ChevronUpDownIcon";
 export { CodeBracesIcon } from "./CodeBracesIcon";
+export { CubeIcon } from "./CubeIcon";
 export { FileIcon } from "./FileIcon";
 export { FilePlusIcon } from "./FilePlusIcon";
 export { FileTextIcon } from "./FileTextIcon";

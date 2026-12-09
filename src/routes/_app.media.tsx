@@ -4,6 +4,7 @@ import { Empty, EmptyState } from "../components/empty";
 import { ImageIcon, TrashIcon, UploadIcon, XIcon } from "../components/icons";
 import { formatsHint, MediaThumb, MediaTile, SearchInput, UploadTile, useFilePicker } from "../components/media";
 import { BarTitle, PageBar } from "../components/page-bar";
+import { useSwitchProject } from "../components/projects";
 import { StatusBadge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Dialog } from "../components/ui/dialog";
@@ -17,10 +18,13 @@ import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { formatDateTime } from "../lib/text";
 import { useFileDrop, useUploads } from "../lib/uploads";
+import { useProjects } from "./_app";
 
 interface MediaSearch {
   readonly q?: string;
   readonly kind?: MediaKind;
+  /** A project's slug: only files uploaded in it. */
+  readonly project?: string;
 }
 
 const kinds = Object.keys(kindLabels) as Array<MediaKind>;
@@ -30,9 +34,14 @@ export const Route = createFileRoute("/_app/media")({
   validateSearch: (search: Record<string, unknown>): MediaSearch => ({
     ...(typeof search.q === "string" && search.q ? { q: search.q } : {}),
     ...(kinds.includes(search.kind as MediaKind) ? { kind: search.kind as MediaKind } : {}),
+    ...(typeof search.project === "string" && search.project ? { project: search.project } : {}),
   }),
-  loaderDeps: ({ search }) => ({ q: search.q, kind: search.kind }),
-  loader: ({ deps }) => signedIn(api.media({ q: deps.q, kind: deps.kind })),
+  loaderDeps: ({ search }) => ({ q: search.q, kind: search.kind, project: search.project }),
+  loader: async ({ deps, parentMatchPromise }) => {
+    const projects = (await parentMatchPromise).loaderData?.projects.data ?? [];
+    const projectId = deps.project ? projects.find((project) => project.slug === deps.project)?.id : undefined;
+    return { projectId, ...(await signedIn(api.media({ q: deps.q, kind: deps.kind, projectId }))) };
+  },
   component: MediaLibrary,
 });
 
@@ -41,6 +50,7 @@ function MediaLibrary() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { t, locale } = useI18n();
+  const projects = useProjects();
   const [query, setQuery] = useState(search.q ?? "");
   const [items, setItems] = useState(page.data);
   const [cursor, setCursor] = useState(page.nextCursor);
@@ -78,14 +88,14 @@ function MediaLibrary() {
 
   const more = async () => {
     if (!cursor) return;
-    const next = await api.media({ q: search.q, kind: search.kind, cursor });
+    const next = await api.media({ q: search.q, kind: search.kind, projectId: page.projectId, cursor });
     setItems((current) => [...current, ...next.data]);
     setCursor(next.nextCursor);
   };
 
   const current = items.find((item) => item.id === selected);
   const empty = items.length === 0 && uploads.tasks.length === 0;
-  const filtered = Boolean(search.q || search.kind);
+  const filtered = Boolean(search.q || search.kind || search.project);
 
   return (
     <>
@@ -108,11 +118,14 @@ function MediaLibrary() {
               label={t("media.searchByFilename")}
               value={query}
               onChange={setQuery}
-              className="w-[260px] max-md:w-auto max-md:min-w-0 max-md:flex-1"
+              className={cn(
+                "w-[260px] max-md:w-auto max-md:min-w-0 max-md:flex-1",
+                projects.data.length > 1 && "max-md:basis-full",
+              )}
             />
             <Select
               aria-label={t("media.filterByType")}
-              className="w-40"
+              className={cn("w-40", projects.data.length > 1 && "max-md:w-auto max-md:min-w-0 max-md:flex-1")}
               value={search.kind ?? "all"}
               options={[
                 { value: "all", label: t("media.typeAll") },
@@ -122,6 +135,22 @@ function MediaLibrary() {
                 navigate({ search: (previous) => ({ ...previous, kind: kind === "all" ? undefined : kind }) })
               }
             />
+            {projects.data.length > 1 ? (
+              <Select
+                aria-label={t("media.filterByProject")}
+                className="w-48 max-md:w-auto max-md:min-w-0 max-md:flex-1"
+                value={page.projectId ? (search.project ?? "all") : "all"}
+                options={[
+                  { value: "all", label: t("media.projectAll") },
+                  ...projects.data.map((project) => ({ value: project.slug, label: project.name })),
+                ]}
+                onChange={(project) =>
+                  navigate({
+                    search: (previous) => ({ ...previous, project: project === "all" ? undefined : project }),
+                  })
+                }
+              />
+            ) : null}
             <span className="ml-auto whitespace-nowrap text-fg-muted text-xs tabular-nums max-md:ml-0 max-md:basis-full">
               {t("media.storageUsed", {
                 used: formatBytes(usedBytes, locale),
@@ -268,6 +297,7 @@ function Inspector({
 }) {
   const router = useRouter();
   const { t, locale } = useI18n();
+  const projects = useProjects();
   const [alt, setAlt] = useState(item.alt ?? "");
   const [altState, setAltState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [usage, setUsage] = useState<ReadonlyArray<MediaUsage> | null>(null);
@@ -346,6 +376,13 @@ function Inspector({
         <Property label={t("media.uploaded")}>
           <time dateTime={item.createdAt}>{formatDateTime(item.createdAt, locale)}</time>
         </Property>
+        {projects.data.length > 1 ? (
+          <Property label={t("media.project")}>
+            <span className="truncate">
+              {projects.data.find((project) => project.id === item.projectId)?.name ?? t("media.noProject")}
+            </span>
+          </Property>
+        ) : null}
         <Property label={t("media.url")}>
           <span className="min-w-0 flex-1 truncate font-mono text-xs" title={item.url}>
             {item.url.replace(/^https?:\/\//, "")}
@@ -436,26 +473,52 @@ function Inspector({
   );
 }
 
+/** Where a file is used. An entry in another project names it, and opening it switches there first. */
 function UsageList({ usage }: { readonly usage: ReadonlyArray<MediaUsage> }) {
+  const projects = useProjects();
+  const switchProject = useSwitchProject();
+  const navigate = useNavigate();
   return (
     <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-      {usage.map((entry) => (
-        <li key={entry.id}>
-          <Link
-            to="/collections/$collection/entries/$id"
-            params={{ collection: entry.collection, id: entry.id }}
-            className={cn(
-              "-mx-2 flex h-8 min-w-0 items-center gap-2 rounded-item px-2 text-fg no-underline hover:bg-fill",
-            )}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              <span className="text-fg-muted">{entry.collectionName} › </span>
-              {entry.title}
-            </span>
-            <StatusBadge status={entry.status} />
-          </Link>
-        </li>
-      ))}
+      {usage.map((entry) => {
+        const elsewhere =
+          projects.current && entry.projectId !== projects.current.id
+            ? projects.data.find((project) => project.id === entry.projectId)
+            : undefined;
+        return (
+          <li key={entry.id}>
+            <Link
+              to="/collections/$collection/entries/$id"
+              params={{ collection: entry.collection, id: entry.id }}
+              onClick={
+                elsewhere
+                  ? (event) => {
+                      event.preventDefault();
+                      void switchProject(elsewhere.isDefault ? null : elsewhere.slug).then(() =>
+                        navigate({
+                          to: "/collections/$collection/entries/$id",
+                          params: { collection: entry.collection, id: entry.id },
+                        }),
+                      );
+                    }
+                  : undefined
+              }
+              className={cn(
+                "-mx-2 flex h-8 min-w-0 items-center gap-2 rounded-item px-2 text-fg no-underline hover:bg-fill",
+              )}
+            >
+              <span className="min-w-0 flex-1 truncate">
+                <span className="text-fg-muted">
+                  {elsewhere ? `${elsewhere.name} › ` : ""}
+                  {entry.collectionName} ›{" "}
+                </span>
+                {entry.title}
+              </span>
+              <StatusBadge status={entry.status} />
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }

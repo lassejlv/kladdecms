@@ -16,6 +16,7 @@ The admin is in English (the source), Danish, Swedish, Norwegian Bokmål, German
 | collection | samling       | samling     | samling       | Sammlung                  | collectie            | collection        | colección          |
 | entry      | post          | post        | oppføring     | Eintrag                   | item                 | entrée            | entrada            |
 | workspace  | arbejdsområde | arbetsyta   | arbeidsområde | Arbeitsbereich            | werkruimte           | espace de travail | espacio de trabajo |
+| project    | projekt       | projekt     | prosjekt      | Projekt                   | project              | projet            | proyecto           |
 | publish    | udgive        | publicera   | publisere     | veröffentlichen           | publiceren           | publier           | publicar           |
 | unpublish  | afpublicere   | avpublicera | avpublisere   | Veröffentlichung aufheben | publicatie intrekken | dépublier         | despublicar        |
 | draft      | kladde        | utkast      | utkast        | Entwurf                   | concept              | brouillon         | borrador           |

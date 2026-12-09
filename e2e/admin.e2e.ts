@@ -28,6 +28,12 @@ const signIn = async (page: Page, { fresh = false } = {}) => {
   session = await page.context().cookies();
 };
 
+/** Opens a collection from the sidebar; signing in lands on the project overview. */
+const openCollection = async (page: Page, name: string) => {
+  await page.getByRole("navigation", { name: "Collections" }).getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+};
+
 test("signed-out visitors are sent to sign-in, and only the admin email can create the first account", async ({
   page,
 }) => {
@@ -122,6 +128,7 @@ test("create a collection, create an entry, see validation inline, then publish"
 
 test("drafts autosave", async ({ page }) => {
   await signIn(page);
+  await openCollection(page, "Blog posts");
   await page.getByRole("link", { name: "New entry" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Kladde om æbleskiver");
   await page.getByRole("button", { name: "Save draft" }).click();
@@ -135,7 +142,7 @@ test("drafts autosave", async ({ page }) => {
 
 test("the command palette jumps to an entry", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("heading", { name: "Blog posts" })).toBeVisible();
+  await openCollection(page, "Blog posts");
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox", { name: "Search collections and entries" }).fill("blåbær");
   await expect(page.getByRole("option", { name: /Blåbærgrød på Færøerne/ })).toBeVisible();
@@ -159,6 +166,7 @@ test("version control starts off and an owner turns it on in Settings → Worksp
 
 test("history lists each version, diffs it and restores an earlier one", async ({ page }) => {
   await signIn(page);
+  await openCollection(page, "Blog posts");
   await page
     .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
     .first()
@@ -196,6 +204,7 @@ test("a branch keeps its edits away from main until it is deleted", async ({ pag
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("spring-menu");
   await page.getByRole("dialog").getByRole("button", { name: "Create branch" }).click();
   await expect(page.getByRole("status").filter({ hasText: "You're on spring-menu." })).toBeVisible();
+  await openCollection(page, "Blog posts");
 
   await page
     .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
@@ -227,6 +236,7 @@ test("a change request merges a branch, with a conflict on main resolved field b
   await page.getByLabel("Name", { exact: true }).fill("autumn");
   await page.getByRole("dialog").getByRole("button", { name: "Create branch" }).click();
   await expect(page.getByRole("status").filter({ hasText: "You're on autumn." })).toBeVisible();
+  await openCollection(page, "Blog posts");
 
   await page
     .getByRole("link", { name: /Blåbærgrød på Færøerne/ })
@@ -298,6 +308,79 @@ test("turning version control off hides the branch switcher, change requests and
     .click();
   await expect(page.getByLabel("Rating")).toBeVisible();
   await expect(page.getByRole("link", { name: "View all history" })).toHaveCount(0);
+});
+
+test("a project keeps its own collections: create, switch, rename, delete with the typed name", async ({ page }) => {
+  await signIn(page);
+  const switcher = page.getByRole("button", { name: "Switch project" });
+  const sidebar = page.getByRole("navigation", { name: "Collections" });
+  await expect(switcher).toHaveText("Default");
+  await expect(page.getByRole("main").getByRole("link", { name: /Blog posts/ })).toContainText(/\d+ entr/);
+
+  await switcher.click();
+  await page.getByRole("menuitem", { name: "New project…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByLabel("Name").fill("Ærø Shop");
+  await expect(dialog.getByLabel("API slug")).toHaveValue("aeroe-shop");
+  await dialog.getByLabel("Description").fill("The island's webshop");
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(switcher).toHaveText("Ærø Shop");
+  await expect(page.getByRole("heading", { name: "No collections yet" })).toBeVisible();
+  await expect(sidebar.getByRole("link")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "New collection" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Products");
+  await page.getByRole("button", { name: "Create collection" }).click();
+  await expect(page).toHaveURL(/\/collections\/products$/);
+  await expect(sidebar.getByRole("link")).toHaveText([/Products/]);
+
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /Default/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(switcher).toHaveText("Default");
+  await expect(sidebar.getByRole("link", { name: /Blog posts/ })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /Products/ })).toHaveCount(0);
+
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /Ærø Shop/ }).click();
+  await expect(sidebar.getByRole("link")).toHaveText([/Products/]);
+  await expect(page.getByText("The island's webshop")).toBeVisible();
+
+  const me = await (await page.request.get("/api/v1/me")).json();
+  const workspace = me.workspaces[0].slug;
+  expect(
+    (await page.request.get(`/api/v1/w/${workspace}/p/aeroe-shop/collections/blog-posts/entries/x`)).status(),
+  ).toBe(404);
+
+  await page.goto("/settings?tab=project");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Name").fill("Ærø Webshop");
+  await page.getByLabel("API slug").fill("aeroe-webshop");
+  await page.getByRole("button", { name: "Save project" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(switcher).toHaveText("Ærø Webshop");
+  await expect(page.getByText(new RegExp(`/api/v1/w/${workspace}/p/aeroe-webshop$`))).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete project…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Ærø Webshop?" });
+  const remove = confirm.getByRole("button", { name: "Delete project" });
+  await expect(remove).toBeDisabled();
+  await confirm.getByLabel("Type Ærø Webshop to confirm").fill("Ærø Shop");
+  await expect(remove).toBeDisabled();
+  await confirm.getByLabel("Type Ærø Webshop to confirm").fill("Ærø Webshop");
+  await remove.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(switcher).toHaveText("Default");
+  await expect(sidebar.getByRole("link", { name: /Blog posts/ })).toBeVisible();
+  await switcher.click();
+  await expect(page.getByRole("menuitem", { name: /Ærø/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/settings?tab=project");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText("Default", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete project…" })).toHaveCount(0);
 });
 
 test("custom domain settings: add, read the DNS records, refresh to active, remove", async ({ page }) => {
@@ -675,6 +758,11 @@ test.describe("on a phone", () => {
     await expect(drawer).toBeHidden();
 
     await page.getByRole("button", { name: "Open navigation" }).click();
+    await drawer.getByRole("button", { name: "Switch project" }).click();
+    await expect(page.getByRole("menuitem", { name: /Default/ })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "New project…" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeVisible();
     await drawer.getByRole("link", { name: /Blog posts/ }).click();
     await expect(drawer).toBeHidden();
     await expect(page).toHaveURL(/\/collections\/blog-posts$/);

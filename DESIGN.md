@@ -411,6 +411,13 @@ Window: `bg-ground`, full height. The main panel is inset 8px from the top, righ
 3. New branch: a 400px dialog with one mono input (lowercase, spaces become dashes); creating it switches to it. Deleting asks with the danger confirm and returns to main.
 4. Settings → Public API → Branch previews: a name input + neutral "Create token", the new token shown once in a code line with a warning line above it, then the token list (name, "Last used …" 12px subtle, red ghost "Revoke" per row).
 
+### Projects
+
+1. Sidebar: a 32px project row under the workspace and branch rows: cube icon, the project's name, chevrons. Its menu lists every project (default first; name, "3 collections" 12px subtle, check on the current one), then "New project…" for admins and owners and "Project settings". New project is a 400px dialog: name, an API slug derived from it (mono, `/p/` prefix) and an optional description; creating it switches to it.
+2. Overview (`/`): the bar holds the project's name and, for admins, the primary "New collection". The 672px column has the name (20/28) over the description (muted), then the collections in a dualtone shell: 48px rows with a folder icon, the name (weight 500), the slug (mono 12px subtle, hidden on phones) and the entry count right-aligned. A project without collections keeps the empty-state block.
+3. Settings → Project: name, slug and description (disabled for members, with a 12px subtle note), the project's public API base as a code line, then "Delete project" as a solid danger section. Delete asks for the typed name in a dialog whose danger confirm stays disabled until it matches. The default project carries a neutral "Default" badge and has no delete.
+4. Elsewhere a project shows only when there is more than one: a project select after the type select in Media, a "Project" property in the file inspector, project headings over the change request documents, and "Switch to …" actions in ⌘K. Custom domains always show the project picker.
+
 ### Change requests (/change-requests, /change-requests/:number)
 
 1. Sidebar: a "Change requests" row under Media with the open count (12px subtle). The branch strip gets a neutral sm "Open change request" (or "View #3" when one is open).
