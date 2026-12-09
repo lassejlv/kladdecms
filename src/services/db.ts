@@ -2,32 +2,23 @@ import { drizzle } from "drizzle-orm/d1";
 import { Context, Effect, Layer, Schema } from "effect";
 import * as schema from "../db/schema";
 import { isDurableWrite, ReadOnlyMode } from "./maintenance";
-import { d1For, noteD1Meta, probeD1Region, readOnlyRequest } from "./request-context";
+import { d1For, noteD1Meta, readOnlyRequest } from "./request-context";
 
 type D1Client = D1Database | D1DatabaseSession;
 
 const unwrapped = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
 
-/**
- * A statement that reports the region its results were served from: `all()` and `run()` carry it in
- * their meta; `raw()` (drizzle's typed selects) carries none, so it starts the request's region probe.
- */
-const observeStatement = (statement: D1PreparedStatement, client: D1Client): D1PreparedStatement => {
+/** A statement that reports the region its `all()` and `run()` results were served from (their meta). */
+const observeStatement = (statement: D1PreparedStatement): D1PreparedStatement => {
   const observed = new Proxy(statement, {
     get(target, key) {
-      if (key === "bind") return (...values: Array<unknown>) => observeStatement(target.bind(...values), client);
+      if (key === "bind") return (...values: Array<unknown>) => observeStatement(target.bind(...values));
       if (key === "all" || key === "run") {
         return () =>
           target[key]().then((result) => {
             noteD1Meta(result.meta);
             return result;
           });
-      }
-      if (key === "raw") {
-        return (options?: { columnNames?: false }) => {
-          probeD1Region(client);
-          return target.raw(options);
-        };
       }
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
@@ -47,7 +38,7 @@ const observeRegion = (client: D1Client): D1Database =>
       if (key === "prepare") {
         return (query: string) => {
           if (readOnlyRequest() && isDurableWrite(query)) throw new ReadOnlyMode();
-          return observeStatement(target.prepare(query), target);
+          return observeStatement(target.prepare(query));
         };
       }
       if (key === "batch") {
