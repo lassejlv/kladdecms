@@ -17,6 +17,8 @@ const start = createServerEntry({
   },
 });
 
+export { RequestCounter } from "./services/request-limits";
+
 export default {
   /** A customer's custom domain only gets the public content API; every other host gets the app. */
   fetch(request: Request, ...rest: Array<unknown>) {

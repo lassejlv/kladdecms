@@ -23,6 +23,9 @@
     "D1_REGION": "WEUR",
     "R2_REGION": "WEUR"
   },
+  // Public content API requests per workspace and month (docs/billing.md).
+  "durable_objects": { "bindings": [{ "name": "REQUEST_COUNTER", "class_name": "RequestCounter" }] },
+  "migrations": [{ "tag": "v1-request-counter", "new_sqlite_classes": ["RequestCounter"] }],
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
   "d1_databases": [

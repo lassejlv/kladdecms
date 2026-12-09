@@ -11,14 +11,16 @@ export interface PlanLimits {
   readonly customDomains: number;
   /** Branches, change requests and preview tokens. History and restore are in every plan. */
   readonly branches: boolean;
+  /** Public content API requests per calendar month (UTC); null is unlimited. */
+  readonly requests: number | null;
 }
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
 export const PLANS: Record<PlanId, PlanLimits> = {
-  free: { entries: 1_000, storageBytes: 500 * MB, customDomains: 0, branches: false },
-  pro: { entries: 25_000, storageBytes: 25 * GB, customDomains: 1, branches: true },
+  free: { entries: 1_000, storageBytes: 500 * MB, customDomains: 0, branches: false, requests: 5_000 },
+  pro: { entries: 25_000, storageBytes: 25 * GB, customDomains: 1, branches: true, requests: 500_000 },
 };
 
 /** Pro's list prices in each currency's smallest unit, before tax (the Polar organization prices tax-exclusive). */

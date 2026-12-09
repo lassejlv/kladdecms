@@ -670,7 +670,8 @@ export const es: Dictionary = {
   "billing.storage": "Almacenamiento de medios",
   "billing.usageOf": "{used} de {limit}",
   "billing.usedUnlimited": "{used}, sin límite",
-  "billing.freeIncludes": "1000 entradas, 500 MB de medios, la API pública y MCP, e historial con restauración.",
+  "billing.freeIncludes":
+    "1000 entradas, 500 MB de medios, 5000 solicitudes a la API al mes, MCP e historial con restauración.",
   "billing.exempt": "Este espacio de trabajo pertenece al administrador de la instancia.",
   "billing.ownersOnly": "Solo los propietarios del espacio de trabajo pueden cambiar el plan.",
   "billing.unavailable": "La facturación no está configurada en esta instancia.",
@@ -686,6 +687,8 @@ export const es: Dictionary = {
   "billing.vatNote": "Los precios no incluyen IVA. Polar, nuestro revendedor, lo añade al pagar cuando corresponde.",
   "billing.feature.entries": "{count} entradas",
   "billing.feature.storage": "{size} de almacenamiento de medios",
+  "billing.requests": "Solicitudes a la API este mes",
+  "billing.feature.requests": "{count} solicitudes a la API al mes",
   "billing.feature.domain": "Un dominio propio para la API de contenido",
   "billing.feature.versionControl": "Ramas, solicitudes de cambios y tokens de vista previa",
   "billing.limit.entries":

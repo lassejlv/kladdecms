@@ -669,7 +669,8 @@ export const nl: Dictionary = {
   "billing.storage": "Mediaopslag",
   "billing.usageOf": "{used} van {limit}",
   "billing.usedUnlimited": "{used}, geen limiet",
-  "billing.freeIncludes": "1.000 items, 500 MB media, de openbare API en MCP, en geschiedenis met herstellen.",
+  "billing.freeIncludes":
+    "1.000 items, 500 MB media, 5.000 API-verzoeken per maand, MCP en geschiedenis met herstellen.",
   "billing.exempt": "Deze werkruimte is van de beheerder van de instantie.",
   "billing.ownersOnly": "Alleen eigenaren van de werkruimte kunnen het abonnement wijzigen.",
   "billing.unavailable": "Facturering is op deze instantie niet ingesteld.",
@@ -686,6 +687,8 @@ export const nl: Dictionary = {
     "Prijzen zijn exclusief btw. Polar, onze wederverkoper, telt die bij het afrekenen op waar die geldt.",
   "billing.feature.entries": "{count} items",
   "billing.feature.storage": "{size} mediaopslag",
+  "billing.requests": "API-verzoeken deze maand",
+  "billing.feature.requests": "{count} API-verzoeken per maand",
   "billing.feature.domain": "Een eigen domein voor de content-API",
   "billing.feature.versionControl": "Branches, wijzigingsverzoeken en previewtokens",
   "billing.limit.entries":

@@ -1,8 +1,5 @@
-/** Pro's prices per workspace, in each currency's smallest unit. Keep in step with src/domain/plans.ts in the app. */
-export const PRO_PRICES = {
-  usd: { month: 1000, year: 9000 },
-  eur: { month: 1000, year: 9000 },
-  dkk: { month: 7500, year: 67500 },
-} as const;
-
-export type Currency = keyof typeof PRO_PRICES;
+/**
+ * Plans and prices come from the app's single source, src/domain/plans.ts, so the landing page and the
+ * admin can't disagree.
+ */
+export { type Currency, PLANS, PRO_PRICES } from "../../../src/domain/plans";

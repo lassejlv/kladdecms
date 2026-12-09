@@ -23,6 +23,7 @@ declare global {
       SESSIONS_DB: D1Database;
       BILLING_DB: D1Database;
       BILLING_SELF_DB: D1Database;
+      REQUEST_DB: D1Database;
     }
   }
 }

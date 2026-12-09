@@ -17,6 +17,7 @@ import { Hostnames } from "../services/hostnames";
 import { Media } from "../services/media";
 import { PreviewTokens, verifyPreviewToken } from "../services/preview-tokens";
 import { currentRequest, RequestContext } from "../services/request-context";
+import { requestLimit } from "../services/request-limits";
 import { Storage } from "../services/storage";
 import { Workspace } from "../services/workspace";
 import { WorkspaceSettings } from "../services/workspace-settings";
@@ -198,6 +199,9 @@ export const handler =
         : access === "workspace"
           ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
           : undefined;
+      // Public content API requests count towards the workspace's monthly limit (cloud billing only).
+      const limited = access === "workspace" && scope ? requestLimit(c.env, scope.id) : undefined;
+      if (limited) return limited;
       // History, branches and change requests exist only while the workspace has version control on.
       const branchRef = ref !== undefined && ref !== "main";
       const cookie = access === "member" ? getCookie(c, branchCookie) : undefined;

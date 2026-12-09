@@ -28,12 +28,13 @@ custom domain). Self-hosted instances never call Polar, even with Polar settings
 | Price                                     | $0             | $10 / €10 / 75 kr a month, $90 / €90 / 675 kr a year |
 | Entries (on main)                         | 1,000          | 25,000                                               |
 | Media storage                             | 500 MB         | 25 GB                                                |
-| Public API and MCP                        | Yes (fair use) | Yes (fair use)                                       |
+| Public API requests / month               | 5,000          | 500,000                                              |
+| MCP                                       | Yes (fair use) | Yes (fair use)                                       |
 | History and restore                       | Yes            | Yes                                                  |
 | Custom domain                             | No             | 1                                                    |
 | Branches, change requests, preview tokens | No             | Yes                                                  |
 
-Limits are hard caps with an upgrade prompt. There is no overage billing and API requests are not metered. The numbers
+Limits are hard caps with an upgrade prompt. There is no overage billing. The numbers
 live in `src/domain/plans.ts`; the landing page repeats Pro's prices in `site/src/lib/pricing.ts`.
 
 Prices are tax-exclusive (the Polar organization's tax behavior is `exclusive`): a Danish buyer pays 75 kr + 25% moms
@@ -78,6 +79,26 @@ larger of `MEDIA_QUOTA_MB` and 25 GB of storage, one custom domain and branches.
 MCP write tools return the same error as a tool error (`isError: true`, the message as text, the JSON body as
 structured content). The version control switch stays available on Free because history and restore are in every
 plan; with it on, Free sees history, and branch creation shows a Pro badge and an upgrade prompt.
+
+## Request limits
+
+Public content API requests count per workspace per calendar month in UTC: `/api/v1/w/:workspace/…` and the
+same routes on the workspace's custom domain, whatever the response (200, 304, 404) and whether or not the data came
+from a cache, because the Worker runs either way. Admin, auth, MCP and `/media` requests don't count.
+
+- **Counting**: one `RequestCounter` Durable Object per workspace (`idFromName(workspaceId)`) keeps a count per month
+  and drops months older than about 40 days. Each counted request increments it in `ctx.waitUntil`, after the
+  response. The hot path reads memory only; there is no database or Polar call per request.
+- **Over the limit**: when an isolate's increment reaches the limit, that isolate remembers the workspace is over for
+  60 seconds and answers `429` with `{ error: { code: "request_limit_exceeded", message, requestId } }`,
+  `Retry-After` until the 1st of next month (UTC) and `Cache-Control: no-store`. Free's message points to Pro.
+  Refused requests aren't counted.
+- **Overshoot**: every isolate learns from its own next request, so a workspace can go over by roughly one request per
+  active Worker isolate, plus whatever was in flight, then one more per isolate per minute while it stays over.
+  In practice that is tens of requests, not thousands.
+- **Plan changes**: each isolate caches a workspace's limit for 60 seconds, so an upgrade lifts the limit within about
+  two minutes.
+- The instance admin's workspaces are never limited, and self-hosted instances don't count at all.
 
 ## Downgrades
 

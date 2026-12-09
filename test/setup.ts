@@ -15,6 +15,7 @@ const bindings = [
   "SESSIONS_DB",
   "BILLING_DB",
   "BILLING_SELF_DB",
+  "REQUEST_DB",
 ] as const;
 
 if (env.DB_DRIVER === "postgres") {
