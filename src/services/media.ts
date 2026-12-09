@@ -1,12 +1,21 @@
 import { and, count, desc, eq, inArray, lt, or, type SQL, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
-import { Conflict, NotFound, QuotaExceeded, TooLarge, UnsupportedType, ValidationFailed } from "../api/errors";
+import {
+  Conflict,
+  NotFound,
+  PlanLimit,
+  QuotaExceeded,
+  TooLarge,
+  UnsupportedType,
+  ValidationFailed,
+} from "../api/errors";
 import { dialect } from "../db/dialect";
 import { collections, customDomains, entries, media, organization } from "../db/schema";
 import { decodeCursor, toPage } from "../domain/cursor";
 import type { FieldDefinition, MediaKind } from "../domain/fields";
 import { displayFilename, formatBytes, inspect, kindOf, mediaTypes, safeFilename } from "../domain/media";
 import { mediaPath, mediaUrl, type PublicSite } from "../domain/public-url";
+import { Billing, planLimitMessage } from "./billing";
 import { Db } from "./db";
 import { edgeCache, Storage } from "./storage";
 import { Workspace } from "./workspace";
@@ -130,7 +139,7 @@ export class Media extends Context.Service<
     readonly usage: (id: string) => Effect.Effect<ReadonlyArray<MediaUsage>>;
     readonly upload: (
       input: Upload,
-    ) => Effect.Effect<MediaItem, ValidationFailed | TooLarge | QuotaExceeded | UnsupportedType>;
+    ) => Effect.Effect<MediaItem, ValidationFailed | TooLarge | QuotaExceeded | PlanLimit | UnsupportedType>;
     readonly update: (id: string, input: UpdateMedia) => Effect.Effect<MediaItem, NotFound>;
     readonly remove: (id: string, options: { readonly force: boolean }) => Effect.Effect<void, NotFound | Conflict>;
   }
@@ -139,6 +148,7 @@ export class Media extends Context.Service<
     Media,
     Effect.gen(function* () {
       const db = yield* Db;
+      const billing = yield* Billing;
       const storage = yield* Storage;
       const workspace = yield* Workspace;
       const inWorkspace = eq(media.organizationId, workspace.id);
@@ -334,10 +344,17 @@ export class Media extends Context.Service<
             message: `Files can be at most ${formatBytes(storage.maxFileBytes)}. This one is ${formatBytes(size)}.`,
           });
         }
-        const used = yield* usedBytes;
-        if (used + size > storage.quotaBytes) {
+        const [used, { plan, billed, limits }] = yield* Effect.all([usedBytes, billing.entitlement(workspace.id)], {
+          concurrency: 2,
+        });
+        if (used + size > limits.storageBytes) {
+          const left = formatBytes(Math.max(0, limits.storageBytes - used));
+          const total = formatBytes(limits.storageBytes);
+          if (billed && plan === "free") {
+            return yield* new PlanLimit({ limit: "storage", message: planLimitMessage.storage(left, total) });
+          }
           return yield* new QuotaExceeded({
-            message: `This workspace has ${formatBytes(Math.max(0, storage.quotaBytes - used))} of its ${formatBytes(storage.quotaBytes)} storage left. Delete files to make room.`,
+            message: `This workspace has ${left} of its ${total} storage left. Delete files to make room.`,
           });
         }
 
@@ -438,10 +455,10 @@ export class Media extends Context.Service<
 
       return Media.of({
         list,
-        storage: usedBytes.pipe(
-          Effect.map((usedBytes) => ({
+        storage: Effect.all([usedBytes, billing.entitlement(workspace.id)], { concurrency: 2 }).pipe(
+          Effect.map(([usedBytes, { limits }]) => ({
             usedBytes,
-            quotaBytes: storage.quotaBytes,
+            quotaBytes: limits.storageBytes,
             maxFileBytes: storage.maxFileBytes,
           })),
         ),

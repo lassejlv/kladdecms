@@ -1,7 +1,7 @@
 import { onlyLabels } from "../domain/media";
 import { defaultLocale } from "../i18n/locales";
 import type { MessageKey, Translate } from "../i18n/translate";
-import { ApiError, type MediaKind } from "./api";
+import { ApiError, type MediaKind, type PlanLimitKind } from "./api";
 
 const byCode: Record<string, MessageKey> = {
   unauthorized: "errors.unauthorized",
@@ -15,6 +15,7 @@ const byCode: Record<string, MessageKey> = {
   validation_failed: "errors.validation",
   email_not_verified: "errors.emailNotVerified",
   version_control_disabled: "errors.versionControlDisabled",
+  plan_limit: "errors.planLimit",
   INVALID_EMAIL_OR_PASSWORD: "errors.invalidCredentials",
   INVALID_EMAIL: "errors.invalidEmail",
   INVALID_PASSWORD: "errors.invalidCredentials",
@@ -27,6 +28,18 @@ const byCode: Record<string, MessageKey> = {
   TOO_MANY_REQUESTS: "errors.tooManyRequests",
 };
 
+const planLimitKeys: Record<PlanLimitKind, MessageKey> = {
+  entries: "billing.limit.entries",
+  storage: "billing.limit.storage",
+  custom_domains: "billing.limit.customDomains",
+  branches: "billing.limit.branches",
+  preview_tokens: "billing.limit.previewTokens",
+};
+
+/** Whether an error is a plan limit, so the UI can offer an upgrade next to it. */
+export const isPlanLimit = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === "plan_limit";
+
 /**
  * The message the UI shows for an error, in the active language. The API stays English, so English
  * shows its message as is; other languages map its error codes to translated messages, and anything
@@ -38,6 +51,7 @@ export const errorText = (error: unknown, t: Translate): string => {
   if (error.status === 429) return t("errors.tooManyRequests");
   if (error.status === 403 && /sign-up is restricted/i.test(error.message)) return t("errors.signUpRestricted");
   if (error.status === 403 && /sign-up is closed/i.test(error.message)) return t("errors.signUpClosed");
+  if (error.code === "plan_limit" && error.limit) return t(planLimitKeys[error.limit]);
   const key = byCode[error.code] ?? byCode[error.code.toUpperCase()];
   if (key) return t(key);
   if (error.status === 403 && /verify your email/i.test(error.message)) return t("errors.emailNotVerified");

@@ -1,7 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
-import { NotFound } from "../api/errors";
+import { NotFound, type PlanLimit } from "../api/errors";
 import { previewTokens } from "../db/schema";
+import { Billing, requireBranches } from "./billing";
 import { type Database, Db } from "./db";
 import { Workspace } from "./workspace";
 
@@ -48,13 +49,16 @@ export class PreviewTokens extends Context.Service<
       }>
     >;
     /** Creates a token and returns its value, the only time it is ever shown: only a hash is stored. */
-    readonly create: (input: CreatePreviewToken) => Effect.Effect<{
-      readonly id: string;
-      readonly name: string;
-      readonly token: string;
-      readonly createdAt: string;
-      readonly lastUsedAt: null;
-    }>;
+    readonly create: (input: CreatePreviewToken) => Effect.Effect<
+      {
+        readonly id: string;
+        readonly name: string;
+        readonly token: string;
+        readonly createdAt: string;
+        readonly lastUsedAt: null;
+      },
+      PlanLimit
+    >;
     readonly revoke: (id: string) => Effect.Effect<void, NotFound>;
   }
 >()("kladde/PreviewTokens") {
@@ -62,6 +66,7 @@ export class PreviewTokens extends Context.Service<
     PreviewTokens,
     Effect.gen(function* () {
       const db = yield* Db;
+      const billing = yield* Billing;
       const workspace = yield* Workspace;
       const inWorkspace = eq(previewTokens.organizationId, workspace.id);
 
@@ -80,6 +85,7 @@ export class PreviewTokens extends Context.Service<
         );
 
       const create = Effect.fn("PreviewTokens.create")(function* (input: CreatePreviewToken) {
+        yield* requireBranches(billing, workspace.id, "preview_tokens");
         const bytes = crypto.getRandomValues(new Uint8Array(32));
         const token =
           prefix +

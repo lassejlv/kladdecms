@@ -15,4 +15,13 @@ interface Env {
   DB_REGION?: string;
   /** Postgres only, optional: a Hyperdrive config with query caching on, used for public reads. */
   DB_CACHED?: Hyperdrive;
+  /** Cloud instance billing: a Polar organization access token. Billing and plan limits are off until it is set. */
+  POLAR_ACCESS_TOKEN?: string;
+  /** The whsec_ secret of the Polar webhook endpoint pointing at /api/v1/billing/webhook. */
+  POLAR_WEBHOOK_SECRET?: string;
+  /** "sandbox" talks to sandbox-api.polar.sh; anything else to api.polar.sh. */
+  POLAR_SERVER?: string;
+  /** Polar product ids of kladde Pro, monthly and yearly (wrangler.jsonc vars). */
+  POLAR_PRODUCT_PRO_MONTHLY?: string;
+  POLAR_PRODUCT_PRO_YEARLY?: string;
 }

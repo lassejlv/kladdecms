@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 import { Hono } from "hono";
-import { CustomDomains, MAX_CUSTOM_DOMAINS_PER_WORKSPACE } from "../../services/custom-domains";
+import { CustomDomains } from "../../services/custom-domains";
 import { customDomainsConfig } from "../../services/hostnames";
 import { NotFound, toErrorResponse } from "../errors";
 import { type AppEnv, handler } from "../handler";
@@ -17,8 +17,10 @@ export const customDomainRoutes = new Hono<AppEnv>()
   .get(
     "/",
     handler({}, () =>
-      CustomDomains.use((domains) => domains.list).pipe(
-        Effect.map((data) => ({ data, limit: MAX_CUSTOM_DOMAINS_PER_WORKSPACE })),
+      CustomDomains.use((domains) =>
+        Effect.all([domains.list, domains.limit], { concurrency: 2 }).pipe(
+          Effect.map(([data, limit]) => ({ data, limit })),
+        ),
       ),
     ),
   )

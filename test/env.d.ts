@@ -21,6 +21,8 @@ declare global {
       HEADERS_DB: D1Database;
       FREEZE_DB: D1Database;
       SESSIONS_DB: D1Database;
+      BILLING_DB: D1Database;
+      BILLING_SELF_DB: D1Database;
     }
   }
 }

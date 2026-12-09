@@ -535,3 +535,21 @@ export const verification = pgTable(
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
+
+export const workspacePlan = pgTable("workspace_plan", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  plan: text("plan").notNull(),
+  interval: text("interval"),
+  status: text("status").notNull(),
+  subscriptionId: text("subscription_id"),
+  customerId: text("customer_id"),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true, precision: 3, mode: "date" }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  syncedAt: timestamp("synced_at", { withTimezone: true, precision: 3, mode: "date" }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3, mode: "date" })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});

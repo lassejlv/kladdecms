@@ -12,13 +12,14 @@ import {
 } from "../lib/api";
 import { cn } from "../lib/cn";
 import { entryTitle, type FormValues, titleField, toEntryData, toFormValues } from "../lib/entry";
-import { errorText, issueText, translatedIssues } from "../lib/errors";
+import { errorText, isPlanLimit, issueText, translatedIssues } from "../lib/errors";
 import { formatDateTime, relativeTime, slugify, timeAgo } from "../lib/text";
 import { CommitRowBody, commitRowClass } from "./history";
 import { ChevronRightIcon, HistoryIcon, MoreHorizontalIcon, TrashIcon } from "./icons";
 import { MarkdownField } from "./markdown-field";
 import { MediaField } from "./media";
 import { BarTitle, PageBar } from "./page-bar";
+import { UpgradePrompt } from "./plan";
 import { SaveStateLine, type StatusLine } from "./save-state";
 import { StatusBadge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -76,6 +77,7 @@ export function EntryEditor({
   const [failed, setFailed] = useState(false);
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [limited, setLimited] = useState(false);
   const [pending, setPending] = useState<"save" | "publish" | "update" | "unpublish" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [files, setFiles] = useState(media);
@@ -108,6 +110,7 @@ export function EntryEditor({
     setFormError(
       fieldIssue ? t("editor.fixFields") : error instanceof ApiError ? errorText(error, t) : t("editor.saveOffline"),
     );
+    setLimited(isPlanLimit(error));
     setFailed(true);
   };
 
@@ -322,6 +325,7 @@ export function EntryEditor({
                 {formError}
               </p>
             ) : null}
+            {formError && limited ? <UpgradePrompt /> : null}
             {fields.length === 0 ? (
               <p className="m-0 text-fg-muted">
                 {t("editor.noFields")}{" "}

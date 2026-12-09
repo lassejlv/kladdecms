@@ -202,6 +202,38 @@ export interface Session {
   readonly user: AdminUser & { readonly isInstanceAdmin?: boolean };
   readonly workspaces: ReadonlyArray<Workspace>;
   readonly activeWorkspaceId: string | null;
+  /** The active workspace's plan on the cloud instance; null when no plan applies (self-hosted, exempt). */
+  readonly plan?: "free" | "pro" | null;
+  /** Billing runs on this instance (cloud with Polar configured). */
+  readonly billing?: boolean;
+}
+
+export type Currency = "usd" | "eur" | "dkk";
+export type BillingInterval = "month" | "year";
+
+/** Settings → Plan & billing. */
+export interface Billing {
+  readonly enabled: boolean;
+  readonly billed: boolean;
+  readonly exempt: boolean;
+  readonly plan: "free" | "pro";
+  readonly limits: {
+    readonly entries: number | null;
+    readonly storageBytes: number;
+    readonly customDomains: number;
+    readonly branches: boolean;
+  };
+  readonly usage: { readonly entries: number; readonly storageBytes: number };
+  readonly subscription: {
+    readonly interval: BillingInterval | null;
+    readonly status: string;
+    readonly currentPeriodEnd: string | null;
+    readonly cancelAtPeriodEnd: boolean;
+  } | null;
+  readonly canManage: boolean;
+  /** Suggested from the visitor's country: DK → dkk, EU/EEA → eur, else usd. */
+  readonly currency: Currency;
+  readonly prices: Record<Currency, Record<BillingInterval, number>>;
 }
 
 /** An MCP client (AI assistant) the user authorised for the active workspace. */
@@ -243,12 +275,16 @@ export interface Issue {
 }
 
 /** A non-2xx API response, carrying the API's error code and per-field issues. */
+export type PlanLimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens";
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
     readonly issues: ReadonlyArray<Issue> = [],
+    /** plan_limit only: which limit the action hit. */
+    readonly limit?: PlanLimitKind,
   ) {
     super(message);
   }
@@ -286,7 +322,7 @@ export async function request<T>(path: string, init: Init = {}): Promise<T> {
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
   if (response.status === 204) return undefined as T;
-  type ErrorShape = { code?: string; message?: string; issues?: ReadonlyArray<Issue> };
+  type ErrorShape = { code?: string; message?: string; issues?: ReadonlyArray<Issue>; limit?: PlanLimitKind };
   const body = (await response.json().catch(() => null)) as ({ error?: ErrorShape } & ErrorShape) | null;
   if (!response.ok) {
     const error = body?.error ?? body;
@@ -295,6 +331,7 @@ export async function request<T>(path: string, init: Init = {}): Promise<T> {
       error?.code ?? "internal",
       error?.message ?? "Something went wrong",
       error?.issues ?? [],
+      error?.limit,
     );
   }
   return body as T;
@@ -373,6 +410,10 @@ export const api = {
   createPreviewToken: (name: string) =>
     request<PreviewToken & { readonly token: string }>(`${admin}/preview-tokens`, { method: "POST", body: { name } }),
   revokePreviewToken: (id: string) => request<void>(`${admin}/preview-tokens/${enc(id)}`, { method: "DELETE" }),
+  billing: () => request<Billing>(`${admin}/billing`),
+  billingCheckout: (interval: BillingInterval, currency: Currency) =>
+    request<{ url: string }>(`${admin}/billing/checkout`, { method: "POST", body: { interval, currency } }),
+  billingPortal: () => request<{ url: string }>(`${admin}/billing/portal`, { method: "POST" }),
   workspaceSettings: () => request<WorkspaceSettings>(`${admin}/workspace`),
   setVersionControl: (versionControl: boolean) =>
     request<WorkspaceSettings>(`${admin}/workspace`, { method: "PATCH", body: { versionControl } }),

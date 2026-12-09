@@ -1,13 +1,13 @@
 import { and, count, eq, lt, ne, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { Conflict, NotFound, ValidationFailed } from "../api/errors";
+import { Conflict, NotFound, PlanLimit, ValidationFailed } from "../api/errors";
 import { customDomains, type DnsRecord, organization } from "../db/schema";
+import { Billing, billingEnabled, entitlementFor, planLimitMessage } from "./billing";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
 import { Workspace } from "./workspace";
 
 /** Custom domains a workspace may connect. One for now; pricing tiers can raise it later. */
-export const MAX_CUSTOM_DOMAINS_PER_WORKSPACE = 1;
 
 /** Hosts that are ours (and every subdomain of them), so no workspace can claim them. */
 const RESERVED_DOMAINS = ["kladdecms.com", "workers.dev", "cloudflare.com", "localhost"];
@@ -214,6 +214,36 @@ export const refreshDue = (env: Env) =>
     return due.length;
   });
 
+/**
+ * After a downgrade a custom domain keeps serving until the paid period (plus grace) is over; then the
+ * Cron Trigger detaches it from Cloudflare and deletes the row. Content and the workspace stay as they are.
+ */
+export const detachLapsed = (env: Env) =>
+  Effect.gen(function* () {
+    if (!billingEnabled(env)) return 0;
+    const db = yield* Db;
+    const hostnames = yield* Hostnames;
+    const rows = yield* Effect.orDie(db.run((d) => d.select().from(customDomains).limit(200)));
+    const workspaceIds = [...new Set(rows.map((row) => row.organizationId))];
+    const lapsed = new Set<string>();
+    for (const id of workspaceIds) {
+      const { limits } = yield* Effect.orDie(db.run((d) => entitlementFor(env, d, id)));
+      if (limits.customDomains === 0) lapsed.add(id);
+    }
+    const doomed = rows.filter((row) => lapsed.has(row.organizationId));
+    yield* Effect.forEach(
+      doomed,
+      (row) =>
+        Effect.gen(function* () {
+          if (row.cloudflareId) yield* Effect.orDie(hostnames.remove(row.cloudflareId));
+          yield* Effect.orDie(db.run((d) => d.delete(customDomains).where(eq(customDomains.id, row.id))));
+          forgetHost(row.hostname);
+        }),
+      { concurrency: 5, discard: true },
+    );
+    return doomed.length;
+  });
+
 const validation = (message: string) => new ValidationFailed({ message, issues: [{ path: "body.hostname", message }] });
 
 /** The active workspace's custom domains: add, list, refresh from Cloudflare, remove. */
@@ -221,7 +251,9 @@ export class CustomDomains extends Context.Service<
   CustomDomains,
   {
     readonly list: Effect.Effect<ReadonlyArray<CustomDomain>>;
-    readonly add: (hostname: string) => Effect.Effect<CustomDomain, ValidationFailed | Conflict>;
+    /** How many custom domains the workspace's plan allows. */
+    readonly limit: Effect.Effect<number>;
+    readonly add: (hostname: string) => Effect.Effect<CustomDomain, ValidationFailed | Conflict | PlanLimit>;
     readonly refresh: (id: string) => Effect.Effect<CustomDomain, NotFound>;
     readonly remove: (id: string) => Effect.Effect<void, NotFound>;
   }
@@ -231,6 +263,7 @@ export class CustomDomains extends Context.Service<
       CustomDomains,
       Effect.gen(function* () {
         const db = yield* Db;
+        const billing = yield* Billing;
         const hostnames = yield* Hostnames;
         const workspace = yield* Workspace;
         const target = customDomainsConfig(env)?.target ?? "";
@@ -251,14 +284,19 @@ export class CustomDomains extends Context.Service<
           db.run((d) => d.select().from(customDomains).where(inWorkspace).orderBy(customDomains.createdAt)),
         ).pipe(Effect.map((rows) => rows.map(toCustomDomain)));
 
+        const limit = billing.entitlement(workspace.id).pipe(Effect.map(({ limits }) => limits.customDomains));
+
         const add = Effect.fn("CustomDomains.add")(function* (input: string) {
           const checked = normalizeHostname(input, appHost);
           if ("error" in checked) return yield* validation(checked.error);
           const { hostname } = checked;
+          const allowed = yield* limit;
+          if (allowed === 0)
+            return yield* new PlanLimit({ limit: "custom_domains", message: planLimitMessage.customDomains });
           const [{ total } = { total: 0 }] = yield* Effect.orDie(
             db.run((d) => d.select({ total: count() }).from(customDomains).where(inWorkspace)),
           );
-          if (total >= MAX_CUSTOM_DOMAINS_PER_WORKSPACE) {
+          if (total >= allowed) {
             return yield* new Conflict({
               message: "This workspace already has a custom domain. Remove it before you add another.",
             });
@@ -320,7 +358,7 @@ export class CustomDomains extends Context.Service<
           forgetHost(row.hostname);
         });
 
-        return CustomDomains.of({ list, add, refresh, remove });
+        return CustomDomains.of({ list, limit, add, refresh, remove });
       }),
     );
 }

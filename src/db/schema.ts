@@ -39,4 +39,5 @@ export const {
   session,
   user,
   verification,
+  workspacePlan,
 } = tables;

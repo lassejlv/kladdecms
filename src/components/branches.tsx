@@ -3,9 +3,10 @@ import { type FormEvent, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { ApiError, api, type Branch, type BranchSummary } from "../lib/api";
 import { cn } from "../lib/cn";
-import { errorText } from "../lib/errors";
+import { errorText, isPlanLimit } from "../lib/errors";
 import { OpenRequestDialog } from "./change-requests";
 import { BranchIcon, CheckIcon, ChevronUpDownIcon, PlusIcon, PullRequestIcon, TrashIcon } from "./icons";
+import { ProBadge, UpgradePrompt, usePlan } from "./plan";
 import { Button, buttonClass } from "./ui/button";
 import { ConfirmDialog, Dialog } from "./ui/dialog";
 import { Field, Input } from "./ui/field";
@@ -33,6 +34,7 @@ export function BranchSwitcher({
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const changes = branches.find((branch) => branch.id === current?.id)?.changes ?? 0;
+  const free = usePlan() === "free";
 
   return (
     <>
@@ -71,7 +73,8 @@ export function BranchSwitcher({
         <MenuSeparator />
         <MenuItem onClick={() => setCreating(true)}>
           <PlusIcon />
-          {t("branch.new")}
+          <span className="min-w-0 flex-1 truncate">{t("branch.new")}</span>
+          {free ? <ProBadge /> : null}
         </MenuItem>
         {current ? (
           <MenuItem danger onClick={() => setDeleting(true)}>
@@ -99,12 +102,15 @@ function NewBranchDialog({
   const switchTo = useSwitchBranch();
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>();
+  const [limited, setLimited] = useState(false);
   const [pending, setPending] = useState(false);
+  const free = usePlan() === "free";
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     setPending(true);
     setError(undefined);
+    setLimited(false);
     try {
       const branch = await api.createBranch(name.trim());
       await switchTo(branch.name);
@@ -112,6 +118,7 @@ function NewBranchDialog({
       onOpenChange(false);
     } catch (cause) {
       setError(cause instanceof ApiError ? errorText(cause, t) : t("branch.createFailed"));
+      setLimited(isPlanLimit(cause));
     } finally {
       setPending(false);
     }
@@ -121,14 +128,23 @@ function NewBranchDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("branch.newTitle")}
+      title={
+        free ? (
+          <span className="inline-flex items-center gap-2">
+            {t("branch.newTitle")}
+            <ProBadge />
+          </span>
+        ) : (
+          t("branch.newTitle")
+        )
+      }
       description={t("branch.newBody")}
       footer={
         <>
           <Button variant="ghost-muted" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" loading={pending} disabled={!name.trim()} onClick={() => void submit()}>
+          <Button variant="primary" loading={pending} disabled={free || !name.trim()} onClick={() => void submit()}>
             {t("branch.create")}
           </Button>
         </>
@@ -148,6 +164,8 @@ function NewBranchDialog({
             className="font-mono"
           />
         </Field>
+        {free && !limited ? <UpgradePrompt message={t("billing.limit.branches")} /> : null}
+        {limited ? <UpgradePrompt /> : null}
       </form>
     </Dialog>
   );

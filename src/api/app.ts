@@ -8,6 +8,7 @@ import { internalErrorBody, NotFound, ReadOnly, toErrorResponse } from "./errors
 import type { AppEnv } from "./handler";
 import { account } from "./routes/account";
 import { admin } from "./routes/admin";
+import { billingRoutes, billingWebhook } from "./routes/billing";
 import { customDomainRoutes } from "./routes/custom-domains";
 import { delivery } from "./routes/delivery";
 import { publicApi } from "./routes/public";
@@ -44,6 +45,8 @@ const api = new Hono<AppEnv>()
   .use("/auth/jwks", mcpCors)
   .on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env).handler(c.req.raw))
   .route("/v1/admin/custom-domains", customDomainRoutes)
+  .route("/v1/admin/billing", billingRoutes)
+  .route("/v1/billing", billingWebhook)
   .route("/v1/admin", admin)
   .route("/v1", account)
   .route("/v1/w/:workspace", publicApi);

@@ -21,6 +21,7 @@ import { contentLayer } from "../api/handler";
 import { organization } from "../db/schema";
 import { Slug } from "../domain/fields";
 import { createAuth, McpScope, mcpResource, WORKSPACE_CLAIM } from "../services/auth";
+import { Billing } from "../services/billing";
 import { Branches, CreateBranch, findBranch } from "../services/branches";
 import { ChangeRequests, OpenChangeRequest } from "../services/change-requests";
 import { Collections, CreateCollection, UpdateCollection } from "../services/collections";
@@ -41,7 +42,7 @@ const json = (value: unknown): CallToolResult => ({
   structuredContent: value as Record<string, unknown>,
 });
 
-const toolError = (error: ApiError): CallToolResult => {
+export const toolError = (error: ApiError): CallToolResult => {
   const { body } = toErrorResponse(error);
   const issues = body.error.issues?.map((issue) => `\n- ${issue.path}: ${issue.message}`).join("") ?? "";
   return {
@@ -91,7 +92,7 @@ const buildServer = (env: Env, workspaceId: string, userId: string, versionContr
     }).pipe(
       Effect.map(json),
       Effect.catch((error: ApiError) => Effect.succeed(toolError(error))),
-      Effect.provide(Layer.mergeAll(Db.layer(env), Storage.layer(env))),
+      Effect.provide(Layer.mergeAll(Storage.layer(env), Billing.layer(env)).pipe(Layer.provideMerge(Db.layer(env)))),
       Effect.runPromise,
     );
   /** A write tool's run: refused during read-only maintenance, before it reaches the database. */

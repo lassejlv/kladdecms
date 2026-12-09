@@ -33,6 +33,15 @@ export class UnsupportedType extends Schema.TaggedError<UnsupportedType>()("Unsu
   message: Schema.String,
 }) {}
 
+/** What a plan limit caps; the admin shows an upgrade prompt for it. */
+export type LimitKind = "entries" | "storage" | "custom_domains" | "branches" | "preview_tokens";
+
+/** The workspace's plan doesn't allow this. Nothing is deleted: reads and edits keep working, adding doesn't. */
+export class PlanLimit extends Schema.TaggedError<PlanLimit>()("PlanLimit", {
+  message: Schema.String,
+  limit: Schema.Literals(["entries", "storage", "custom_domains", "branches", "preview_tokens"]),
+}) {}
+
 /** The instance is in read-only maintenance (MAINTENANCE_READONLY): reads work, writes come back later. */
 export class ReadOnly extends Schema.TaggedError<ReadOnly>()("ReadOnly", {
   message: Schema.String,
@@ -65,6 +74,7 @@ export type ApiError =
   | ValidationFailed
   | TooLarge
   | QuotaExceeded
+  | PlanLimit
   | UnsupportedType
   | ReadOnly;
 
@@ -95,6 +105,7 @@ const errorCodes = {
   ValidationFailed: [400, "validation_failed"],
   TooLarge: [413, "too_large"],
   QuotaExceeded: [413, "quota_exceeded"],
+  PlanLimit: [402, "plan_limit"],
   UnsupportedType: [415, "unsupported_type"],
   ReadOnly: [503, "read_only"],
 } as const satisfies Record<ApiError["_tag"], readonly [number, string]>;
@@ -104,6 +115,8 @@ export interface ErrorBody {
     readonly code: string;
     readonly message: string;
     readonly issues?: ReadonlyArray<{ readonly path: string; readonly message: string }>;
+    /** plan_limit only: which limit was hit. */
+    readonly limit?: LimitKind;
     /** The X-Kladde-RequestId of the response, for support questions. */
     readonly requestId?: string;
   };
@@ -117,6 +130,7 @@ export const toErrorResponse = (error: ApiError, requestId = currentRequest()?.i
       code,
       message: error.message,
       ...(error._tag === "ValidationFailed" ? { issues: error.issues } : {}),
+      ...(error._tag === "PlanLimit" ? { limit: error.limit } : {}),
       ...(requestId ? { requestId } : {}),
     },
   };

@@ -4,6 +4,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { organization } from "../db/schema";
 import { Auth } from "../services/auth";
+import { Billing } from "../services/billing";
 import { Branches, findBranch } from "../services/branches";
 import { ChangeRequests } from "../services/change-requests";
 import { Collections } from "../services/collections";
@@ -61,7 +62,8 @@ export type ServicesFor<A extends Access> = A extends "member" | "workspace"
       | CustomDomains
       | Auth
       | Storage
-  : Auth | Storage;
+      | Billing
+  : Auth | Storage | Billing;
 
 /**
  * Request-wide services: Db from the D1 binding, Auth from the request headers, Storage from the R2 binding,
@@ -71,6 +73,7 @@ const requestLayer = (env: Env, headers: Headers) =>
   Layer.mergeAll(
     Auth.layer(env, headers),
     Storage.layer(env),
+    Billing.layer(env),
     Layer.succeed(RequestContext, { id: currentRequest()?.id }),
   ).pipe(Layer.provideMerge(Db.layer(env)));
 
@@ -242,9 +245,10 @@ export const handler =
         | CustomDomains
         | Auth
         | Storage
+        | Billing
       >;
       const result = yield* workspace === undefined
-        ? (run as Effect.Effect<Out, ApiError, Auth | Storage>)
+        ? (run as Effect.Effect<Out, ApiError, Auth | Storage | Billing>)
         : run.pipe(Effect.provide(workspaceLayer(c.env, workspace)));
       if (result instanceof Response) return result;
       if (spec.cacheControl) c.header("Cache-Control", preview ? "private, no-store" : spec.cacheControl);
