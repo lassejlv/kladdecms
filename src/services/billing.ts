@@ -152,13 +152,17 @@ export class Billing extends Context.Service<
               Effect.tap((value) => Effect.sync(() => known.set(workspaceId, value))),
             );
         };
+        const logged = (error: unknown) => {
+          console.error(error instanceof Error ? error.message : error);
+          return error;
+        };
         const checkout = (input: CheckoutInput) =>
-          Effect.tryPromise(() => createCheckout(env, input)).pipe(
+          Effect.tryPromise({ try: () => createCheckout(env, input), catch: logged }).pipe(
             Effect.orDie,
             Effect.map(({ url }) => ({ url })),
           );
         const portal = (workspaceId: string, customerId: string | null) =>
-          Effect.tryPromise(() => createPortalSession(env, { workspaceId, customerId })).pipe(
+          Effect.tryPromise({ try: () => createPortalSession(env, { workspaceId, customerId }), catch: logged }).pipe(
             Effect.orDie,
             Effect.map(({ customer_portal_url }) => ({ url: customer_portal_url })),
           );
@@ -249,7 +253,8 @@ export class PolarError extends Error {
     readonly status: number,
     detail: string,
   ) {
-    super(`Polar answered ${status}: ${detail.slice(0, 300)}`);
+    // Polar's validation errors echo the input; keep email addresses out of the logs.
+    super(`Polar answered ${status}: ${detail.replace(/[^\s"'<>@]+@[^\s"'<>@]+/g, "[email]").slice(0, 500)}`);
   }
 }
 
@@ -281,20 +286,30 @@ export interface CheckoutInput {
   readonly ip: string | null;
 }
 
-export const createCheckout = (env: Env, input: CheckoutInput) => {
+/**
+ * The prefilled email is a convenience: when Polar rejects the session (422, e.g. an address it won't
+ * accept), the checkout is created again without it and the buyer types one in.
+ */
+export const createCheckout = async (env: Env, input: CheckoutInput) => {
   const products = proProducts(env);
   const app = new URL(env.BETTER_AUTH_URL).origin;
   const other: BillingInterval = input.interval === "month" ? "year" : "month";
-  return polarPost<{ url: string }>(env, "/v1/checkouts/", {
+  const session = {
     products: [products[input.interval], products[other]],
     currency: input.currency,
     external_customer_id: input.workspaceId,
-    customer_email: input.email,
     ...(input.ip ? { customer_ip_address: input.ip } : {}),
     metadata: { workspace_id: input.workspaceId },
     success_url: `${app}/settings?tab=billing&checkout=success`,
     return_url: `${app}/settings?tab=billing`,
-  });
+  };
+  try {
+    return await polarPost<{ url: string }>(env, "/v1/checkouts/", { ...session, customer_email: input.email });
+  } catch (error) {
+    if (!(error instanceof PolarError) || error.status !== 422) throw error;
+    console.warn(`${error.message}; retrying the checkout without the prefilled email`);
+    return polarPost<{ url: string }>(env, "/v1/checkouts/", session);
+  }
 };
 
 /** A one-hour customer portal link: invoices, payment method, plan switch and cancel. */
