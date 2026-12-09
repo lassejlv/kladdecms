@@ -13,13 +13,13 @@ Billing runs when **both** are true:
 Otherwise there are no plans, no Polar calls and no limits beyond the instance's own config (`MEDIA_QUOTA_MB`, one
 custom domain). Self-hosted instances never call Polar, even with Polar settings present.
 
-| Setting                     | Where                 | What                                                                    |
-| --------------------------- | --------------------- | ----------------------------------------------------------------------- |
-| `POLAR_ACCESS_TOKEN`        | Worker secret         | Organization access token: `checkouts:write`, `customer_sessions:write` |
-| `POLAR_WEBHOOK_SECRET`      | Worker secret         | The `whsec_…` secret of the webhook endpoint                            |
+| Setting                     | Where                      | What                                                                    |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| `POLAR_ACCESS_TOKEN`        | Worker secret              | Organization access token: `checkouts:write`, `customer_sessions:write` |
+| `POLAR_WEBHOOK_SECRET`      | Worker secret              | The `whsec_…` secret of the webhook endpoint                            |
 | `POLAR_PRODUCT_PRO_MONTHLY` | `wrangler.prod.jsonc` vars | Product id of kladde Pro, monthly                                       |
 | `POLAR_PRODUCT_PRO_YEARLY`  | `wrangler.prod.jsonc` vars | Product id of kladde Pro, yearly                                        |
-| `POLAR_SERVER`              | var (optional)        | `sandbox` talks to sandbox-api.polar.sh; unset is production            |
+| `POLAR_SERVER`              | var (optional)             | `sandbox` talks to sandbox-api.polar.sh; unset is production            |
 
 ## Plans
 

@@ -123,14 +123,14 @@ Every user, admins included, gets a personal workspace (a Better Auth organizati
 
 Mail (verification, password reset) goes out through Cloudflare Email Sending (the `EMAIL` `send_email` binding) from `MAIL_FROM`. The zone needs Email Sending onboarded; the `cf-bounce` MX/SPF/DKIM and `_dmarc` records come from that. Set `MAIL_TRANSPORT=capture` (local dev, tests) to keep mail in memory instead.
 
-| Var                 | Default                     |                                                                              |
-| ------------------- | --------------------------- | ---------------------------------------------------------------------------- |
-| `IS_CLOUD_INSTANCE` | unset (self-hosted)         | Optional Worker secret; `true` opens sign-up and requires email verification |
-| `MAIL_FROM`         | unset (mail off)            | Sender address, must be on an onboarded domain; needs the `EMAIL` binding    |
-| `MAIL_TRANSPORT`    | `cloudflare`                | `capture` keeps mail in memory                                               |
-| `BETTER_AUTH_URL`   | the request's origin        | Base URL for auth, cookies and email links                                   |
-| `TRUSTED_ORIGINS`   | none                        | Extra origins Better Auth accepts                                            |
-| `CF_SAAS_TOKEN`     | unset                       | Optional Worker secret; turns on custom domains in cloud mode                |
+| Var                 | Default              |                                                                              |
+| ------------------- | -------------------- | ---------------------------------------------------------------------------- |
+| `IS_CLOUD_INSTANCE` | unset (self-hosted)  | Optional Worker secret; `true` opens sign-up and requires email verification |
+| `MAIL_FROM`         | unset (mail off)     | Sender address, must be on an onboarded domain; needs the `EMAIL` binding    |
+| `MAIL_TRANSPORT`    | `cloudflare`         | `capture` keeps mail in memory                                               |
+| `BETTER_AUTH_URL`   | the request's origin | Base URL for auth, cookies and email links                                   |
+| `TRUSTED_ORIGINS`   | none                 | Extra origins Better Auth accepts                                            |
+| `CF_SAAS_TOKEN`     | unset                | Optional Worker secret; turns on custom domains in cloud mode                |
 
 ## Custom domains (cloud)
 
