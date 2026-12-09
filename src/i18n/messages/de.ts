@@ -695,6 +695,8 @@ export const de: Dictionary = {
   "billing.vatNote": "Preise zzgl. MwSt. Polar, unser Wiederverkäufer, schlägt sie beim Checkout auf, wo sie anfällt.",
   "billing.feature.entries": "{count} Einträge",
   "billing.feature.storage": "{size} Medienspeicher",
+  "billing.requests": "API-Anfragen diesen Monat",
+  "billing.feature.requests": "{count} API-Anfragen pro Monat",
   "billing.feature.domain": "Eine eigene Domain für die Content-API",
   "billing.feature.versionControl": "Branches, Änderungsanfragen und Vorschau-Tokens",
   "billing.limit.entries":

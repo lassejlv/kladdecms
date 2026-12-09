@@ -127,6 +127,12 @@ export function BillingSettings({ justPaid }: { readonly justPaid: boolean }) {
               limit={billing.limits.storageBytes}
               format={(value) => formatBytes(value, locale)}
             />
+            <Meter
+              label={t("billing.requests")}
+              used={billing.usage.requests}
+              limit={billing.limits.requests}
+              format={(value) => number.format(value)}
+            />
           </div>
         </div>
         {!billing.canManage ? <p className="m-0 text-fg-subtle text-xs">{t("billing.ownersOnly")}</p> : null}
@@ -171,6 +177,7 @@ export function BillingSettings({ justPaid }: { readonly justPaid: boolean }) {
               {[
                 t("billing.feature.entries", { count: number.format(pro.entries ?? 0) }),
                 t("billing.feature.storage", { size: formatBytes(pro.storageBytes, locale) }),
+                t("billing.feature.requests", { count: number.format(pro.requests ?? 0) }),
                 t("billing.feature.domain"),
                 t("billing.feature.versionControl"),
               ].map((feature) => (

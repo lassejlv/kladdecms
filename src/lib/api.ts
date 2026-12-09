@@ -222,8 +222,9 @@ export interface Billing {
     readonly storageBytes: number;
     readonly customDomains: number;
     readonly branches: boolean;
+    readonly requests: number | null;
   };
-  readonly usage: { readonly entries: number; readonly storageBytes: number };
+  readonly usage: { readonly entries: number; readonly storageBytes: number; readonly requests: number };
   readonly subscription: {
     readonly interval: BillingInterval | null;
     readonly status: string;

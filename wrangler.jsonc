@@ -36,6 +36,9 @@
     "POLAR_PRODUCT_PRO_MONTHLY": "44b8829d-da82-4b84-9ae8-b6f135150435",
     "POLAR_PRODUCT_PRO_YEARLY": "af2b44d3-c06f-478b-81a5-9e0a5a823b26"
   },
+  // Public content API requests per workspace and month (docs/billing.md).
+  "durable_objects": { "bindings": [{ "name": "REQUEST_COUNTER", "class_name": "RequestCounter" }] },
+  "migrations": [{ "tag": "v1-request-counter", "new_sqlite_classes": ["RequestCounter"] }],
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
   "hyperdrive": [

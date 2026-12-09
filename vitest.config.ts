@@ -50,6 +50,7 @@ export default defineConfig(async () => {
             SESSIONS_DB: "kladdecms-test-sessions",
             BILLING_DB: "kladdecms-test-billing",
             BILLING_SELF_DB: "kladdecms-test-billing-self",
+            REQUEST_DB: "kladdecms-test-requests",
           },
         },
       }),

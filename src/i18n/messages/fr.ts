@@ -680,7 +680,8 @@ export const fr: Dictionary = {
   "billing.storage": "Stockage des médias",
   "billing.usageOf": "{used} sur {limit}",
   "billing.usedUnlimited": "{used}, sans limite",
-  "billing.freeIncludes": "1 000 entrées, 500 Mo de médias, l’API publique et MCP, et l’historique avec restauration.",
+  "billing.freeIncludes":
+    "1 000 entrées, 500 Mo de médias, 5 000 requêtes API par mois, MCP et l’historique avec restauration.",
   "billing.exempt": "Cet espace de travail appartient à l’administrateur de l’instance.",
   "billing.ownersOnly": "Seuls les propriétaires de l’espace de travail peuvent changer d’offre.",
   "billing.unavailable": "La facturation n’est pas configurée sur cette instance.",
@@ -696,6 +697,8 @@ export const fr: Dictionary = {
   "billing.vatNote": "Prix hors TVA. Polar, notre revendeur, l’ajoute au paiement lorsqu’elle s’applique.",
   "billing.feature.entries": "{count} entrées",
   "billing.feature.storage": "{size} de stockage des médias",
+  "billing.requests": "Requêtes API ce mois-ci",
+  "billing.feature.requests": "{count} requêtes API par mois",
   "billing.feature.domain": "Un domaine personnalisé pour l’API de contenu",
   "billing.feature.versionControl": "Branches, demandes de modification et jetons d’aperçu",
   "billing.limit.entries":

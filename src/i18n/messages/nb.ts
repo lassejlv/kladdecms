@@ -680,6 +680,8 @@ export const nb: Dictionary = {
   "billing.vatNote": "Prisene er uten mva. Polar, vår forhandler, legger den til ved betaling der den gjelder.",
   "billing.feature.entries": "{count} oppføringer",
   "billing.feature.storage": "{size} medielagring",
+  "billing.requests": "API-kall denne måneden",
+  "billing.feature.requests": "{count} API-kall i måneden",
   "billing.feature.domain": "Et eget domene for innholds-API-et",
   "billing.feature.versionControl": "Brancher, endringsforslag og forhåndsvisningstokener",
   "billing.limit.entries":
