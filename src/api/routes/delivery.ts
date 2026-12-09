@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import { type Context, Hono } from "hono";
 import { Media, type MediaItem } from "../../services/media";
 import { kladdeHeaders, noteMediaRead } from "../../services/request-context";
+import { bytesSent, type MediaOwner, mediaEgressLimit, recordMediaEgress } from "../../services/request-limits";
 import { edgeCache, Storage } from "../../services/storage";
 import { type AppEnv, handler } from "../handler";
 
@@ -63,7 +64,7 @@ const cacheKeyOf = (request: Request) => {
 
 /** Reads the object from R2 (honouring Range and conditional headers) and fills the edge cache on the way out. */
 const fromBucket = handler(
-  { access: "workspace", params: Schema.Struct({ id: Schema.String, filename: Schema.String }) },
+  { access: "workspace", uncounted: true, params: Schema.Struct({ id: Schema.String, filename: Schema.String }) },
   ({ params, request }) =>
     Effect.gen(function* () {
       const item = yield* Media.use((media) => media.object(params.id));
@@ -111,6 +112,16 @@ const fromBucket = handler(
  */
 export const serveMedia = async (c: Context<AppEnv>) => {
   noteMediaRead();
+  const host = c.get("hostWorkspace");
+  const owner: MediaOwner = host ? { id: host.id } : { slug: c.req.param("workspace") ?? "" };
+  const limited = mediaEgressLimit(c.env, owner);
+  if (limited) return limited;
+  const response = await deliver(c);
+  recordMediaEgress(c.env, owner, bytesSent(response));
+  return response;
+};
+
+const deliver = async (c: Context<AppEnv>) => {
   const conditional = new Headers();
   for (const name of ["range", "if-none-match", "if-modified-since"]) {
     const value = c.req.header(name);

@@ -156,6 +156,8 @@ interface RouteSpec<A extends Access, Params, Query, Body> {
   readonly body?: Schema.Decoder<Body>;
   readonly status?: 200 | 201;
   readonly cacheControl?: string;
+  /** A workspace route outside the public content API (media files): not counted as an API request. */
+  readonly uncounted?: boolean;
 }
 
 interface RouteInput<Params, Query, Body> {
@@ -205,7 +207,8 @@ export const handler =
           ? (c.get("hostWorkspace") ?? (yield* workspaceBySlug(workspaceSlug)))
           : undefined;
       // Public content API requests count towards the workspace's monthly limit (cloud billing only).
-      const limited = access === "workspace" && scope ? requestLimit(c.env, scope.id) : undefined;
+      const limited =
+        access === "workspace" && scope && spec.uncounted !== true ? requestLimit(c.env, scope.id) : undefined;
       if (limited) return limited;
       // History, branches and change requests exist only while the workspace has version control on.
       const branchRef = ref !== undefined && ref !== "main";

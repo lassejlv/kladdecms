@@ -694,6 +694,8 @@ export const nl: Dictionary = {
   "billing.feature.storage": "{size} mediaopslag",
   "billing.requests": "API-verzoeken deze maand",
   "billing.feature.requests": "{count} API-verzoeken per maand",
+  "billing.mediaEgress": "Mediabandbreedte deze maand",
+  "billing.feature.mediaEgress": "{size} mediabandbreedte per maand",
   "billing.feature.domain": "Een eigen domein voor de content-API",
   "billing.feature.versionControl": "Branches, wijzigingsverzoeken en previewtokens",
   "billing.limit.entries":

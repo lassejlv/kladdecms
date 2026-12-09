@@ -658,7 +658,8 @@ export const en = {
   "billing.storage": "Media storage",
   "billing.usageOf": "{used} of {limit}",
   "billing.usedUnlimited": "{used}, no limit",
-  "billing.freeIncludes": "1,000 entries, 500 MB of media, 5,000 API requests a month, MCP, and history with restore.",
+  "billing.freeIncludes":
+    "1,000 entries, 500 MB of media, 5 GB of media bandwidth and 5,000 API requests a month, MCP, and history with restore.",
   "billing.exempt": "This workspace belongs to the instance admin.",
   "billing.ownersOnly": "Only workspace owners can change the plan.",
   "billing.unavailable": "Billing isn't set up on this instance.",
@@ -676,6 +677,8 @@ export const en = {
   "billing.feature.storage": "{size} of media storage",
   "billing.requests": "API requests this month",
   "billing.feature.requests": "{count} API requests a month",
+  "billing.mediaEgress": "Media bandwidth this month",
+  "billing.feature.mediaEgress": "{size} of media bandwidth a month",
   "billing.feature.domain": "A custom domain for the content API",
   "billing.feature.versionControl": "Branches, change requests and preview tokens",
   "billing.limit.entries": "This workspace has reached its plan's entry limit. Existing entries can still be edited.",

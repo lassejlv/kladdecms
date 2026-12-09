@@ -687,6 +687,8 @@ export const nb: Dictionary = {
   "billing.feature.storage": "{size} medielagring",
   "billing.requests": "API-kall denne måneden",
   "billing.feature.requests": "{count} API-kall i måneden",
+  "billing.mediaEgress": "Mediebåndbredde denne måneden",
+  "billing.feature.mediaEgress": "{size} mediebåndbredde i måneden",
   "billing.feature.domain": "Et eget domene for innholds-API-et",
   "billing.feature.versionControl": "Brancher, endringsforslag og forhåndsvisningstokener",
   "billing.limit.entries":

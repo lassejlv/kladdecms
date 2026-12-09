@@ -702,6 +702,8 @@ export const de: Dictionary = {
   "billing.feature.storage": "{size} Medienspeicher",
   "billing.requests": "API-Anfragen diesen Monat",
   "billing.feature.requests": "{count} API-Anfragen pro Monat",
+  "billing.mediaEgress": "Medien-Bandbreite diesen Monat",
+  "billing.feature.mediaEgress": "{size} Medien-Bandbreite pro Monat",
   "billing.feature.domain": "Eine eigene Domain für die Content-API",
   "billing.feature.versionControl": "Branches, Änderungsanfragen und Vorschau-Tokens",
   "billing.limit.entries":

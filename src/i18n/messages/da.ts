@@ -666,7 +666,8 @@ export const da: Dictionary = {
   "billing.storage": "Medieplads",
   "billing.usageOf": "{used} af {limit}",
   "billing.usedUnlimited": "{used}, ingen grænse",
-  "billing.freeIncludes": "1.000 poster, 500 MB medier, 5.000 API-kald om måneden, MCP samt historik med gendannelse.",
+  "billing.freeIncludes":
+    "1.000 poster, 500 MB medier, 5 GB mediebåndbredde og 5.000 API-kald om måneden, MCP samt historik med gendannelse.",
   "billing.exempt": "Dette arbejdsområde tilhører instansens administrator.",
   "billing.ownersOnly": "Kun ejere af arbejdsområdet kan ændre abonnementet.",
   "billing.unavailable": "Betaling er ikke sat op på denne instans.",
@@ -684,6 +685,8 @@ export const da: Dictionary = {
   "billing.feature.storage": "{size} medieplads",
   "billing.requests": "API-kald denne måned",
   "billing.feature.requests": "{count} API-kald om måneden",
+  "billing.mediaEgress": "Mediebåndbredde denne måned",
+  "billing.feature.mediaEgress": "{size} mediebåndbredde om måneden",
   "billing.feature.domain": "Et eget domæne til indholds-API'en",
   "billing.feature.versionControl": "Branches, ændringsforslag og preview-tokens",
   "billing.limit.entries":
