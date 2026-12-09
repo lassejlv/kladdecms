@@ -46,6 +46,14 @@ export class Mailer extends Context.Service<
       }),
     );
 
+  /** No EMAIL binding or MAIL_FROM (a Deploy to Cloudflare instance): logs that the mail was not sent. */
+  static readonly disabled = Layer.succeed(
+    Mailer,
+    Mailer.of({
+      send: (mail) => Effect.logWarning("Mail is off (no EMAIL binding or MAIL_FROM), not sent", mail.subject),
+    }),
+  );
+
   /** Keeps mail in `outbox` instead of sending it. */
   static readonly capture = (outbox: Array<Mail>) =>
     Layer.succeed(

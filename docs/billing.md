@@ -17,8 +17,8 @@ custom domain). Self-hosted instances never call Polar, even with Polar settings
 | --------------------------- | --------------------- | ----------------------------------------------------------------------- |
 | `POLAR_ACCESS_TOKEN`        | Worker secret         | Organization access token: `checkouts:write`, `customer_sessions:write` |
 | `POLAR_WEBHOOK_SECRET`      | Worker secret         | The `whsec_…` secret of the webhook endpoint                            |
-| `POLAR_PRODUCT_PRO_MONTHLY` | `wrangler.jsonc` vars | Product id of kladde Pro, monthly                                       |
-| `POLAR_PRODUCT_PRO_YEARLY`  | `wrangler.jsonc` vars | Product id of kladde Pro, yearly                                        |
+| `POLAR_PRODUCT_PRO_MONTHLY` | `wrangler.prod.jsonc` vars | Product id of kladde Pro, monthly                                       |
+| `POLAR_PRODUCT_PRO_YEARLY`  | `wrangler.prod.jsonc` vars | Product id of kladde Pro, yearly                                        |
 | `POLAR_SERVER`              | var (optional)        | `sandbox` talks to sandbox-api.polar.sh; unset is production            |
 
 ## Plans

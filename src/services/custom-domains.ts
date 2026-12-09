@@ -5,6 +5,7 @@ import { customDomains, type DnsRecord, organization } from "../db/schema";
 import { Billing, billingEnabled, entitlementFor, planLimitMessage } from "./billing";
 import { type Database, Db } from "./db";
 import { type CloudflareHostname, customDomainsConfig, Hostnames } from "./hostnames";
+import { instanceUrl } from "./instance";
 import { Workspace } from "./workspace";
 
 /** Custom domains a workspace may connect. One for now; pricing tiers can raise it later. */
@@ -267,7 +268,7 @@ export class CustomDomains extends Context.Service<
         const hostnames = yield* Hostnames;
         const workspace = yield* Workspace;
         const target = customDomainsConfig(env)?.target ?? "";
-        const appHost = URL.canParse(env.BETTER_AUTH_URL) ? new URL(env.BETTER_AUTH_URL).hostname : undefined;
+        const appHost = URL.canParse(instanceUrl(env)) ? new URL(instanceUrl(env)).hostname : undefined;
         const inWorkspace = eq(customDomains.organizationId, workspace.id);
         const services = Layer.mergeAll(Layer.succeed(Db, db), Layer.succeed(Hostnames, hostnames));
 

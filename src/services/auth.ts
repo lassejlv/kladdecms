@@ -13,6 +13,7 @@ import * as schema from "../db/schema";
 import { isLocale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
 import { Db, requestDatabase } from "./db";
+import { instanceUrl, trustedOrigins } from "./instance";
 import { capturedMail, type Mail, Mailer, resetPasswordMail, verifyEmailMail } from "./mailer";
 import { ensurePersonalWorkspace, isMember, listWorkspaces } from "./workspaces";
 
@@ -23,7 +24,7 @@ export const McpScope = { read: "content:read", write: "content:write" } as cons
 export const WORKSPACE_CLAIM = "https://kladdecms.com/workspace";
 
 /** The MCP endpoint's resource identifier (RFC 8707 / RFC 9728): the URL MCP clients connect to. */
-export const mcpResource = (env: Env) => new URL("/mcp", env.BETTER_AUTH_URL).href;
+export const mcpResource = (env: Env) => new URL("/mcp", instanceUrl(env)).href;
 
 const isIpLiteral = (hostname: string) => /^\[.*\]$/.test(hostname) || /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
 
@@ -48,7 +49,11 @@ export const isCloudInstance = (env: Env) => env.IS_CLOUD_INSTANCE?.trim().toLow
 const isAdminEmail = (env: Env, email: string) => email.trim().toLowerCase() === env.ADMIN_EMAIL.trim().toLowerCase();
 
 const mailerLayer = (env: Env) =>
-  env.MAIL_TRANSPORT === "capture" ? Mailer.capture(capturedMail) : Mailer.cloudflare(env.EMAIL, env.MAIL_FROM);
+  env.MAIL_TRANSPORT === "capture"
+    ? Mailer.capture(capturedMail)
+    : env.EMAIL && env.MAIL_FROM
+      ? Mailer.cloudflare(env.EMAIL, env.MAIL_FROM)
+      : Mailer.disabled;
 
 const sendMail = (env: Env, mail: Mail) =>
   Effect.runPromise(
@@ -66,10 +71,8 @@ const build = (env: Env) => {
   const db = requestDatabase(env);
   const cloud = isCloudInstance(env);
   return betterAuth({
-    baseURL: env.BETTER_AUTH_URL,
-    trustedOrigins: env.TRUSTED_ORIGINS.split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean),
+    baseURL: instanceUrl(env),
+    trustedOrigins: trustedOrigins(env),
     secret: env.BETTER_AUTH_SECRET,
     basePath: "/api/auth",
     disabledPaths: ["/token"],
@@ -183,18 +186,24 @@ const build = (env: Env) => {
 
 export type AuthInstance = ReturnType<typeof build>;
 
-const instances = new WeakMap<Env, AuthInstance>();
+const instances = new WeakMap<Env, Map<string, AuthInstance>>();
 
 /**
  * Better Auth for users (email + password) with one personal workspace each (organization plugin).
  * Self-hosted: only ADMIN_EMAIL can sign up, once. Cloud: anyone can, after verifying their email.
- * One instance per isolate and env.
+ * One instance per isolate, env and instance URL (which follows the request's origin without BETTER_AUTH_URL).
  */
 export const createAuth = (env: Env): AuthInstance => {
-  let auth = instances.get(env);
+  let byUrl = instances.get(env);
+  if (!byUrl) {
+    byUrl = new Map();
+    instances.set(env, byUrl);
+  }
+  const url = instanceUrl(env);
+  let auth = byUrl.get(url);
   if (!auth) {
     auth = build(env);
-    instances.set(env, auth);
+    byUrl.set(url, auth);
   }
   return auth;
 };

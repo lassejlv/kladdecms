@@ -36,11 +36,14 @@ export class RequestCounter extends DurableObject<Env> {
   }
 }
 
-const counter = (env: Env, workspaceId: string) => env.REQUEST_COUNTER.get(env.REQUEST_COUNTER.idFromName(workspaceId));
+const counter = (namespace: NonNullable<Env["REQUEST_COUNTER"]>, workspaceId: string) =>
+  namespace.get(namespace.idFromName(workspaceId));
 
 /** This month's public API requests for a workspace (for the usage bar). */
 export const requestCount = (env: Env, workspaceId: string, now = Date.now()) =>
-  billingEnabled(env) && env.REQUEST_COUNTER ? counter(env, workspaceId).count(monthOf(now)) : Promise.resolve(0);
+  billingEnabled(env) && env.REQUEST_COUNTER
+    ? counter(env.REQUEST_COUNTER, workspaceId).count(monthOf(now))
+    : Promise.resolve(0);
 
 const TTL_MS = 60_000;
 /** Workspaces this isolate knows are over their limit, until a re-check. Read on the hot path: memory only. */
@@ -76,9 +79,15 @@ const limitFor = async (env: Env, workspaceId: string, now: number) => {
   return value;
 };
 
-const record = async (env: Env, workspaceId: string, month: string, now: number) => {
+const record = async (
+  env: Env,
+  namespace: NonNullable<Env["REQUEST_COUNTER"]>,
+  workspaceId: string,
+  month: string,
+  now: number,
+) => {
   const [count, { limit, free }] = await Promise.all([
-    counter(env, workspaceId).hit(month),
+    counter(namespace, workspaceId).hit(month),
     limitFor(env, workspaceId, now),
   ]);
   if (limit !== null && count >= limit) over.set(workspaceId, { month, until: now + TTL_MS, limit, free });
@@ -95,7 +104,8 @@ const monthName = (time: number) =>
  * from its own next count, and re-checks a minute later.
  */
 export const requestLimit = (env: Env, workspaceId: string, now = Date.now()): Response | undefined => {
-  if (!billingEnabled(env) || !env.REQUEST_COUNTER) return undefined;
+  const namespace = env.REQUEST_COUNTER;
+  if (!billingEnabled(env) || !namespace) return undefined;
   const month = monthOf(now);
   const known = over.get(workspaceId);
   if (known && known.month === month && known.until > now) {
@@ -110,7 +120,7 @@ export const requestLimit = (env: Env, workspaceId: string, now = Date.now()): R
       },
     );
   }
-  const counting = record(env, workspaceId, month, now)
+  const counting = record(env, namespace, workspaceId, month, now)
     .catch((error) => console.error("Request count failed", error))
     .finally(() => pending.delete(counting));
   pending.add(counting);
