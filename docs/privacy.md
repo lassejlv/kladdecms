@@ -48,14 +48,14 @@ its email or its deleted workspace's id afterwards.
 
 ## What lingers, and for how long
 
-| Where                                             | What                                                | How long                                                                 |
-| ------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------ |
-| Neon (production Postgres) point-in-time history  | Every row as it was                                 | 1 day (`history_retention_seconds` 86400 on `kladdecms-prod`)            |
-| Neon backup branches made before a migration      | A copy of the database at that moment               | Until the branch is deleted; deploys delete theirs within 7 days         |
-| `account_deletion`                                | User id, email, language, workspace ids             | Until the job finishes (minutes; longer only while a step keeps failing) |
-| Polar (merchant of record)                        | Customer, orders, invoices, tax records             | As Polar's own retention and tax law require; not deleted by us          |
-| Cloudflare Workers logs                           | Request lines (request id, path, status), no bodies | Cloudflare's Workers Logs retention                                      |
-| Cloudflare Email Sending                          | Delivery records of mails sent to the address       | Cloudflare's retention                                                   |
-| Old D1 databases `kladdecms-weur` and `kladdecms` | Copies from before the move to Neon (9 Dec 2026)    | Until they are deleted                                                   |
+| Where                                            | What                                                | How long                                                                 |
+| ------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| Neon (production Postgres) point-in-time history | Every row as it was                                 | 1 day (`history_retention_seconds` 86400 on `kladdecms-prod`)            |
+| Neon backup branches made before a migration     | A copy of the database at that moment               | Until the branch is deleted; deploys delete theirs within 7 days         |
+| `account_deletion`                               | User id, email, language, workspace ids             | Until the job finishes (minutes; longer only while a step keeps failing) |
+| Polar (merchant of record)                       | Customer, orders, invoices, tax records             | As Polar's own retention and tax law require; not deleted by us          |
+| Cloudflare Workers logs                          | Request lines (request id, path, status), no bodies | Cloudflare's Workers Logs retention                                      |
+| Cloudflare Email Sending                         | Delivery records of mails sent to the address       | Cloudflare's retention                                                   |
 
-The confirmation mail says backups can hold a copy for up to 7 more days.
+The confirmation mail says backups can hold a copy for up to 7 more days. The D1 databases production used before
+the move to Neon (`kladdecms-weur` and `kladdecms`) were deleted on 9 Dec 2026.
