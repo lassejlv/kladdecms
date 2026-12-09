@@ -462,7 +462,7 @@ export const nl: Dictionary = {
   "domain.refresh": "Vernieuwen",
   "domain.remove": "Verwijderen",
   "domain.contentApi": "Content-API",
-  "domain.contentApiHelp": "Dezelfde gepubliceerde items als de publieke API van je werkruimte.",
+  "domain.contentApiHelp": "Dezelfde gepubliceerde items als de publieke API van het project.",
   "domain.dnsRecord": "DNS-record",
   "domain.dnsKeep": "Laat dit record staan bij je DNS-provider. Zonder dit record gaat het domein offline.",
   "domain.dnsAdd":

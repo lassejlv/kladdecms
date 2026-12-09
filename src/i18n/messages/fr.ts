@@ -474,7 +474,7 @@ export const fr: Dictionary = {
   "domain.refresh": "Actualiser",
   "domain.remove": "Retirer",
   "domain.contentApi": "API de contenu",
-  "domain.contentApiHelp": "Les mêmes entrées publiées que l’API publique de votre espace de travail.",
+  "domain.contentApiHelp": "Les mêmes entrées publiées que l’API publique du projet.",
   "domain.dnsRecord": "Enregistrement DNS",
   "domain.dnsKeep": "Conservez cet enregistrement chez votre fournisseur DNS. Sans lui, le domaine est hors ligne.",
   "domain.dnsAdd":

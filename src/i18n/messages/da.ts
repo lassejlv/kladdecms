@@ -457,7 +457,7 @@ export const da: Dictionary = {
   "domain.refresh": "Opdatér",
   "domain.remove": "Fjern",
   "domain.contentApi": "Indholds-API",
-  "domain.contentApiHelp": "De samme udgivne poster som arbejdsområdets offentlige API.",
+  "domain.contentApiHelp": "De samme udgivne poster som projektets offentlige API.",
   "domain.dnsRecord": "DNS-post",
   "domain.dnsKeep": "Behold posten hos din DNS-udbyder. Fjerner du den, går domænet offline.",
   "domain.dnsAdd": "Tilføj posten hos din DNS-udbyder. Ligger domænet hos Cloudflare, så sæt posten til DNS only.",

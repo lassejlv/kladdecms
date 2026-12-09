@@ -457,7 +457,7 @@ export const sv: Dictionary = {
   "domain.refresh": "Uppdatera",
   "domain.remove": "Ta bort",
   "domain.contentApi": "Innehålls-API",
-  "domain.contentApiHelp": "Samma publicerade poster som arbetsytans publika API.",
+  "domain.contentApiHelp": "Samma publicerade poster som projektets publika API.",
   "domain.dnsRecord": "DNS-post",
   "domain.dnsKeep": "Behåll posten hos din DNS-leverantör. Tar du bort den går domänen offline.",
   "domain.dnsAdd":

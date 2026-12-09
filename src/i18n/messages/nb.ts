@@ -459,7 +459,7 @@ export const nb: Dictionary = {
   "domain.refresh": "Oppdater",
   "domain.remove": "Fjern",
   "domain.contentApi": "Innholds-API",
-  "domain.contentApiHelp": "De samme publiserte oppføringene som arbeidsområdets offentlige API.",
+  "domain.contentApiHelp": "De samme publiserte oppføringene som prosjektets offentlige API.",
   "domain.dnsRecord": "DNS-oppføring",
   "domain.dnsKeep": "Behold oppføringen hos DNS-leverandøren. Fjerner du den, går domenet offline.",
   "domain.dnsAdd":

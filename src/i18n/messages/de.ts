@@ -470,7 +470,7 @@ export const de: Dictionary = {
   "domain.refresh": "Aktualisieren",
   "domain.remove": "Entfernen",
   "domain.contentApi": "Inhalts-API",
-  "domain.contentApiHelp": "Dieselben veröffentlichten Einträge wie in der öffentlichen API deines Arbeitsbereichs.",
+  "domain.contentApiHelp": "Dieselben veröffentlichten Einträge wie in der öffentlichen API des Projekts.",
   "domain.dnsRecord": "DNS-Eintrag",
   "domain.dnsKeep": "Behalte diesen Eintrag bei deinem DNS-Anbieter. Ohne ihn ist die Domain offline.",
   "domain.dnsAdd":

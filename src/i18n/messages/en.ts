@@ -452,7 +452,7 @@ export const en = {
   "domain.refresh": "Refresh",
   "domain.remove": "Remove",
   "domain.contentApi": "Content API",
-  "domain.contentApiHelp": "The same published entries as your workspace's public API.",
+  "domain.contentApiHelp": "The same published entries as the project's public API.",
   "domain.dnsRecord": "DNS record",
   "domain.dnsKeep": "Keep this record at your DNS provider. Removing it takes the domain offline.",
   "domain.dnsAdd": "Add this record at your DNS provider. If the domain is on Cloudflare, set the record to DNS only.",

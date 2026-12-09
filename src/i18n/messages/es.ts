@@ -469,7 +469,7 @@ export const es: Dictionary = {
   "domain.refresh": "Actualizar",
   "domain.remove": "Quitar",
   "domain.contentApi": "API de contenido",
-  "domain.contentApiHelp": "Las mismas entradas publicadas que la API pública de tu espacio de trabajo.",
+  "domain.contentApiHelp": "Las mismas entradas publicadas que la API pública del proyecto.",
   "domain.dnsRecord": "Registro DNS",
   "domain.dnsKeep": "Mantén este registro en tu proveedor de DNS. Si lo quitas, el dominio deja de funcionar.",
   "domain.dnsAdd":
