@@ -65,6 +65,8 @@ export interface MediaUsage {
   readonly status: "draft" | "published";
   readonly collection: string;
   readonly collectionName: string;
+  /** The entry's project, so the admin can open it there. */
+  readonly projectId: string;
   readonly fields: ReadonlyArray<string>;
 }
 
@@ -294,6 +296,7 @@ export class Media extends Context.Service<
                 data: entries.data,
                 collection: collections.slug,
                 collectionName: collections.name,
+                projectId: collections.projectId,
                 fields: collections.fields,
               })
               .from(entries)
@@ -316,6 +319,7 @@ export class Media extends Context.Service<
                   status: row.status,
                   collection: row.collection,
                   collectionName: row.collectionName,
+                  projectId: row.projectId,
                   fields: row.fields
                     .filter((field) => field.type === "media" && row.data[field.name] === id)
                     .map((field) => field.name),

@@ -223,9 +223,15 @@ describe("media", () => {
         status: "published",
         collection: "posts",
         collectionName: "Posts",
+        projectId: (await json(await alice.request(`${admin}/projects`))).current.id,
         fields: ["cover"],
       },
     ]);
+    // Files remember the project they were uploaded in; the library can filter on it.
+    expect(cover.projectId).toBe(detail.usage[0].projectId);
+    const inProject = await json(await alice.request(`${admin}/media?projectId=${cover.projectId}`));
+    expect(inProject.data.map((item: { id: string }) => item.id)).toContain(cover.id);
+    expect((await json(await alice.request(`${admin}/media?projectId=elsewhere`))).data).toEqual([]);
     expect((await alice.request(`${admin}/media/${document.id}`, { method: "DELETE" })).status).toBe(204);
 
     expect((await alice.request(`${admin}/media/${cover.id}?force=true`, { method: "DELETE" })).status).toBe(204);
