@@ -5,6 +5,7 @@ import type { MessageKey, Translate } from "../i18n/translate";
 import { ApiError, api, type CustomDomain, type DnsRecord } from "../lib/api";
 import { errorText, issueText } from "../lib/errors";
 import { relativeTime } from "../lib/text";
+import { ProBadge, UpgradePrompt, usePlan } from "./plan";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
@@ -54,6 +55,7 @@ const message = (error: unknown, fallback: MessageKey, t: Translate) =>
 /** Settings → Custom domain: connect one subdomain to the workspace's public content API (cloud only). */
 export function CustomDomainSettings() {
   const { t } = useI18n();
+  const free = usePlan() === "free";
   const router = useRouter();
   const [domains, setLoaded] = useState<ReadonlyArray<CustomDomain> | null>(null);
   const [loadError, setLoadError] = useState<{ readonly error: unknown }>();
@@ -86,6 +88,21 @@ export function CustomDomainSettings() {
   if (loadError) return <p className="m-0 text-danger">{message(loadError.error, "domain.loadFailed", t)}</p>;
   if (!domains) return <div className="h-24 animate-pulse rounded-card bg-fill" aria-hidden="true" />;
   const [domain] = domains;
+  if (!domain && free) {
+    return (
+      <Section
+        title={
+          <span className="inline-flex items-center gap-2">
+            {t("domain.tab")}
+            <ProBadge />
+          </span>
+        }
+        description={t("domain.addLede")}
+      >
+        <UpgradePrompt message={t("billing.limit.customDomains")} />
+      </Section>
+    );
+  }
   return domain ? (
     <DomainDetails domain={domain} onChange={(next) => setDomains(next ? [next] : [])} />
   ) : (
@@ -93,7 +110,7 @@ export function CustomDomainSettings() {
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+function Section({ title, description, children }: { title: ReactNode; description?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-4">
       <div>

@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
 import { ApiError, api, type PreviewToken } from "../lib/api";
-import { errorText } from "../lib/errors";
+import { errorText, isPlanLimit } from "../lib/errors";
 import { relativeTime } from "../lib/text";
+import { UpgradePrompt } from "./plan";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
 import { Input } from "./ui/field";
@@ -23,6 +24,7 @@ export function PreviewTokens({
   const [name, setName] = useState("");
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [limited, setLimited] = useState(false);
   const [pending, setPending] = useState(false);
   const [revoking, setRevoking] = useState<PreviewToken | null>(null);
 
@@ -44,6 +46,7 @@ export function PreviewTokens({
       setName("");
     } catch (cause) {
       setError(cause instanceof ApiError ? errorText(cause, t) : t("preview.createFailed"));
+      setLimited(isPlanLimit(cause));
     } finally {
       setPending(false);
     }
@@ -81,6 +84,7 @@ export function PreviewTokens({
           {error}
         </p>
       ) : null}
+      {limited ? <UpgradePrompt /> : null}
       {created ? (
         <div className="flex flex-col gap-2">
           <p className="m-0 text-warning">{t("preview.copyNow")}</p>

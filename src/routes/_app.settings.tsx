@@ -1,10 +1,12 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { BillingSettings } from "../components/billing-settings";
 import { CustomDomainSettings } from "../components/custom-domain-settings";
 import { LanguagePicker } from "../components/language-picker";
 import { type McpClient, McpSettings, mcpClients } from "../components/mcp-settings";
 import { BarTitle, PageBar } from "../components/page-bar";
+import { ProBadge, usePlan } from "../components/plan";
 import { PreviewTokens } from "../components/preview-tokens";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/field";
@@ -16,11 +18,15 @@ import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { Route as AppRoute, usePublicApi, useVersionControl } from "./_app";
 
-type Tab = "account" | "workspace" | "api" | "mcp" | "domain";
+type Tab = "account" | "workspace" | "api" | "mcp" | "domain" | "billing";
 interface Search {
   readonly tab: Tab;
   readonly client?: McpClient;
+  /** Polar's checkout redirects back with checkout=success. */
+  readonly checkout?: "success";
 }
+
+const tabNames: ReadonlyArray<Tab> = ["account", "workspace", "api", "mcp", "domain", "billing"];
 
 const currentOrigin = createIsomorphicFn()
   .server(async () => new URL((await import("@tanstack/react-start/server")).getRequest().url).origin)
@@ -29,11 +35,9 @@ const currentOrigin = createIsomorphicFn()
 export const Route = createFileRoute("/_app/settings")({
   head: pageTitle("nav.settings"),
   validateSearch: (search: Record<string, unknown>): Search => ({
-    tab:
-      search.tab === "workspace" || search.tab === "api" || search.tab === "mcp" || search.tab === "domain"
-        ? search.tab
-        : "account",
+    tab: tabNames.includes(search.tab as Tab) ? (search.tab as Tab) : "account",
     ...(mcpClients.includes(search.client as McpClient) ? { client: search.client as McpClient } : {}),
+    ...(search.checkout === "success" ? { checkout: "success" as const } : {}),
   }),
   loaderDeps: ({ search }) => ({ tab: search.tab }),
   loader: async ({ deps }) => {
@@ -48,16 +52,20 @@ export const Route = createFileRoute("/_app/settings")({
 });
 
 function Settings() {
-  const { tab: requested } = Route.useSearch();
+  const { tab: requested, checkout } = Route.useSearch();
   const { cloud } = Route.useLoaderData();
+  const { session } = AppRoute.useLoaderData();
   const { t } = useI18n();
-  const tab = requested === "domain" && !cloud ? "account" : requested;
+  const owner = session.workspaces.find((workspace) => workspace.id === session.activeWorkspaceId)?.role === "owner";
+  const billing = session.billing === true && owner;
+  const tab = (requested === "domain" && !cloud) || (requested === "billing" && !billing) ? "account" : requested;
   const tabs: ReadonlyArray<readonly [Tab, string]> = [
     ["account", t("settings.account")],
     ["workspace", t("workspace.tab")],
     ["api", t("nav.publicApi")],
     ["mcp", t("mcp.tab")],
     ...(cloud ? ([["domain", t("domain.tab")]] as const) : []),
+    ...(billing ? ([["billing", t("billing.tab")]] as const) : []),
   ];
   return (
     <>
@@ -89,6 +97,8 @@ function Settings() {
             <PublicApi />
           ) : tab === "mcp" ? (
             <Assistants />
+          ) : tab === "billing" ? (
+            <BillingSettings justPaid={checkout === "success"} />
           ) : tab === "domain" ? (
             <CustomDomainSettings />
           ) : tab === "workspace" ? (
@@ -116,7 +126,7 @@ function Assistants() {
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ title, description, children }: { title: ReactNode; description?: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-4">
       <div>
@@ -242,6 +252,7 @@ function PublicApi() {
   const { origin } = Route.useLoaderData();
   const { t } = useI18n();
   const { base, appBase, domain } = usePublicApi(origin);
+  const free = usePlan() === "free";
   const example = collections[0]?.slug ?? "posts";
   const endpoints = [
     ["GET", "/entries?collection=:collection&limit=20&cursor=:cursor", t("api.listEndpoint")],
@@ -307,7 +318,19 @@ function PublicApi() {
         </pre>
       </Section>
       {versionControl ? (
-        <Section title={t("preview.title")} description={t("preview.description")}>
+        <Section
+          title={
+            free ? (
+              <span className="inline-flex items-center gap-2">
+                {t("preview.title")}
+                <ProBadge />
+              </span>
+            ) : (
+              t("preview.title")
+            )
+          }
+          description={t("preview.description")}
+        >
           <PreviewTokens base={base} copyLine={(value) => <CodeLine value={value} />} />
         </Section>
       ) : null}
