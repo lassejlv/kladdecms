@@ -574,3 +574,25 @@ export const customDomains = sqliteTable(
     index("custom_domains_status_checked_idx").on(t.status, t.checkedAt),
   ],
 );
+
+/**
+ * A workspace's paid plan on the cloud instance, kept in sync from Polar's subscription webhooks. No row
+ * means Free. Limits are read from here, never from Polar, so gated writes cost one primary-key read.
+ */
+export const workspacePlan = sqliteTable("workspace_plan", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  plan: text("plan", { enum: ["free", "pro"] }).notNull(),
+  interval: text("interval", { enum: ["month", "year"] }),
+  /** Polar's subscription status: active, trialing, past_due, canceled, unpaid, incomplete… */
+  status: text("status").notNull(),
+  subscriptionId: text("subscription_id"),
+  /** Polar's customer, for the customer portal (a buyer's email can already belong to another workspace's customer). */
+  customerId: text("customer_id"),
+  currentPeriodEnd: integer("current_period_end", { mode: "timestamp_ms" }),
+  cancelAtPeriodEnd: integer("cancel_at_period_end", { mode: "boolean" }).notNull().default(false),
+  /** The subscription's modified_at in the event that wrote this row; older or replayed events don't overwrite it. */
+  syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: updatedAt(),
+});

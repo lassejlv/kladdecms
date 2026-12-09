@@ -48,6 +48,8 @@ export default defineConfig(async () => {
             HEADERS_DB: "kladdecms-test-headers",
             FREEZE_DB: "kladdecms-test-freeze",
             SESSIONS_DB: "kladdecms-test-sessions",
+            BILLING_DB: "kladdecms-test-billing",
+            BILLING_SELF_DB: "kladdecms-test-billing-self",
           },
         },
       }),

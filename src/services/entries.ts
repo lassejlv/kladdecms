@@ -1,13 +1,14 @@
 import { and, count, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { Context, Effect, Layer, Schema } from "effect";
-import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
+import { Conflict, NotFound, type PlanLimit, ValidationFailed, validationFailed } from "../api/errors";
 import { dialect } from "../db/dialect";
 import { branchDocs, collections, commits, entries } from "../db/schema";
 import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
 import { entryDataSchema, type FieldDefinition, mediaIn, referencesIn, Slug } from "../domain/fields";
 import type { EntrySnapshot } from "../domain/history";
 import { kindOf } from "../domain/media";
+import { Billing, requireEntryRoom } from "./billing";
 import { Collections } from "./collections";
 import { Db } from "./db";
 import { History, Message, type Recording } from "./history";
@@ -93,7 +94,7 @@ export class Entries extends Context.Service<
     readonly create: (
       collection: string,
       input: CreateEntry,
-    ) => Effect.Effect<Entry, NotFound | Conflict | ValidationFailed>;
+    ) => Effect.Effect<Entry, NotFound | Conflict | ValidationFailed | PlanLimit>;
     readonly update: (id: string, input: UpdateEntry) => Effect.Effect<Entry, NotFound | Conflict | ValidationFailed>;
     readonly remove: (id: string) => Effect.Effect<void, NotFound>;
     readonly publish: (id: string) => Effect.Effect<Entry, NotFound>;
@@ -111,6 +112,7 @@ export class Entries extends Context.Service<
     Entries,
     Effect.gen(function* () {
       const db = yield* Db;
+      const billing = yield* Billing;
       const collectionsService = yield* Collections;
       const mediaService = yield* Media;
       const history = yield* History;
@@ -413,6 +415,7 @@ export class Entries extends Context.Service<
 
       const create = Effect.fn("Entries.create")(function* (slug: string, input: CreateEntry) {
         const collection = yield* collectionsService.get(slug);
+        yield* requireEntryRoom(billing, db, workspace.id);
         const data = yield* validateData(collection.fields, input.data);
         const id = crypto.randomUUID();
         const recordings = yield* history.record({
