@@ -181,15 +181,13 @@ export class Collections extends Context.Service<
           return toCollection({ id, organizationId: workspace.id, ...input, createdAt: now, updatedAt: now });
         }
         const [[row]] = yield* db
-          .run((d) =>
-            d.batch([
-              d
-                .insert(collections)
-                .values({ id, organizationId: workspace.id, ...input })
-                .returning(),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          )
+          .atomic((d) => [
+            d
+              .insert(collections)
+              .values({ id, organizationId: workspace.id, ...input })
+              .returning(),
+            ...recordings.map((recording) => recording(d)),
+          ])
           .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
         if (!row) return yield* Effect.die(new Error("Insert returned no row"));
         return toCollection(row);
@@ -217,16 +215,14 @@ export class Collections extends Context.Service<
           return { ...current, ...next, updatedAt: new Date().toISOString() };
         }
         const [[row]] = yield* orDie(
-          db.run((d) =>
-            d.batch([
-              d
-                .update(collections)
-                .set({ ...next, updatedAt: new Date() })
-                .where(and(inWorkspace, eq(collections.id, current.id)))
-                .returning(),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          ),
+          db.atomic((d) => [
+            d
+              .update(collections)
+              .set({ ...next, updatedAt: new Date() })
+              .where(and(inWorkspace, eq(collections.id, current.id)))
+              .returning(),
+            ...recordings.map((recording) => recording(d)),
+          ]),
         );
         if (!row) return yield* notFound(current.slug);
         return toCollection(row);
@@ -270,12 +266,10 @@ export class Collections extends Context.Service<
           after: snapshotOf(current),
         });
         yield* orDie(
-          db.run((d) =>
-            d.batch([
-              d.delete(collections).where(and(inWorkspace, eq(collections.id, current.id))),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          ),
+          db.atomic((d) => [
+            d.delete(collections).where(and(inWorkspace, eq(collections.id, current.id))),
+            ...recordings.map((recording) => recording(d)),
+          ]),
         );
       });
 

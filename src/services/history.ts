@@ -286,9 +286,7 @@ export class History extends Context.Service<
       const run = (recordings: ReadonlyArray<Recording>) => {
         const [first, ...rest] = recordings;
         return first
-          ? db
-              .run((d) => d.batch([first(d), ...rest.map((recording) => recording(d))]))
-              .pipe(Effect.orDie, Effect.asVoid)
+          ? db.atomic((d) => [first(d), ...rest.map((recording) => recording(d))]).pipe(Effect.orDie, Effect.asVoid)
           : Effect.void;
       };
 

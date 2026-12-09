@@ -2,6 +2,7 @@ import { and, count, desc, eq, getTableColumns, inArray, lt, or, type SQL, sql }
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, ValidationFailed, validationFailed } from "../api/errors";
+import { dialect } from "../db/dialect";
 import { branchDocs, collections, commits, entries } from "../db/schema";
 import { type Cursor, decodeCursor, toPage } from "../domain/cursor";
 import { entryDataSchema, type FieldDefinition, mediaIn, referencesIn, Slug } from "../domain/fields";
@@ -138,20 +139,18 @@ export class Entries extends Context.Service<
         recordings: ReadonlyArray<Recording>,
       ) =>
         db
-          .run((d) =>
-            d.batch([
-              d
-                .update(entries)
-                .set(values)
-                .where(and(inWorkspace, eq(entries.id, id))),
-              d
-                .select(entryColumns)
-                .from(entries)
-                .innerJoin(collections, eq(collections.id, entries.collectionId))
-                .where(and(inWorkspace, eq(entries.id, id))),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          )
+          .atomic((d) => [
+            d
+              .update(entries)
+              .set(values)
+              .where(and(inWorkspace, eq(entries.id, id))),
+            d
+              .select(entryColumns)
+              .from(entries)
+              .innerJoin(collections, eq(collections.id, entries.collectionId))
+              .where(and(inWorkspace, eq(entries.id, id))),
+            ...recordings.map((recording) => recording(d)),
+          ])
           .pipe(Effect.map(([, [row]]) => row));
 
       const branch = workspace.branch;
@@ -246,9 +245,7 @@ export class Entries extends Context.Service<
       /** The entry with this slug in a collection, as the branch sees it. */
       const findBySlug = (collectionId: string, slug: string) =>
         Effect.all([
-          overlay(
-            and(eq(branchDocs.collectionId, collectionId), sql`json_extract(${commits.snapshot}, '$.slug') = ${slug}`),
-          ),
+          overlay(and(eq(branchDocs.collectionId, collectionId), eq(dialect.jsonText(commits.snapshot, "slug"), slug))),
           selectEntries(and(eq(entries.collectionId, collectionId), eq(entries.slug, slug), notOverlaid)),
         ]).pipe(Effect.map(([own, [main]]) => own.find((row) => !row.deleted) ?? main));
 
@@ -445,15 +442,13 @@ export class Entries extends Context.Service<
           });
         }
         const [[row]] = yield* db
-          .run((d) =>
-            d.batch([
-              d
-                .insert(entries)
-                .values({ id, organizationId: workspace.id, collectionId: collection.id, slug: input.slug, data })
-                .returning(),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          )
+          .atomic((d) => [
+            d
+              .insert(entries)
+              .values({ id, organizationId: workspace.id, collectionId: collection.id, slug: input.slug, data })
+              .returning(),
+            ...recordings.map((recording) => recording(d)),
+          ])
           .pipe(Effect.catchTag("UniqueViolation", slugTaken(input.slug)));
         if (!row) return yield* Effect.die(new Error("Insert returned no row"));
         return toEntry({ ...row, collection: collection.slug });
@@ -542,15 +537,13 @@ export class Entries extends Context.Service<
         });
         if (branch) return yield* history.run(recordings);
         const [deleted] = yield* db
-          .run((d) =>
-            d.batch([
-              d
-                .delete(entries)
-                .where(and(inWorkspace, eq(entries.id, id)))
-                .returning({ id: entries.id }),
-              ...recordings.map((recording) => recording(d)),
-            ]),
-          )
+          .atomic((d) => [
+            d
+              .delete(entries)
+              .where(and(inWorkspace, eq(entries.id, id)))
+              .returning({ id: entries.id }),
+            ...recordings.map((recording) => recording(d)),
+          ])
           .pipe(Effect.orDie);
         if (deleted.length === 0) return yield* notFound(id);
       });
@@ -629,7 +622,7 @@ export class Entries extends Context.Service<
         getPublishedBySlug: (collection, slug) =>
           findPublished(
             and(eq(collections.slug, collection), eq(entries.slug, slug)),
-            sql`json_extract(${commits.snapshot}, '$.slug') = ${slug}`,
+            eq(dialect.jsonText(commits.snapshot, "slug"), slug),
             (row) => row.collection === collection,
             `"${slug}" in collection "${collection}"`,
           ),

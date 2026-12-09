@@ -1,5 +1,7 @@
+import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import { Context, Effect, Layer, Schema } from "effect";
+import { dialect } from "../db/dialect";
 import * as schema from "../db/schema";
 import { isDurableWrite, ReadOnlyMode } from "./maintenance";
 import { d1For, noteD1Meta, probeD1Region, readOnlyRequest } from "./request-context";
@@ -65,33 +67,42 @@ const observeRegion = (client: D1Client): D1Database =>
 export const createDb = (d1: D1Database) => drizzle(observeRegion(d1For(d1)), { schema });
 export type Database = ReturnType<typeof createDb>;
 
+type Statements = Readonly<[BatchItem<"sqlite">, ...Array<BatchItem<"sqlite">>]>;
+
+/**
+ * Runs statements as one atomic unit, in order, and returns each one's result: a D1 batch (rolled back
+ * whole when any statement fails). The statements are built from the handle `build` receives, so a
+ * dialect that needs a transaction handle can pass one.
+ */
+export const atomic = <T extends Statements>(db: Database, build: (d: Database) => T): Promise<BatchResponse<T>> =>
+  db.batch(build(db));
+
 /** A unique constraint rejected a write. */
 export class UniqueViolation extends Schema.TaggedError<UniqueViolation>()("UniqueViolation", {}) {}
-
-const isUniqueViolation = (error: unknown): boolean => {
-  for (let cause = error; cause instanceof Error; cause = cause.cause) {
-    if (cause.message.includes("UNIQUE constraint failed")) return true;
-  }
-  return false;
-};
 
 export class Db extends Context.Service<
   Db,
   {
     /** Runs a query. Unique violations fail with UniqueViolation; any other database error is a defect. */
     readonly run: <A>(query: (db: Database) => Promise<A>) => Effect.Effect<A, UniqueViolation>;
+    /** Runs statements atomically (see `atomic`), with the same error handling as `run`. */
+    readonly atomic: <T extends Statements>(
+      build: (d: Database) => T,
+    ) => Effect.Effect<BatchResponse<T>, UniqueViolation>;
   }
 >()("kladde/Db") {
   static readonly layer = (d1: D1Database) =>
     Layer.sync(Db, () => {
       const db = createDb(d1);
-      return Db.of({
-        run: (query) =>
-          Effect.tryPromise({ try: () => query(db), catch: (error) => error }).pipe(
-            Effect.catch((error) =>
-              isUniqueViolation(error) ? Effect.fail(new UniqueViolation()) : Effect.die(error),
-            ),
+      const run = <A>(query: (db: Database) => Promise<A>) =>
+        Effect.tryPromise({ try: () => query(db), catch: (error) => error }).pipe(
+          Effect.catch((error) =>
+            dialect.isUniqueViolation(error) ? Effect.fail(new UniqueViolation()) : Effect.die(error),
           ),
+        );
+      return Db.of({
+        run,
+        atomic: (build) => run((d) => atomic(d, build)),
       });
     });
 }

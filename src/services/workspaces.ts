@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { member, oauthConsent, organization } from "../db/schema";
-import type { Database } from "./db";
+import { atomic, type Database } from "./db";
 
 /** Lowercase ASCII slug from a display name: "Lasse Vestergaard" -> "lasse-vestergaard". */
 export const slugify = (name: string) =>
@@ -40,9 +40,9 @@ export const ensurePersonalWorkspace = async (
   const slug = taken.length === 0 ? base : `${base}-${randomSuffix()}`;
   const id = crypto.randomUUID();
   const now = new Date();
-  await db.batch([
-    db.insert(organization).values({ id, name, slug, createdAt: now }),
-    db
+  await atomic(db, (d) => [
+    d.insert(organization).values({ id, name, slug, createdAt: now }),
+    d
       .insert(member)
       .values({ id: crypto.randomUUID(), organizationId: id, userId: user.id, role: "owner", createdAt: now }),
   ]);

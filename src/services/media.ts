@@ -1,6 +1,7 @@
-import { and, count, desc, eq, inArray, lt, or, type SQL, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, or, type SQL, sum } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, QuotaExceeded, TooLarge, UnsupportedType, ValidationFailed } from "../api/errors";
+import { dialect } from "../db/dialect";
 import { collections, customDomains, entries, media, organization } from "../db/schema";
 import { decodeCursor, toPage } from "../domain/cursor";
 import type { FieldDefinition, MediaKind } from "../domain/fields";
@@ -227,7 +228,7 @@ export class Media extends Context.Service<
         const search = query.q?.trim();
         const filter = and(
           inWorkspace,
-          search ? sql`${media.filename} like ${`%${search.replace(/[\\%_]/g, "\\$&")}%`} escape '\\'` : undefined,
+          search ? dialect.containsInsensitive(media.filename, search) : undefined,
           query.kind ? inArray(media.mime, [...mediaTypes[query.kind]]) : undefined,
         );
         const after: SQL | undefined = cursor
@@ -284,7 +285,7 @@ export class Media extends Context.Service<
               .where(
                 and(
                   eq(entries.organizationId, workspace.id),
-                  sql`exists (select 1 from json_each(${collections.fields}) as f where json_extract(f.value, '$.type') = 'media' and json_extract(${entries.data}, '$.' || json_extract(f.value, '$.name')) = ${id})`,
+                  dialect.someFieldEquals(collections.fields, entries.data, "media", id),
                 ),
               ),
           )
@@ -414,22 +415,17 @@ export class Media extends Context.Service<
           });
         }
         yield* db
-          .run((d) =>
-            d.batch([
-              d.delete(media).where(and(inWorkspace, eq(media.id, id))),
-              ...used.map((entry) =>
-                d
-                  .update(entries)
-                  .set({
-                    data: sql`json_set(${entries.data}, ${sql.join(
-                      entry.fields.map((field) => sql`${`$.${field}`}, json('null')`),
-                      sql`, `,
-                    )})`,
-                  })
-                  .where(and(eq(entries.organizationId, workspace.id), eq(entries.id, entry.id))),
-              ),
-            ]),
-          )
+          .atomic((d) => [
+            d.delete(media).where(and(inWorkspace, eq(media.id, id))),
+            ...used.map((entry) =>
+              d
+                .update(entries)
+                .set({
+                  data: dialect.withNullKeys(entries.data, entry.fields),
+                })
+                .where(and(eq(entries.organizationId, workspace.id), eq(entries.id, entry.id))),
+            ),
+          ])
           .pipe(Effect.orDie);
         yield* Effect.promise(() =>
           Promise.all([
