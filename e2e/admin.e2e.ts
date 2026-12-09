@@ -243,6 +243,8 @@ test("a change request merges a branch, with a conflict on main resolved field b
   await expect(page.getByRole("heading", { name: "Autumn menu" })).toBeVisible();
 
   await page.getByRole("button", { name: "Switch to main" }).click();
+  // The switch reloads the layout under main; navigating before it lands remounts the editor mid-edit.
+  await expect(page.getByRole("status").filter({ hasText: "You're on autumn." })).toBeHidden();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("link", { name: /Blog posts/ })
