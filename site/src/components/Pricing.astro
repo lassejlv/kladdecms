@@ -1,7 +1,12 @@
 ---
 import CheckIcon from "../icons/check.svg";
 import { APP_URL } from "../lib/links";
-import { PRO_PRICES } from "../lib/pricing";
+import { PLANS, PRO_PRICES } from "../lib/pricing";
+
+const number = new Intl.NumberFormat("en-US");
+const size = (bytes: number) => (bytes >= 1024 ** 3 ? `${bytes / 1024 ** 3} GB` : `${bytes / 1024 ** 2} MB`);
+const free = PLANS.free;
+const pro = PLANS.pro;
 
 const plans = [
   {
@@ -9,7 +14,12 @@ const plans = [
     lede: "For trying kladde and small sites.",
     price: { usd: 0, eur: 0, dkk: 0 },
     yearly: null,
-    features: ["1,000 entries", "500 MB media storage", "5,000 API requests / month", "MCP, history and restore"],
+    features: [
+      `${number.format(free.entries ?? 0)} entries`,
+      `${size(free.storageBytes)} media storage`,
+      `${number.format(free.requests ?? 0)} API requests / month`,
+      "MCP, history and restore",
+    ],
     primary: false,
   },
   {
@@ -18,9 +28,9 @@ const plans = [
     price: { usd: PRO_PRICES.usd.month, eur: PRO_PRICES.eur.month, dkk: PRO_PRICES.dkk.month },
     yearly: { usd: PRO_PRICES.usd.year, eur: PRO_PRICES.eur.year, dkk: PRO_PRICES.dkk.year },
     features: [
-      "25,000 entries",
-      "25 GB media storage",
-      "500,000 API requests / month",
+      `${number.format(pro.entries ?? 0)} entries`,
+      `${size(pro.storageBytes)} media storage`,
+      `${number.format(pro.requests ?? 0)} API requests / month`,
       "A custom domain for the content API",
       "Branches, change requests and preview tokens",
     ],
