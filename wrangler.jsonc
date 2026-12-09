@@ -1,3 +1,5 @@
+// Production: app.kladdecms.com on Neon Postgres (kladdecms-prod, aws-eu-central-1) through Hyperdrive.
+// `bun run build` and `wrangler deploy` use this file; development and tests use wrangler.dev.jsonc (D1).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kladdecms",
@@ -24,20 +26,21 @@
     "CUSTOM_DOMAIN_TARGET": "customers.kladdecms.com",
     "MEDIA_MAX_FILE_MB": "25",
     "MEDIA_QUOTA_MB": "1024",
-    // X-Kladde-StorageRegion: the D1 primary's region (fallback when a query reports none) and the media bucket's location.
-    "D1_REGION": "WEUR",
+    "DB_DRIVER": "postgres",
+    // X-Kladde-StorageRegion: Hyperdrive reports no region, so the database's (Neon aws-eu-central-1, Frankfurt)
+    // and the media bucket's location.
+    "DB_REGION": "FRA",
     "R2_REGION": "WEUR"
   },
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
-  "d1_databases": [
-    {
-      // Moved to Western Europe on 2026-12-08 (LAS-437). The old ENAM database "kladdecms"
-      // (d841598d-35a6-4dd1-97fb-2963b01fe8d3) is kept untouched until Lasse deletes it.
-      "binding": "DB",
-      "database_name": "kladdecms-weur",
-      "database_id": "a2e9674b-3fd1-4a36-8734-f0e293fb061d",
-      "migrations_dir": "drizzle"
-    }
+  "hyperdrive": [
+    // kladdecms-prod with query caching off: the admin, auth and MCP read their own writes.
+    { "binding": "DB", "id": "bf1a47dd95184eaba509cd8f7f35ec0b" },
+    // kladdecms-prod-cached with caching on: public reads without a bookmark (public API, custom domains, media).
+    { "binding": "DB_CACHED", "id": "a522aca5cbc44e53ac02931a50b7ca28" }
   ]
+  // D1 until 2026-12-09 (LAS-442), kept untouched as a backup: "kladdecms-weur"
+  // (a2e9674b-3fd1-4a36-8734-f0e293fb061d), and before 2026-12-08 the ENAM "kladdecms"
+  // (d841598d-35a6-4dd1-97fb-2963b01fe8d3).
 }
