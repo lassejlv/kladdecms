@@ -58,6 +58,32 @@ const observeRegion = (client: D1Client): D1Database =>
 export const createDb = (d1: D1Database) => drizzle(observeRegion(d1For(d1)), { schema });
 export type Database = ReturnType<typeof createDb>;
 
+const databases = new WeakMap<D1Database | D1DatabaseSession, Database>();
+
+/**
+ * The database for code built once per isolate, like Better Auth: every use resolves the current
+ * request's D1 session, never the one of the request that happened to build it.
+ */
+export const requestDatabase = (d1: D1Database): Database => {
+  const current = () => {
+    const client = d1For(d1);
+    let database = databases.get(client);
+    if (!database) {
+      database = createDb(d1);
+      databases.set(client, database);
+    }
+    return database;
+  };
+  return new Proxy({} as Database, {
+    get(_, key) {
+      const database = current();
+      const value = Reflect.get(database, key, database);
+      return typeof value === "function" ? value.bind(database) : value;
+    },
+    has: (_, key) => Reflect.has(current(), key),
+  });
+};
+
 type Statements = Readonly<[BatchItem<"sqlite">, ...Array<BatchItem<"sqlite">>]>;
 
 /**
