@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Hono } from "hono";
+import { currencyForCountry, PRO_PRICES } from "../../domain/plans";
 import { Auth } from "../../services/auth";
 import { Billing } from "../../services/billing";
 import { type AppEnv, handler } from "../handler";
@@ -10,6 +11,15 @@ export const account = new Hono<AppEnv>()
     "/instance",
     handler({ access: "public" }, () => Auth.use((auth) => auth.instance)),
   )
+  /** Pro's prices and the visitor's currency (from their country), for the landing page's pricing section. */
+  .get("/pricing", (c) => {
+    const country = (c.req.raw as Request & { cf?: { country?: string } }).cf?.country;
+    return c.json({ currency: currencyForCountry(country), prices: PRO_PRICES }, 200, {
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "private, max-age=3600",
+      Vary: "Origin",
+    });
+  })
   .get(
     "/me",
     handler({ access: "user" }, () =>

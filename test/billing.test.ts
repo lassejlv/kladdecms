@@ -401,6 +401,18 @@ describe("cloud billing", () => {
   });
 });
 
+describe("pricing for the landing page", () => {
+  it("answers with Pro's prices and a currency from the visitor's country, readable cross-origin", async () => {
+    const response = await api.request("/api/v1/pricing", {}, billingEnv);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await json(response)).toEqual({
+      currency: "usd",
+      prices: { usd: { month: 1000, year: 9000 }, eur: { month: 1000, year: 9000 }, dkk: { month: 7500, year: 67500 } },
+    });
+  });
+});
+
 describe("self-hosted", () => {
   it("has no billing, no limits beyond the instance's own, and never calls Polar", async () => {
     const before = polarCalls.length;

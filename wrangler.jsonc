@@ -30,7 +30,11 @@
     // X-Kladde-StorageRegion: Hyperdrive reports no region, so the database's (Neon aws-eu-central-1, Frankfurt)
     // and the media bucket's location.
     "DB_REGION": "FRA",
-    "R2_REGION": "WEUR"
+    "R2_REGION": "WEUR",
+    // Polar (production org "Kladde CMS"): kladde Pro, monthly and yearly. Billing turns on once the
+    // POLAR_ACCESS_TOKEN and POLAR_WEBHOOK_SECRET Worker secrets are set (docs/billing.md).
+    "POLAR_PRODUCT_PRO_MONTHLY": "44b8829d-da82-4b84-9ae8-b6f135150435",
+    "POLAR_PRODUCT_PRO_YEARLY": "af2b44d3-c06f-478b-81a5-9e0a5a823b26"
   },
   "r2_buckets": [{ "binding": "STORAGE", "bucket_name": "kladdecms-media" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@kladdecms.com"] }],
