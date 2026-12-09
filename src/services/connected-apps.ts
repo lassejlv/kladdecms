@@ -87,33 +87,31 @@ export class ConnectedApps extends Context.Service<
 
       const revoke = Effect.fn("ConnectedApps.revoke")(function* (userId: string, clientId: string) {
         const [deleted] = yield* db
-          .run((d) =>
-            d.batch([
-              d
-                .delete(oauthConsent)
-                .where(and(grant(userId), eq(oauthConsent.clientId, clientId)))
-                .returning({ id: oauthConsent.id }),
-              d
-                .update(oauthRefreshToken)
-                .set({ revoked: new Date() })
-                .where(
-                  and(
-                    eq(oauthRefreshToken.clientId, clientId),
-                    eq(oauthRefreshToken.userId, userId),
-                    eq(oauthRefreshToken.referenceId, workspace.id),
-                  ),
+          .atomic((d) => [
+            d
+              .delete(oauthConsent)
+              .where(and(grant(userId), eq(oauthConsent.clientId, clientId)))
+              .returning({ id: oauthConsent.id }),
+            d
+              .update(oauthRefreshToken)
+              .set({ revoked: new Date() })
+              .where(
+                and(
+                  eq(oauthRefreshToken.clientId, clientId),
+                  eq(oauthRefreshToken.userId, userId),
+                  eq(oauthRefreshToken.referenceId, workspace.id),
                 ),
-              d
-                .delete(oauthAccessToken)
-                .where(
-                  and(
-                    eq(oauthAccessToken.clientId, clientId),
-                    eq(oauthAccessToken.userId, userId),
-                    eq(oauthAccessToken.referenceId, workspace.id),
-                  ),
+              ),
+            d
+              .delete(oauthAccessToken)
+              .where(
+                and(
+                  eq(oauthAccessToken.clientId, clientId),
+                  eq(oauthAccessToken.userId, userId),
+                  eq(oauthAccessToken.referenceId, workspace.id),
                 ),
-            ]),
-          )
+              ),
+          ])
           .pipe(Effect.orDie);
         if (deleted.length === 0) return yield* new NotFound({ message: "No connected app with that id" });
       });

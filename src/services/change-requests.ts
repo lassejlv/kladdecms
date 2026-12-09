@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Conflict, NotFound, ValidationFailed } from "../api/errors";
+import { dialect } from "../db/dialect";
 import {
   branchDocs,
   branches,
@@ -56,13 +57,19 @@ export type DocView = DocPlan & {
 const notFound = (number: number) => new NotFound({ message: `Change request #${number} not found` });
 
 /**
- * Aborts the merge batch (D1 rolls the whole batch back) unless main's head commit of a document is
- * still the one the merge was planned against: `json()` raises on anything but valid JSON.
+ * Aborts the merge (the atomic unit rolls back whole) unless main's head commit of a document is
+ * still the one the merge was planned against.
  */
 const guard = (d: Database, requestId: string, targetId: string, expected: string | null) =>
   d
     .select({
-      ok: sql`json(case when (select ${commits.id} || ':' || ${commits.updatedAt} from ${commits} where ${commits.targetId} = ${targetId} and ${commits.branchId} is null order by ${commits.createdAt} desc, ${commits.id} desc limit 1) is ${expected} then '1' else 'main moved' end)`,
+      ok: dialect.abortUnless(
+        dialect.same(
+          sql`(select ${commits.id} || ':' || ${dialect.epochMs(commits.updatedAt)} from ${commits} where ${commits.targetId} = ${targetId} and ${commits.branchId} is null order by ${commits.createdAt} desc, ${commits.id} desc limit 1)`,
+          expected,
+        ),
+        "main moved",
+      ),
     })
     .from(changeRequests)
     .where(eq(changeRequests.id, requestId));
@@ -370,7 +377,7 @@ export class ChangeRequests extends Context.Service<
 
       const comment = Effect.fn("ChangeRequests.comment")(function* (number: number, body: string) {
         const row = yield* rowOf(number);
-        yield* orDie(db.run((d) => d.batch([event(row, "comment", body.trim())(d), touch(row)(d)])));
+        yield* orDie(db.atomic((d) => [event(row, "comment", body.trim())(d), touch(row)(d)]));
       });
 
       const approve = Effect.fn("ChangeRequests.approve")(function* (number: number) {
@@ -378,7 +385,7 @@ export class ChangeRequests extends Context.Service<
         yield* requireOpen(row);
         const events = yield* eventsOf([row.id]);
         if (events.some((item) => item.kind === "approve" && item.authorId === workspace.userId)) return;
-        yield* orDie(db.run((d) => d.batch([event(row, "approve")(d), touch(row)(d)])));
+        yield* orDie(db.atomic((d) => [event(row, "approve")(d), touch(row)(d)]));
       });
 
       const setOpen = Effect.fn("ChangeRequests.setOpen")(function* (number: number, reopen: boolean) {
@@ -387,12 +394,10 @@ export class ChangeRequests extends Context.Service<
         if ((row.status === "open") === reopen) return;
         if (reopen && !row.branchId) return yield* new Conflict({ message: `Branch "${row.branchName}" was deleted` });
         yield* orDie(
-          db.run((d) =>
-            d.batch([
-              event(row, reopen ? "reopen" : "close")(d),
-              touch(row, { status: reopen ? "open" : "closed" })(d),
-            ]),
-          ),
+          db.atomic((d) => [
+            event(row, reopen ? "reopen" : "close")(d),
+            touch(row, { status: reopen ? "open" : "closed" })(d),
+          ]),
         );
       });
 
@@ -515,7 +520,7 @@ export class ChangeRequests extends Context.Service<
         const [first, ...rest] = statements;
         if (!first) return yield* Effect.die(new Error("Nothing to run"));
         yield* db
-          .run((d) => d.batch([first(d), ...rest.map((statement) => statement(d))]))
+          .atomic((d) => [first(d), ...rest.map((statement) => statement(d))])
           .pipe(
             Effect.catchTag("UniqueViolation", () =>
               Effect.fail(new Conflict({ message: "A slug in this change request is already taken on main" })),

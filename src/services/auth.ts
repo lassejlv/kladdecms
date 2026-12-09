@@ -8,6 +8,7 @@ import { jwt, organization } from "better-auth/plugins";
 import { count, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { EmailNotVerified, Forbidden, Unauthorized } from "../api/errors";
+import { dialect } from "../db/dialect";
 import * as schema from "../db/schema";
 import { isLocale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
@@ -72,7 +73,7 @@ const build = (env: Env) => {
     secret: env.BETTER_AUTH_SECRET,
     basePath: "/api/auth",
     disabledPaths: ["/token"],
-    database: drizzleAdapter(db, { provider: "sqlite", schema }),
+    database: drizzleAdapter(db, { provider: dialect.authProvider, schema }),
     user: {
       additionalFields: {
         isInstanceAdmin: { type: "boolean", defaultValue: false, input: false },
