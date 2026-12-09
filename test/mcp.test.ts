@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/api/app";
+import { withRequestContext } from "../src/services/request-context";
 import { raw } from "./db";
 import { client as httpClient, json, origin, sessionCookie } from "./helpers";
 
@@ -90,7 +91,14 @@ const authorize = async (scope: string, as = admin, workspace = workspaceId) => 
   return (await token.json()) as { access_token: string; refresh_token?: string; scope: string; expires_in: number };
 };
 
-const mcpFetch = async (url: string | URL, init?: RequestInit) => app.request(String(url), init, env);
+/**
+ * MCP requests go through the request context like production (src/server.ts): its database clients close
+ * once the response is handed back, while a Streamable HTTP response keeps running the tool call.
+ */
+const mcpFetch = async (url: string | URL, init?: RequestInit) => {
+  const request = new Request(new URL(String(url), origin), init);
+  return withRequestContext(request, env, () => app.fetch(request, env));
+};
 
 const connect = async (accessToken: string, mode: "auto" | "legacy") => {
   const client = new Client({ name: "kladde-test", version: "1.0.0" }, { versionNegotiation: { mode } });
@@ -264,6 +272,7 @@ describe("MCP over OAuth", () => {
         code: "validation_failed",
         message: "Invalid data",
         issues: [{ path: "data.title", message: "Required: enter a value" }],
+        requestId: expect.any(String),
       },
     });
 
@@ -394,6 +403,53 @@ describe("MCP over OAuth", () => {
 
     const rest = await json(await admin.request("/api/v1/admin/collections/notes/entries"));
     expect(rest.data.map((row: { id: string }) => row.id)).toEqual([entry.id]);
+  });
+
+  it("runs collection and entry tools for 2026-07-28 and legacy clients, in the default and a named project", async () => {
+    // A legacy client gets an SSE response before the tool has run, so its queries come after the request
+    // context handed the response back (LAS-451: on Postgres, they hit an ended client).
+    const { access_token } = await authorize("content:read content:write offline_access");
+    for (const mode of ["auto", "legacy"] as const) {
+      const mcp = await connect(access_token, mode);
+      const projectSlug = `era-${mode}`;
+      expect(
+        structured(await mcp.callTool({ name: "create_project", arguments: { slug: projectSlug, name: projectSlug } })),
+      ).toMatchObject({ slug: projectSlug });
+      for (const project of [undefined, projectSlug]) {
+        const scope = project === undefined ? {} : { project };
+        const collection = `pages-${mode}`;
+        expect(
+          structured(
+            await mcp.callTool({
+              name: "create_collection",
+              arguments: { ...scope, slug: collection, name: "Pages", fields: [{ name: "title", type: "text" }] },
+            }),
+          ),
+        ).toMatchObject({ slug: collection });
+        const entry = structured(
+          await mcp.callTool({
+            name: "create_entry",
+            arguments: { ...scope, collection, slug: "home", data: { title: `Home in ${project ?? "default"}` } },
+          }),
+        );
+        expect(entry).toMatchObject({ status: "draft", collection });
+        expect(
+          structured(await mcp.callTool({ name: "publish_entry", arguments: { ...scope, id: entry.id } })),
+        ).toMatchObject({ status: "published" });
+        expect(structured(await mcp.callTool({ name: "list_collections", arguments: scope })).data).toEqual(
+          expect.arrayContaining([expect.objectContaining({ slug: collection })]),
+        );
+        expect(
+          structured(await mcp.callTool({ name: "list_entries", arguments: { ...scope, collection } })).data,
+        ).toMatchObject([{ id: entry.id, status: "published" }]);
+      }
+      expect(
+        structured(await mcp.callTool({ name: "list_projects", arguments: {} })).data.map(
+          (project: { slug: string }) => project.slug,
+        ),
+      ).toEqual(expect.arrayContaining(["default", projectSlug]));
+      await mcp.close();
+    }
   });
 
   it("refuses writes with a read-only token and asks for the write scope", async () => {
