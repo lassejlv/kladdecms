@@ -42,6 +42,8 @@ interface Env {
   DB_CACHED?: Hyperdrive;
   /** Cloud instance billing: a Polar organization access token. Billing and plan limits are off until it is set. */
   POLAR_ACCESS_TOKEN?: string;
+  /** Comma-separated accounts (case-insensitive) whose own workspaces have no plan limits, like the instance admin's. */
+  EXEMPT_EMAILS?: string;
   /** The whsec_ secret of the Polar webhook endpoint pointing at /api/v1/billing/webhook. */
   POLAR_WEBHOOK_SECRET?: string;
   /** "sandbox" talks to sandbox-api.polar.sh; anything else to api.polar.sh. */

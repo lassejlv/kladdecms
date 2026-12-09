@@ -2,6 +2,7 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app as api } from "../src/api/app";
 import { customHostApi } from "../src/api/custom-host";
+import { withRequestContext } from "../src/services/request-context";
 import {
   flushRequestCounts,
   mediaEgressCount,
@@ -71,6 +72,20 @@ describe("monthly request limits", () => {
     expect(await requestCount(limitsEnv, workspaceId)).toBe(3);
     const billing = await json(await ada.request("/api/v1/admin/billing"));
     expect(billing).toMatchObject({ limits: { requests: 5000 }, usage: { requests: 3 } });
+  });
+
+  it("still enforces the limit when counting finishes after the request has closed its database", async () => {
+    // Through the Worker's request scope, whose database clients close as soon as the response is ready.
+    const viaWorker = (path: string) =>
+      withRequestContext(new Request(`http://localhost:5173${path}`), limitsEnv, () =>
+        api.fetch(new Request(`http://localhost:5173${path}`), limitsEnv),
+      );
+    await setCount(workspaceId, 4999);
+    expect((await viaWorker(`/api/v1/w/${slug}/entries`)).status).toBe(200);
+    await flushRequestCounts();
+    expect((await viaWorker(`/api/v1/w/${slug}/entries`)).status).toBe(429);
+    resetRequestLimitCache();
+    await setCount(workspaceId, 0);
   });
 
   it("counts requests on the workspace's custom domain too", async () => {

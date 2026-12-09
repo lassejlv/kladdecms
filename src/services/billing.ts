@@ -68,8 +68,29 @@ const unplanned = (env: Env, atLeastBytes = 0): PlanLimits => ({
   mediaEgress: null,
 });
 
-/** One primary-key read: the plan row and whether an instance admin owns the workspace. */
-const readPlan = (d: Database, workspaceId: string) =>
+/** EXEMPT_EMAILS: a comma-separated list of accounts whose own workspaces are exempt like the instance admin's. */
+export const exemptEmails = (env: Pick<Env, "EXEMPT_EMAILS">) =>
+  (env.EXEMPT_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+
+/**
+ * The one exemption rule every limit uses (gates, request and media limits, the domain cron): the
+ * workspace is owned by the instance admin or by an EXEMPT_EMAILS account.
+ */
+const exemptOwner = (env: Env) => {
+  const emails = exemptEmails(env);
+  return emails.length === 0
+    ? sql`${user.isInstanceAdmin}`
+    : sql`(${user.isInstanceAdmin} or lower(${user.email}) in (${sql.join(
+        emails.map((email) => sql`${email}`),
+        sql`, `,
+      )}))`;
+};
+
+/** One primary-key read: the plan row and whether an exempt account owns the workspace. */
+const readPlan = (env: Env, d: Database, workspaceId: string) =>
   d
     .select({
       plan: workspacePlan.plan,
@@ -78,7 +99,7 @@ const readPlan = (d: Database, workspaceId: string) =>
       currentPeriodEnd: workspacePlan.currentPeriodEnd,
       cancelAtPeriodEnd: workspacePlan.cancelAtPeriodEnd,
       customerId: workspacePlan.customerId,
-      exempt: sql<unknown>`exists (select 1 from ${member} inner join ${user} on ${user.id} = ${member.userId} where ${member.organizationId} = ${organization.id} and ${member.role} = 'owner' and ${user.isInstanceAdmin})`,
+      exempt: sql<unknown>`exists (select 1 from ${member} inner join ${user} on ${user.id} = ${member.userId} where ${member.organizationId} = ${organization.id} and ${member.role} = 'owner' and ${exemptOwner(env)})`,
     })
     .from(organization)
     .leftJoin(workspacePlan, eq(workspacePlan.organizationId, organization.id))
@@ -96,7 +117,7 @@ export const entitlementFor = (env: Env, d: Database, workspaceId: string): Prom
     customerId: null,
   };
   if (!billingEnabled(env)) return Promise.resolve(unbilled);
-  return readPlan(d, workspaceId).then(([row]) => {
+  return readPlan(env, d, workspaceId).then(([row]) => {
     const exempt = Boolean(Number(row?.exempt ?? 0));
     const subscription: Subscription | null = row?.plan
       ? {
