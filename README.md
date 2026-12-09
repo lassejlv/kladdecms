@@ -49,7 +49,27 @@ Any Postgres 14+ that Cloudflare can reach works: Neon, Supabase, RDS, or your o
 4. `wrangler secret put BETTER_AUTH_SECRET -c wrangler.postgres.jsonc` and `wrangler secret put ADMIN_EMAIL -c wrangler.postgres.jsonc`.
 5. `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run deploy`.
 
-For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run dev` connects to `localConnectionString` in that file. D1's Time Travel has no Postgres equivalent; use your provider's point-in-time recovery.
+For local development on Postgres, `WRANGLER_CONFIG=wrangler.postgres.jsonc bun run dev` connects to `localConnectionString` in that file.
+
+### Moving an instance between D1 and Postgres
+
+`bun run db:copy` copies every table, parents first, into an **empty** database that already has the schema, then compares both sides:
+
+```sh
+DATABASE_URL=postgres://… bun run db:migrate:pg              # the target's schema
+bun run db:copy --from d1 --to postgres                        # D1 (the DB binding in wrangler.jsonc) → DATABASE_URL
+bun run db:copy --from postgres --to d1:<database_id>          # back: the target D1 needs its migrations applied
+bun run db:copy --from d1 --to postgres --verify-only          # only compare
+```
+
+- **Endpoints:**
+  - `d1` (the DB binding in `wrangler.jsonc`) or `d1:<id>`, through the D1 API with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (D1 Edit).
+  - `sqlite:<file>` for a local D1 file.
+  - `postgres` (`DATABASE_URL`) or `postgres:<url>`.
+- **Verification:** each table's row count and a SHA-256 over its normalised rows must match on both sides. Timestamps are compared as epoch ms, booleans as 0/1, and JSON is re-serialised. Any mismatch makes the command exit non-zero.
+- **Output:** the tool prints table names, counts and the verdict, never row data.
+- **Downtime:** for a live instance, freeze writes first (`MAINTENANCE_READONLY`), copy, switch the binding, then lift the freeze.
+- **D1 is not atomic here:** the D1 API has no multi-request transaction, so a failed copy into D1 leaves rows behind. Start again from a fresh database. D1's Time Travel has no Postgres equivalent; use your provider's point-in-time recovery.
 
 ## Deploy
 

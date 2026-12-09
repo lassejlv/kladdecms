@@ -96,6 +96,19 @@ or `UNKNOWN` when it isn't set.
 - Raw SQL in tests goes through `test/db.ts`, which offers D1's API on both backends.
 - Tests of D1-only behaviour skip on Postgres: sessions, result meta, and D1 migration backfills.
 
+## Moving data: `bun run db:copy`
+
+`scripts/db-copy.ts` copies between `d1`/`d1:<id>` (D1 API), `sqlite:<file>` and `postgres`/`postgres:<url>`:
+
+- **Order:** tables go in foreign-key order, worked out from the SQLite schema, into an empty target that
+  already has the schema.
+- **Writes:** batched; one transaction on Postgres, ≤100 parameters per statement on D1.
+- **Verification:** each table's row count and a SHA-256 over its rows in primary-key order, normalised:
+  epoch ms, 0/1, re-serialised JSON.
+- **Output:** never rows. Errors name the table and the database's error code.
+
+`bun run test:copy` round-trips a seeded D1 file through Postgres and back in CI.
+
 ## Performance budget
 
 Uncached public reads on Postgres through Hyperdrive must stay within the same order as D1 primary
