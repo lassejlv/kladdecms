@@ -6,6 +6,7 @@ import type { AppEnv } from "../api/handler";
 import type { Locale } from "../i18n/locales";
 import { requestTranslator } from "../i18n/server";
 import type { MessageKey, Translate } from "../i18n/translate";
+import { markPath, markViewBox } from "../lib/brand";
 import { createAuth, McpScope } from "../services/auth";
 import { databaseFor } from "../services/db";
 import { isMember, listWorkspaces } from "../services/workspaces";
@@ -33,6 +34,7 @@ const styles = raw(`
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--ground);color:var(--fg);font:400 14px/20px "Inter Variable","Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:400px;padding:24px}
+.mark{display:block;width:32px;height:32px;margin:0 auto 24px;color:var(--fg)}
 .card{background:var(--panel);border-radius:12px;box-shadow:var(--elev-dialog);padding:24px;display:grid;gap:16px}
 form{display:grid;gap:16px}
 h1{margin:0;font-size:18px;line-height:24px;font-weight:500}
@@ -50,6 +52,10 @@ button:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
 .neutral{background:var(--fill-strong);color:var(--fg)}.neutral:hover{background:var(--fill-strong-hover)}
 .wide{width:100%}
 `);
+
+const mark = raw(
+  `<svg class="mark" viewBox="${markViewBox}" width="32" height="32" fill="currentColor" role="img" aria-label="kladde"><path d="${markPath}"/></svg>`,
+);
 
 const page = async (
   { locale }: Copy,
@@ -69,7 +75,7 @@ const page = async (
     <style>${styles}</style>
   </head>
   <body>
-    <main><div class="card">${body}</div></main>
+    <main>${mark}<div class="card">${body}</div></main>
   </body>
 </html>`,
     ),

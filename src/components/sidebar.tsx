@@ -17,6 +17,7 @@ import {
   SearchIcon,
   SettingsIcon,
 } from "./icons";
+import { KladdeMark } from "./logo";
 import { Kbd } from "./ui/badge";
 import { buttonClass } from "./ui/button";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./ui/menu";
@@ -35,7 +36,7 @@ function WorkspaceSwitcher({ session }: { readonly session: Session }) {
   if (!active) {
     return (
       <div className="flex h-12 items-center gap-2 px-2">
-        <span className={logoClass}>k</span>
+        <KladdeMark size={24} className="mx-0.5 shrink-0 text-fg" />
         <span className="truncate font-medium">kladdecms</span>
       </div>
     );

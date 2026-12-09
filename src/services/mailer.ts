@@ -75,7 +75,7 @@ const message = (
   to,
   subject,
   text: [...lines, "", `${action.label}: ${action.url}`, "", ignore].join("\n"),
-  html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:14px;line-height:20px;color:#191919">${lines
+  html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:14px;line-height:20px;color:#191919"><p><img src="${escapeHtml(new URL("/email-mark.png", action.url).href)}" width="32" height="32" alt="kladde" style="display:block;border:0"></p>${lines
     .map((line) => `<p>${escapeHtml(line)}</p>`)
     .join(
       "",

@@ -1,0 +1,12 @@
+---
+import KladdeWordmark from "../logos/kladde-wordmark.svg";
+
+interface Props {
+  /** The tile's height; the k sits on a 16px grid, so keep it to 20, 24 or 32. */
+  height?: 20 | 24 | 32;
+}
+const { height = 24 } = Astro.props;
+const width = Math.round(((height * 786.36) / 177.52) * 100) / 100;
+---
+
+<KladdeWordmark width={width} height={height} role="img" aria-label="kladde" style="display:block;flex-shrink:0" />
