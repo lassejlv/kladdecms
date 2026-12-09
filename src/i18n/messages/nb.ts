@@ -642,7 +642,7 @@ export const nb: Dictionary = {
   "workspace.loadFailed": "Kunne ikke laste inn innstillingene for arbeidsområdet.",
   "workspace.saveFailed": "Kunne ikke lagre. Prøv igjen.",
   "errors.versionControlDisabled": "Versjonskontroll er slått av for dette arbeidsområdet.",
-  "billing.tab": "Abonnement og betaling",
+  "billing.tab": "Abonnement",
   "billing.currentPlan": "Nåværende abonnement",
   "billing.free": "Free",
   "billing.pro": "Pro",

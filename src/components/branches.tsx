@@ -144,7 +144,7 @@ function NewBranchDialog({
           <Button variant="ghost-muted" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button variant="primary" loading={pending} disabled={!name.trim()} onClick={() => void submit()}>
+          <Button variant="primary" loading={pending} disabled={free || !name.trim()} onClick={() => void submit()}>
             {t("branch.create")}
           </Button>
         </>

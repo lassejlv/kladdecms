@@ -658,7 +658,7 @@ export const fr: Dictionary = {
   "workspace.loadFailed": "Impossible de charger les réglages de l’espace de travail.",
   "workspace.saveFailed": "Impossible d’enregistrer. Réessayez.",
   "errors.versionControlDisabled": "La gestion des versions est désactivée pour cet espace de travail.",
-  "billing.tab": "Offre et facturation",
+  "billing.tab": "Offre",
   "billing.currentPlan": "Offre actuelle",
   "billing.free": "Free",
   "billing.pro": "Pro",

@@ -641,7 +641,7 @@ export const sv: Dictionary = {
   "workspace.loadFailed": "Det gick inte att läsa in inställningarna för arbetsytan.",
   "workspace.saveFailed": "Det gick inte att spara. Försök igen.",
   "errors.versionControlDisabled": "Versionshantering är avstängd för den här arbetsytan.",
-  "billing.tab": "Abonnemang och betalning",
+  "billing.tab": "Abonnemang",
   "billing.currentPlan": "Nuvarande abonnemang",
   "billing.free": "Free",
   "billing.pro": "Pro",

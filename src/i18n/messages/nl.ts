@@ -647,7 +647,7 @@ export const nl: Dictionary = {
   "workspace.loadFailed": "De instellingen van de werkruimte konden niet worden geladen.",
   "workspace.saveFailed": "Opslaan mislukt. Probeer het opnieuw.",
   "errors.versionControlDisabled": "Versiebeheer staat uit voor deze werkruimte.",
-  "billing.tab": "Abonnement en facturering",
+  "billing.tab": "Abonnement",
   "billing.currentPlan": "Huidig abonnement",
   "billing.free": "Free",
   "billing.pro": "Pro",

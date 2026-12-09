@@ -14,7 +14,7 @@ const plans = [
   },
   {
     name: "Pro",
-    lede: "For production sites and teams who review before they publish.",
+    lede: "For production sites with a review workflow.",
     price: { usd: PRO_PRICES.usd.month, eur: PRO_PRICES.eur.month, dkk: PRO_PRICES.dkk.month },
     yearly: { usd: PRO_PRICES.usd.year, eur: PRO_PRICES.eur.year, dkk: PRO_PRICES.dkk.year },
     features: [
@@ -135,6 +135,7 @@ const usd = (minor: number) => `$${minor / 100}`;
 
   .head {
     display: flex;
+    max-width: 880px;
     align-items: flex-end;
     justify-content: space-between;
     gap: 24px;

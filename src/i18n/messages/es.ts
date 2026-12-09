@@ -649,7 +649,7 @@ export const es: Dictionary = {
   "workspace.loadFailed": "No se pudieron cargar los ajustes del espacio de trabajo.",
   "workspace.saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
   "errors.versionControlDisabled": "El control de versiones está desactivado en este espacio de trabajo.",
-  "billing.tab": "Plan y facturación",
+  "billing.tab": "Plan",
   "billing.currentPlan": "Plan actual",
   "billing.free": "Free",
   "billing.pro": "Pro",

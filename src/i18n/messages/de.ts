@@ -656,7 +656,7 @@ export const de: Dictionary = {
   "workspace.loadFailed": "Die Einstellungen des Arbeitsbereichs konnten nicht geladen werden.",
   "workspace.saveFailed": "Speichern fehlgeschlagen. Versuch es noch einmal.",
   "errors.versionControlDisabled": "Die Versionskontrolle ist für diesen Arbeitsbereich ausgeschaltet.",
-  "billing.tab": "Tarif & Abrechnung",
+  "billing.tab": "Tarif",
   "billing.currentPlan": "Aktueller Tarif",
   "billing.free": "Free",
   "billing.pro": "Pro",

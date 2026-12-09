@@ -13,25 +13,25 @@ Billing runs when **both** are true:
 Otherwise there are no plans, no Polar calls and no limits beyond the instance's own config (`MEDIA_QUOTA_MB`, one
 custom domain). Self-hosted instances never call Polar, even with Polar settings present.
 
-| Setting                     | Where                    | What                                                                                  |
-| --------------------------- | ------------------------ | ------------------------------------------------------------------------------------- |
-| `POLAR_ACCESS_TOKEN`        | Worker secret            | Organization access token: `checkouts:write`, `customer_sessions:write`              |
-| `POLAR_WEBHOOK_SECRET`      | Worker secret            | The `whsec_…` secret of the webhook endpoint                                          |
-| `POLAR_PRODUCT_PRO_MONTHLY` | `wrangler.jsonc` vars    | Product id of kladde Pro, monthly                                                      |
-| `POLAR_PRODUCT_PRO_YEARLY`  | `wrangler.jsonc` vars    | Product id of kladde Pro, yearly                                                       |
-| `POLAR_SERVER`              | var (optional)           | `sandbox` talks to sandbox-api.polar.sh; unset is production                          |
+| Setting                     | Where                 | What                                                                    |
+| --------------------------- | --------------------- | ----------------------------------------------------------------------- |
+| `POLAR_ACCESS_TOKEN`        | Worker secret         | Organization access token: `checkouts:write`, `customer_sessions:write` |
+| `POLAR_WEBHOOK_SECRET`      | Worker secret         | The `whsec_…` secret of the webhook endpoint                            |
+| `POLAR_PRODUCT_PRO_MONTHLY` | `wrangler.jsonc` vars | Product id of kladde Pro, monthly                                       |
+| `POLAR_PRODUCT_PRO_YEARLY`  | `wrangler.jsonc` vars | Product id of kladde Pro, yearly                                        |
+| `POLAR_SERVER`              | var (optional)        | `sandbox` talks to sandbox-api.polar.sh; unset is production            |
 
 ## Plans
 
-| Per workspace         | Free                 | Pro                                        |
-| --------------------- | -------------------- | ------------------------------------------ |
-| Price                 | $0                   | $10 / €10 / 75 kr a month, $90 / €90 / 675 kr a year |
-| Entries (on main)     | 1,000                | 25,000                                     |
-| Media storage         | 500 MB               | 25 GB                                      |
-| Public API and MCP    | Yes (fair use)       | Yes (fair use)                             |
-| History and restore   | Yes                  | Yes                                        |
-| Custom domain         | No                   | 1                                          |
-| Branches, change requests, preview tokens | No | Yes                                  |
+| Per workspace                             | Free           | Pro                                                  |
+| ----------------------------------------- | -------------- | ---------------------------------------------------- |
+| Price                                     | $0             | $10 / €10 / 75 kr a month, $90 / €90 / 675 kr a year |
+| Entries (on main)                         | 1,000          | 25,000                                               |
+| Media storage                             | 500 MB         | 25 GB                                                |
+| Public API and MCP                        | Yes (fair use) | Yes (fair use)                                       |
+| History and restore                       | Yes            | Yes                                                  |
+| Custom domain                             | No             | 1                                                    |
+| Branches, change requests, preview tokens | No             | Yes                                                  |
 
 Limits are hard caps with an upgrade prompt. There is no overage billing and API requests are not metered. The numbers
 live in `src/domain/plans.ts`; the landing page repeats Pro's prices in `site/src/lib/pricing.ts`.
@@ -67,13 +67,13 @@ larger of `MEDIA_QUOTA_MB` and 25 GB of storage, one custom domain and branches.
 
 ## Gated actions
 
-| Action                         | Free                                          | Error                                  |
-| ------------------------------ | --------------------------------------------- | -------------------------------------- |
-| Create an entry (admin, MCP)   | Refused at 1,000 entries                       | 402 `plan_limit`, `limit: entries`     |
-| Upload media                   | Refused when the bytes don't fit in 500 MB     | 402 `plan_limit`, `limit: storage`     |
-| Add a custom domain            | Refused                                       | 402 `plan_limit`, `limit: custom_domains` |
-| Create a branch (admin, MCP)   | Refused                                       | 402 `plan_limit`, `limit: branches`    |
-| Create a preview token         | Refused                                       | 402 `plan_limit`, `limit: preview_tokens` |
+| Action                       | Free                                       | Error                                     |
+| ---------------------------- | ------------------------------------------ | ----------------------------------------- |
+| Create an entry (admin, MCP) | Refused at 1,000 entries                   | 402 `plan_limit`, `limit: entries`        |
+| Upload media                 | Refused when the bytes don't fit in 500 MB | 402 `plan_limit`, `limit: storage`        |
+| Add a custom domain          | Refused                                    | 402 `plan_limit`, `limit: custom_domains` |
+| Create a branch (admin, MCP) | Refused                                    | 402 `plan_limit`, `limit: branches`       |
+| Create a preview token       | Refused                                    | 402 `plan_limit`, `limit: preview_tokens` |
 
 MCP write tools return the same error as a tool error (`isError: true`, the message as text, the JSON body as
 structured content). The version control switch stays available on Free because history and restore are in every

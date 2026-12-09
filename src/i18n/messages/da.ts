@@ -639,7 +639,7 @@ export const da: Dictionary = {
   "workspace.loadFailed": "Indstillingerne for arbejdsområdet kunne ikke indlæses.",
   "workspace.saveFailed": "Kunne ikke gemme. Prøv igen.",
   "errors.versionControlDisabled": "Versionsstyring er slået fra i dette arbejdsområde.",
-  "billing.tab": "Abonnement og betaling",
+  "billing.tab": "Abonnement",
   "billing.currentPlan": "Nuværende abonnement",
   "billing.free": "Free",
   "billing.pro": "Pro",

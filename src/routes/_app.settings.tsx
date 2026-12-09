@@ -85,7 +85,7 @@ function Settings() {
                 search={{ tab: value }}
                 aria-current={tab === value ? "page" : undefined}
                 className={cn(
-                  "relative -mb-px border-b pb-2.5 font-medium no-underline max-md:mb-0 max-md:shrink-0 max-md:whitespace-nowrap max-md:pt-2 max-md:pb-3",
+                  "relative -mb-px shrink-0 whitespace-nowrap border-b pb-2.5 font-medium no-underline max-md:mb-0 max-md:pt-2 max-md:pb-3",
                   tab === value ? "border-fg text-fg" : "border-transparent text-fg-muted hover:text-fg",
                 )}
               >
