@@ -14,15 +14,28 @@ const at = (path: string, init: { method?: string; cookie?: string } = {}) =>
     headers: init.cookie ? { cookie: init.cookie } : {},
   });
 
-/** The binding, recording the constraint or bookmark each request's session starts from. */
+/** The binding, recording the constraint or bookmark each session starts from, and which session ran each query. */
 const started: Array<string> = [];
+const queried: Array<string> = [];
 const recording = (d1: D1Database) =>
   new Proxy(d1, {
     get(target, key) {
       if (key === "withSession") {
         return (constraint: string) => {
           started.push(constraint);
-          return target.withSession(constraint);
+          const session = target.withSession(constraint);
+          return new Proxy(session, {
+            get(inner, name) {
+              if (name === "prepare") {
+                return (query: string) => {
+                  queried.push(constraint);
+                  return inner.prepare(query);
+                };
+              }
+              const value = Reflect.get(inner, name, inner);
+              return typeof value === "function" ? value.bind(inner) : value;
+            },
+          });
         };
       }
       const value = Reflect.get(target, key, target);
@@ -43,8 +56,9 @@ const serve = async (path: string, init: { method?: string; body?: unknown; book
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
   started.length = 0;
+  queried.length = 0;
   const response = await withRequestContext(request, sessionsEnv, () => app.fetch(request, sessionsEnv));
-  return { response, started: [...started] };
+  return { response, started: [...started], queried: [...queried] };
 };
 
 describe.skipIf(onPostgres)("D1 sessions", () => {
@@ -122,6 +136,9 @@ describe.skipIf(onPostgres)("D1 sessions", () => {
     const me = await serve("/api/v1/me", { bookmarkCookie: `kladde_d1=${issued}` });
     expect(me.response.status).toBe(200);
     expect(me.started).toEqual([issued]);
+    // Better Auth is built once per isolate (in the sign-up request) but reads through this request's session.
+    expect(me.queried.length).toBeGreaterThan(0);
+    expect(new Set(me.queried)).toEqual(new Set([issued]));
     expect(me.response.headers.get("set-cookie") ?? "").not.toContain("kladde_d1");
     const slug = (await json(me.response)).workspaces[0].slug;
 
